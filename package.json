@@ -14,7 +14,7 @@
     "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-lines=85 test/*.test.js"
   },
   "dependencies": {
-    "baileys": "7.0.0-rc14",
+    "baileys": "7.0.1",
     "chrono-node": "^2.10.3",
     "qrcode-terminal": "^0.12.0"
   }
