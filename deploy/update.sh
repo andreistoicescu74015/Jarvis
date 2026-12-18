@@ -7,6 +7,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 exec 9>.lock
 flock -n 9 || exit 0
 
+export COMPOSE_PROGRESS=quiet # the journal keeps what this script says
 KEEP_BACKUPS=10
 WAIT_S=${WAIT_S:-240} # the health check needs up to 90 s after a start, and WhatsApp some time to connect
 OLD=jarvis:previous   # a tag of our own: Docker may not find an image again once the pull has moved its tag
@@ -16,23 +17,32 @@ container() { docker compose ps -aq jarvis; }
 id() { docker image inspect -f '{{.Id}}' "$1"; }
 health() { docker inspect -f '{{.State.Health.Status}}' "$(container)"; }
 start() { docker compose up -d --no-build; }
+commit() { docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1" | cut -c1-7; }
 
 # A container that was stopped on purpose (`jarvis shutdown`) stays stopped.
-[ -n "$(container)" ] && [ "$(docker inspect -f '{{.State.Running}}' "$(container)")" = true ] || exit 0
+if [ -z "$(container)" ] || [ "$(docker inspect -f '{{.State.Running}}' "$(container)")" != true ]; then
+  echo "jarvis is stopped"
+  exit 0
+fi
 
 running=$(docker inspect -f '{{.Image}}' "$(container)")
 # The tag names another image when an earlier run was cut off after its pull; that run has tagged the old one.
 [ "$(id "$image")" != "$running" ] || docker tag "$image" "$OLD"
 docker compose pull -q
 new=$(id "$image")
-[ "$new" != "$running" ] || exit 0
+if [ "$new" = "$running" ]; then
+  # Once each run, so that the journal shows the state of the bot to somebody who may not use Docker.
+  echo "running $(commit "$running"), $(health); no newer image"
+  exit 0
+fi
 if [ "$new" = "$(cat .rejected 2>/dev/null)" ]; then
+  echo "running $(commit "$running"), $(health); the newer $(commit "$new") did not work"
   docker tag "$OLD" "$image" # the pull has moved the tag, and a reboot would start what it names
   exit 0
 fi
 
 was=$(health)
-echo "updating from $running ($was) to $new"
+echo "updating from $(commit "$running") ($was) to $(commit "$new")"
 
 # The bot is stopped while its data is copied: a copy made during a write can be corrupt.
 mkdir -p backups

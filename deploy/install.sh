@@ -59,7 +59,8 @@ fi
 cd "$DIR"
 docker compose pull
 systemctl daemon-reload
-systemctl enable --now jarvis.service jarvis-update.timer
+systemctl enable jarvis.service jarvis-update.timer
+systemctl start jarvis.service jarvis-update.timer # on its own: `enable --now` hides a start that failed
 
 cat <<DONE
 

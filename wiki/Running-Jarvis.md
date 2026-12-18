@@ -19,6 +19,26 @@ sudo docker compose -f /opt/jarvis/docker-compose.yml logs -f
 
 Everything is in `/opt/jarvis`: the settings in `.env`, the Compose file, and the scripts. Run the installer again to update these files; it keeps the settings and the data.
 
+### From your own computer
+
+A clone of the repository on your computer can do all this over SSH. It needs Node.js and a login on the server with an SSH key. Name the server in a file `.env.server`, which Git ignores:
+
+```
+JARVIS_SERVER=user@server.local
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run server install` | Runs the installer above. |
+| `npm run server log` | Follows the log, which also shows the QR code. |
+| `npm run server status` | Shows the state after each of the last checks for a new image. `healthy` means connected to WhatsApp. |
+| `npm run server update` | Looks for a new image now. |
+| `npm run server backup` | Copies the data of the server to `backups/` on your computer. The bot stops for a few seconds. |
+| `npm run server restore <file>` | Replaces the data on the server with a backup. |
+| `npm run server connect` | Opens a shell on the server. |
+
+All except `status` and `connect` ask for your `sudo` password, so run them in a terminal.
+
 ### How it updates
 
 When a change reaches `main` and all checks pass, GitHub builds an image and publishes it as `ghcr.io/andreistoicescu74015/jarvis:main`. The server looks for a new image every five minutes. It asks GitHub; GitHub cannot reach the server, so no port has to be open.

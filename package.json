@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/whatsapp-main.js",
+    "server": "node scripts/server.js",
     "cli": "node --disable-warning=ExperimentalWarning src/cli.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-lines=85 test/*.test.js",
