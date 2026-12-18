@@ -14,8 +14,8 @@ Ask in plain words, in English or in Romanian. The answer comes in the language 
 How Jarvis chooses what to show:
 
 - With a group number in the question, such as 102, it leaves out what is meant for other groups.
-- It shows past announcements, marked as past, only when there is nothing newer.
-- It shows at most five announcements. A text longer than 300 characters is cut when there is more than one.
+- It shows what has passed, marked as past, only when there is nothing newer.
+- It shows at most five entries. A text longer than 300 characters is cut when there is more than one.
 - A name that is also a common Romanian word, such as LA, has to be written in capitals.
 
 ## Roles
@@ -39,9 +39,9 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 
 | Command | What it does |
 | --- | --- |
-| `jarvis announce ...` | Records, changes, lists and undoes [announcements](Announcements). |
-| `jarvis yes`, `jarvis no` | Saves or drops the announcement Jarvis has just shown you. |
-| `jarvis status` | Counts the announcements and the admins. |
+| `jarvis announce ...` | Adds, changes and lists [information](Recording-information), and undoes the last change. |
+| `jarvis yes`, `jarvis no` | Saves or drops the change Jarvis has just shown you. |
+| `jarvis status` | Counts the entries and the admins. |
 | `jarvis admin` | Lists the owner and the admins. |
 | `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |
 

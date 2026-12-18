@@ -7,7 +7,7 @@ import { code } from '../core/format.js';
  */
 export default {
   name: 'no',
-  summary: 'Admin: drop the announcement just shown.',
+  summary: 'Admin: drop the change just shown.',
   usage: 'jarvis no',
   man: `Drops what Jarvis has shown you after ${code('jarvis announce')}. Nothing is saved. ${code('jarvis nu')} does the same.`,
   scope: { admin: true },

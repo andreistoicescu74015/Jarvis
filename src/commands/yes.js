@@ -8,7 +8,7 @@ import { problemsText } from '../kb/present.js';
  */
 export default {
   name: 'yes',
-  summary: 'Admin: save the announcement just shown.',
+  summary: 'Admin: save the change just shown.',
   usage: 'jarvis yes',
   man: `Saves what Jarvis has shown you after ${code('jarvis announce')}, within 15 minutes and only in the chat you wrote in. ${code('jarvis da')} does the same.`,
   scope: { admin: true },

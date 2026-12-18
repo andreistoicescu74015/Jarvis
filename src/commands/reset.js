@@ -11,7 +11,7 @@ export default {
   summary: 'Owner: wipe everything Jarvis stores.',
   usage: 'jarvis reset all',
   man:
-    `${code('jarvis reset all')} deletes the announcements, then restarts. It cannot be undone.\n` +
+    `${code('jarvis reset all')} deletes all the information, then restarts. It cannot be undone.\n` +
     'The WhatsApp login, the owner and the admins survive it: this is not a logout.',
   scope: { owner: true },
   run: (ctx) => {

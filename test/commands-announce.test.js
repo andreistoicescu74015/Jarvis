@@ -95,7 +95,7 @@ test('questions: a Romanian sentence that starts like a command is a question', 
     assert.match(await say('jarvis ai linkul pentru files?', who), /^Files: https:\/\/example\.org\/d$/m, who);
     assert.match(await say('jarvis da-mi linkul pentru files', who), /^Files: https:\/\/example\.org\/d$/m, who);
   }
-  assert.match(await say('jarvis help', 'guest'), /Ask me about the announcements/);
+  assert.match(await say('jarvis help', 'guest'), /Ask me what you need to know/);
   assert.match(await say('jarvis nu stiu ce sa fac', 'guest'), /Nu am găsit nimic despre asta în anunțuri/);
   store.close();
 });

@@ -1,10 +1,9 @@
 # Jarvis
 
-A WhatsApp assistant for administrative work. Admins record announcements from chat: dates, places,
-deadlines, rules, links. Anyone can then ask about them, in private or in a group, and gets the answer as
-it was recorded.
+A WhatsApp assistant for administrative work. It remembers dates, places, deadlines, rules and links. Admins
+keep this information up to date from chat, and anyone can ask about it, in private or in a group.
 
-- Answers come from the recorded announcements, without a language model, so Jarvis cannot make one up.
+- Answers come from what the admins recorded, without a language model, so Jarvis cannot make one up.
 - Nothing is saved before the admin has seen and confirmed it, and the last change can be undone.
 - Questions can be in English or in Romanian, and get the answer in the same language.
 - All chats share one set of data, in one SQLite database on your own machine.
@@ -21,7 +20,7 @@ jarvis unde e formularul pentru facturi?
 The [wiki](https://github.com/andreistoicescu74015/Jarvis/wiki) explains
 [how it works](https://github.com/andreistoicescu74015/Jarvis/wiki/How-it-works),
 [how to use it](https://github.com/andreistoicescu74015/Jarvis/wiki/Using-Jarvis),
-[how to record announcements](https://github.com/andreistoicescu74015/Jarvis/wiki/Announcements) and
+[how to record information](https://github.com/andreistoicescu74015/Jarvis/wiki/Recording-information) and
 [how to run it](https://github.com/andreistoicescu74015/Jarvis/wiki/Running-Jarvis).
 
 ## Quick start
