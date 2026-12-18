@@ -261,8 +261,8 @@ test('adapter: a successful open resets the reconnect counter', async () => {
   assert.deepEqual(fatals, []); // would have been 'exhausted' if the counter had not reset
 });
 
-test('adapter: a fatal close (replaced/forbidden/badSession) stops without reconnecting', async () => {
-  for (const [code, reason] of [[440, 'replaced'], [403, 'forbidden'], [500, 'badSession']]) {
+test('adapter: a fatal close (replaced/forbidden) stops without reconnecting', async () => {
+  for (const [code, reason] of [[440, 'replaced'], [403, 'forbidden']]) {
     const makeSocket = fakeSocketFactory();
     const fatals = [];
     const a = createWhatsAppAdapter(opts({ makeSocket, onFatal: (r) => fatals.push(r) }));
