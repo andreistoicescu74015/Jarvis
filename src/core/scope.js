@@ -1,9 +1,9 @@
 /**
- * Declarative permission requirements a command can opt into. The only one is being an admin, which the
- * owner always is; what only the owner may do is a part of the `admin` command.
+ * Declarative permission requirements a command can opt into. The owner is always an admin too.
  *
  * @typedef {Object} Scope
  * @property {boolean} [admin]  Require a Jarvis admin, in every chat (private chats included).
+ * @property {boolean} [owner]  Require the owner: for what stops the bot, unlinks it or deletes its data.
  *
  * @typedef {Object} ScopeResult
  * @property {boolean} ok
@@ -30,11 +30,12 @@ export function sameUser(a, b) {
  * Check whether an invocation satisfies a command's scope.
  *
  * @param {Scope} [scope]
- * @param {{ isAdmin: boolean }} ctx
+ * @param {{ isAdmin: boolean, isOwner: boolean }} ctx
  * @returns {ScopeResult}
  */
 export function checkScope(scope, ctx) {
   if (!scope) return { ok: true };
+  if (scope.owner && !ctx.isOwner) return { ok: false, reason: 'only the owner can do that' };
   if (scope.admin && !ctx.isAdmin) return { ok: false, reason: 'admins only' };
   return { ok: true };
 }

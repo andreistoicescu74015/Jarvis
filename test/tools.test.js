@@ -17,6 +17,8 @@ test('toolCatalog: only includes commands the caller may run', () => {
   const admin = names(toolCatalog(commands, { isAdmin: true }));
   const anyone = names(toolCatalog(commands, { isAdmin: false }));
   assert.ok(admin.includes('status') && admin.includes('ping'));
+  assert.ok(!admin.includes('shutdown'));
+  assert.ok(names(toolCatalog(commands, { isAdmin: true, isOwner: true })).includes('shutdown'));
   assert.deepEqual(anyone, ['ping', 'help', 'man', 'whoami']);
 });
 

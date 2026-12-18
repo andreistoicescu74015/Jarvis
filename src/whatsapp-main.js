@@ -113,18 +113,18 @@ const adapter = createWhatsAppAdapter({
   },
 });
 
-// Admin lifecycle controls (the shutdown / restart / logout commands). Each defers
+// The lifecycle controls of the owner (the shutdown / restart / logout commands). Each defers
 // the exit briefly so the confirmation reply is sent first. A process supervisor is
 // what brings Jarvis back after a non-zero exit.
 const lifecycle = {
-  shutdown: () => { log.warn('admin requested shutdown'); setTimeout(() => quit(0), 1500); },
-  restart: () => { log.warn('admin requested restart'); setTimeout(() => quit(1), 1500); },
+  shutdown: () => { log.warn('the owner requested shutdown'); setTimeout(() => quit(0), 1500); },
+  restart: () => { log.warn('the owner requested restart'); setTimeout(() => quit(1), 1500); },
   logout: () => {
-    log.warn('admin requested logout');
+    log.warn('the owner requested logout');
     setTimeout(async () => { await adapter.logout(); quit(1); }, 1500);
   },
   wipe: () => {
-    log.warn('admin requested a full data wipe (auth, owner and admins kept)');
+    log.warn('the owner requested a full data wipe (auth, owner and admins kept)');
     // Clear the app db (the auth db is untouched), then restart. The owner and the admins survive
     // the wipe: without an owner the first stranger to send `admin claim` after the restart would take Jarvis over.
     setTimeout(() => { wipeKeepingAdmins(store); quit(1); }, 1500);

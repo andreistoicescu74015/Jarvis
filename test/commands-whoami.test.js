@@ -49,13 +49,18 @@ test('whoami: an admin looks a person up by @mention', async () => {
   assert.match(out, /55@s\.whatsapp\.net/);
 });
 
-test('whoami: anyone may ask about themselves, only an admin about someone else', async () => {
-  const opts = { forgetIdentity: () => assert.fail('a non-admin must not reach the identity store') };
+test('whoami: anyone may ask about themselves, an admin about someone else, and only the owner forgets', async () => {
+  const store = createStore();
+  createAdmins({ owner: 'boss', store }).add('ana', 'boss');
+  const opts = { store, forgetIdentity: () => assert.fail('only the owner may reach the identity store') };
+  const lookUp = 'jarvis whoami 40712345678';
+  const forget = 'jarvis whoami forget 40712345678';
   assert.match(await handle({ sender: 'u' }, opts), /You are u/);
-  for (const text of ['jarvis whoami 40712345678', 'jarvis whoami forget 40712345678']) {
-    assert.match(await handle({ text, sender: 'u' }, opts), /Not allowed: admins only/);
-  }
+  assert.match(await handle({ text: lookUp, sender: 'u' }, opts), /Not allowed: admins only/);
   assert.match(await handle({ sender: 'u', mentionedJid: ['7@lid'] }, opts), /Not allowed: admins only/);
+  assert.match(await handle({ text: lookUp, sender: 'ana' }, opts), /id 40712345678/);
+  for (const sender of ['u', 'ana']) assert.match(await handle({ text: forget, sender }, opts), /Not allowed: only the owner/, sender);
+  store.close();
 });
 
 test('whoami: a person who cannot be resolved gets the usage line', async () => {

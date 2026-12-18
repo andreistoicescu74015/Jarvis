@@ -71,4 +71,4 @@ jarvis announce weeks 05.10.2026 14 21.12-03.01
 
 - `jarvis announce list` shows the newest announcements with their numbers, `jarvis announce list atlas` those of one subject, and `jarvis announce list #12` every version of one announcement.
 - `jarvis announce undo` takes back the last saved message, whoever sent it. Sent again, it takes back the one before.
-- `jarvis reset all` deletes all announcements.
+- `jarvis reset all` deletes all announcements. Only the owner can send it.
