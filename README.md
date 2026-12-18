@@ -8,7 +8,7 @@ it was recorded.
 - Nothing is saved before the admin has seen and confirmed it, and the last change can be undone.
 - Questions can be in English or in Romanian, and get the answer in the same language.
 - All chats share one set of data, in one SQLite database on your own machine.
-- One owner chooses the admins. Everyone else can ask.
+- One owner chooses the admins and controls the bot. Everyone else can ask.
 
 ```
 jarvis when is the atlas meeting?

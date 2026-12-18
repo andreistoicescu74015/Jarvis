@@ -20,8 +20,8 @@ How Jarvis chooses what to show:
 
 ## Roles
 
-- The owner can run every command, and is the only one who can add or remove admins. There is one owner.
-- An admin can run every command, except for adding and removing admins.
+- The owner can run every command, and is the only one who can run those in [For the owner](#for-the-owner). There is one owner.
+- An admin records and changes the information.
 - Everyone else can ask questions and run the commands in [For everyone](#for-everyone).
 
 The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis. [Running Jarvis](Running-Jarvis#the-owner) explains how the owner is set.
@@ -44,15 +44,20 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | `jarvis schedule ...` | Posts a message later in the same chat, once or repeatedly. `jarvis man schedule` lists the forms. |
 | `jarvis status` | Counts the announcements, the scheduled messages and the admins. |
 | `jarvis admin` | Lists the owner and the admins. |
-| `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. Only for the owner. |
 | `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |
-| `jarvis whoami forget <person>` | Deletes the stored pair of ids of a person whose number changed hands. |
 | `jarvis ai` | Shows whether an AI provider is configured and what it has used. |
+
+A scheduled message is posted in the chat it was written in. When the bot is removed from a group, the messages scheduled there are cancelled.
+
+## For the owner
+
+| Command | What it does |
+| --- | --- |
+| `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. |
+| `jarvis whoami forget <person>` | Deletes the stored pair of ids of a person whose number changed hands. |
 | `jarvis reset all` | Deletes everything except the WhatsApp session, the owner and the admins, then restarts. |
 | `jarvis restart` | Restarts the bot. |
 | `jarvis shutdown` | Stops the bot until somebody starts it on the server. |
 | `jarvis logout` | Unlinks the WhatsApp device, then restarts and prints a new QR code. |
 
 A person is a mention or a phone number with its country code, such as `+40 712 345 678`. `jarvis whoami` takes the number without spaces.
-
-A scheduled message is posted in the chat it was written in. When the bot is removed from a group, the messages scheduled there are cancelled.

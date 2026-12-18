@@ -40,5 +40,6 @@ export default {
 
 /** A human description of who may run a command, derived from its scope. */
 function audience(scope) {
+  if (scope?.owner) return 'the owner only';
   return scope?.admin ? 'admins only' : 'anyone';
 }

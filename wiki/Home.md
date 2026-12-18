@@ -13,8 +13,8 @@ It understands questions in English and in Romanian, and answers in the language
 
 ## Who can do what
 
-- The owner runs Jarvis and chooses the admins.
-- The admins record announcements and manage the bot.
+- The owner runs Jarvis, chooses the admins, and is the only one who can stop it or delete its data.
+- The admins record announcements.
 - Everyone else asks.
 
 ## Pages

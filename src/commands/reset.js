@@ -1,19 +1,19 @@
 import { b, code } from '../core/format.js';
 
 /**
- * Admin: wipe everything Jarvis stores and restart clean. The WhatsApp login and the admins are kept, so
+ * Owner: wipe everything Jarvis stores and restart clean. The WhatsApp login and the admins are kept, so
  * it is NOT a logout. Irreversible, so `reset` alone only says what `reset all` does.
  *
  * @type {import('../core/registry.js').Command}
  */
 export default {
   name: 'reset',
-  summary: 'Admin: wipe everything Jarvis stores.',
+  summary: 'Owner: wipe everything Jarvis stores.',
   usage: 'jarvis reset all',
   man:
     `${code('jarvis reset all')} deletes the announcements and the scheduled messages, then restarts. It cannot be undone.\n` +
     'The WhatsApp login, the owner and the admins survive it: this is not a logout.',
-  scope: { admin: true },
+  scope: { owner: true },
   confirm: true, // destructive - never auto-run from an AI translation; the user must type it
   params: [{ name: 'scope', enum: ['all'], required: true, desc: 'always "all": it wipes everything' }],
   run: (ctx) => {

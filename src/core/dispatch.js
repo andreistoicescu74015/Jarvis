@@ -36,7 +36,7 @@ const REPEAT_MS = 60_000;
  * @property {string} chatId                               Conversation id.
  * @property {string[]} mentions                           Ids @mentioned in the message (naming people).
  * @property {boolean} isAdmin                             Sender is an admin; the owner is one.
- * @property {boolean} isOwner                             Sender is the owner, who alone decides who the admins are.
+ * @property {boolean} isOwner                             Sender is the owner, who alone chooses the admins and controls the bot itself.
  * @property {import('./registry.js').Command[]} commands  Registered commands (for help/man).
  * @property {(text: string) => void} reply                Queue a line to send back.
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
@@ -160,7 +160,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
       // Bootstrap: while Jarvis has no owner, `admin claim` is the one admin-scoped action anyone may
       // run - it is how the owner is made. The command itself requires a private chat.
       const bootstrap = cmd.name === 'admin' && (args[0] ?? '').toLowerCase() === 'claim' && !admins.hasOwner();
-      const scoped = bootstrap ? { ok: true } : checkScope(cmd.scope, { isAdmin });
+      const scoped = bootstrap ? { ok: true } : checkScope(cmd.scope, { isAdmin, isOwner });
       if (!scoped.ok) return `Not allowed: ${scoped.reason}.`;
       if (cmd.requires?.some((cap) => !capable[cap])) return "I can't do that here.";
 
@@ -250,7 +250,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
           // AI, just surface the usage text.
           if (!aiLine && ai) {
             const request = rest ? `${command} ${rest}` : command;
-            const suggestion = await aiSuggest(request, { isAdmin });
+            const suggestion = await aiSuggest(request, { isAdmin, isOwner });
             if (suggestion) return `${result.text}\n${suggestion}`;
           }
           return result.text;
@@ -303,7 +303,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     // reply leads with the command(s) it understood, so the user sees exactly what ran.
     if (ai) {
       const request = rest ? `${command} ${rest}` : command;
-      const chain = await aiResolve(request, { isAdmin });
+      const chain = await aiResolve(request, { isAdmin, isOwner });
       if (chain.length) {
         log.info('ai: translated a request', { to: chain.map((s) => s.line), sender });
         const understood = `${b('Understood:')} ${chain.map((s) => code(`${prefix} ${s.line}`)).join(' ; ')}`;

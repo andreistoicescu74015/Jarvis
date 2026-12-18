@@ -15,7 +15,7 @@ export default {
     const role = (ctx.args[0] ?? '').toLowerCase();
     // Show only the commands the caller could actually run (by scope), so the list never advertises
     // what is unusable.
-    const cmds = ctx.commands.filter((c) => checkScope(c.scope, { isAdmin: ctx.isAdmin }).ok);
+    const cmds = ctx.commands.filter((c) => checkScope(c.scope, ctx).ok);
     const line = (c) => `${b(c.name)}: ${esc(c.summary)}`;
     const byName = (a, b2) => a.name.localeCompare(b2.name);
     if (role === 'admin') {
@@ -27,10 +27,12 @@ export default {
     // the first time should meet what anyone can use before the admin switches.
     const out = [`I'm Jarvis. In a group, start with ${code('jarvis')} or @mention me; in a private chat, just write.`];
     if (ctx.kb?.kb.heads().length) out.push(`Ask me about the announcements, in English or in Romanian: ${code('jarvis when is the atlas meeting?')}`);
-    const open = cmds.filter((c) => !c.scope?.admin);
+    const open = cmds.filter((c) => !c.scope);
     const admin = cmds.filter((c) => c.scope?.admin);
+    const owner = cmds.filter((c) => c.scope?.owner);
     if (open.length) out.push(b('Commands'), bullet(open.map(line)));
     if (admin.length) out.push(b('For admins'), bullet(admin.map(line)));
+    if (owner.length) out.push(b('For the owner'), bullet(owner.map(line)));
     // Bootstrap: with no owner, say how one is made (the command is otherwise listed only for admins).
     if (!ctx.admins.hasOwner()) {
       out.push(`Jarvis has no owner yet: send ${code('jarvis admin claim')} in a private chat to become the owner.`);

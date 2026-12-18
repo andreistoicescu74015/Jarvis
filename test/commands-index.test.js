@@ -8,12 +8,14 @@ test('commands manifest: builds a valid registry of unique, named commands', () 
   for (const c of commands) assert.equal(registry.get(c.name), c);
 });
 
-test('commands manifest: everyone gets the read-only commands, admins get the rest', () => {
+test('commands manifest: everyone reads, admins manage the information, the owner controls the bot', () => {
   // Adding a command changes this list on purpose: who may run it is a decision, not a default.
-  const open = commands.filter((c) => !c.scope?.admin).map((c) => c.name);
+  const open = commands.filter((c) => !c.scope).map((c) => c.name);
   const admin = commands.filter((c) => c.scope?.admin).map((c) => c.name);
+  const owner = commands.filter((c) => c.scope?.owner).map((c) => c.name);
   assert.deepEqual(open, ['ping', 'help', 'man', 'whoami']);
-  assert.deepEqual(admin, ['announce', 'yes', 'no', 'status', 'admin', 'ai', 'schedule', 'reset', 'shutdown', 'restart', 'logout']);
+  assert.deepEqual(admin, ['announce', 'yes', 'no', 'status', 'admin', 'ai', 'schedule']);
+  assert.deepEqual(owner, ['reset', 'shutdown', 'restart', 'logout']);
 });
 
 test('commands manifest: every command documents itself (summary, usage, and a man page)', () => {

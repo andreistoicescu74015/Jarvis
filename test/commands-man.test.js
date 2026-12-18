@@ -17,9 +17,9 @@ test('man: shows a command summary, usage, and audience', async () => {
   assert.match(out, /Who: anyone/);
 });
 
-test('man: reports an admin-only audience from scope', async () => {
-  const out = await handle({ text: 'jarvis man shutdown', sender: 'x' });
-  assert.match(out, /Who: admins only/);
+test('man: reports who may run a command from its scope', async () => {
+  assert.match(await handle({ text: 'jarvis man schedule', sender: 'x' }), /Who: admins only/);
+  assert.match(await handle({ text: 'jarvis man shutdown', sender: 'x' }), /Who: the owner only/);
 });
 
 test('man: includes the long-form man text when present', async () => {

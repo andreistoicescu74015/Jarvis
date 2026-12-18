@@ -34,7 +34,8 @@ export default {
   summary: 'Admin: list the admins; the owner adds and removes them.',
   usage: USAGE,
   man:
-    'An admin can use every command, in every chat. The owner can too, and is the only one who can add or remove admins. ' +
+    'An admin records and changes the information, in every chat. The owner can too, and is the only one who can add or remove admins, ' +
+    'delete all the data, or stop, restart and log out Jarvis. ' +
     'Everyone else can ask about the announcements and use help, man, ping and whoami.\n' +
     `${code('jarvis admin')} shows the owner and the admins.\n` +
     `${code('jarvis admin add @user')} makes someone an admin; a phone number with its country code works too.\n` +

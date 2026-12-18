@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createStore } from '../src/store/index.js';
 import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
+import { createAdmins } from '../src/core/admins.js';
 import { toPlain } from '../src/core/format.js';
 import reset from '../src/commands/reset.js';
 
@@ -15,13 +16,15 @@ test('reset cmd: without "all" it only says what it would delete', async () => {
   assert.equal(wiped, 0);
 });
 
-test('reset cmd: reset is admin-only', async () => {
+test('reset cmd: an admin who is not the owner cannot wipe anything', async () => {
   const store = createStore({ path: ':memory:' });
-  const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store });
-  assert.match(
-    await handle({ text: 'jarvis reset', sender: 'rando', chatId: 'gA', level: 'group' }),
-    /Not allowed: admins only/,
-  );
+  createAdmins({ owner: 'boss', store }).add('ana', 'boss');
+  const lifecycle = { wipe: () => assert.fail('only the owner may reach the wipe') };
+  const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store, lifecycle });
+  for (const sender of ['ana', 'rando']) {
+    assert.match(await handle({ text: 'jarvis reset all', sender, chatId: 'gA', level: 'group' }), /Not allowed: only the owner can do that/, sender);
+  }
+  store.close();
 });
 
 test('reset cmd: "reset all" wipes the whole store and restarts (keeping the login)', async () => {

@@ -26,6 +26,11 @@ test('checkScope: an admin command needs an admin', () => {
   assert.deepEqual(checkScope({ admin: true }, { isAdmin: false }), { ok: false, reason: 'admins only' });
 });
 
+test('checkScope: an owner command refuses an admin', () => {
+  assert.deepEqual(checkScope({ owner: true }, { isAdmin: true, isOwner: true }), { ok: true });
+  assert.deepEqual(checkScope({ owner: true }, { isAdmin: true, isOwner: false }), { ok: false, reason: 'only the owner can do that' });
+});
+
 // --- integration: dispatcher enforces scope + builds ctx identity ---
 async function run(text, { commands, owner, match, msg = {} }) {
   const adapter = createTestAdapter();

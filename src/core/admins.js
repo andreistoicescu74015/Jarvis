@@ -2,9 +2,9 @@ import { sameUser } from './scope.js';
 import { nullLogger } from './log.js';
 
 /**
- * Who may do what. There is one owner, and any number of admins. An admin may run every command in
- * every chat; the owner may do the same, and alone decides who the admins are. Everyone else gets the
- * read-only commands.
+ * Who may do what. There is one owner, and any number of admins. An admin manages the information, in
+ * every chat; the owner may do the same, and alone chooses the admins, stops the bot, unlinks it or deletes
+ * its data. Everyone else gets the read-only commands.
  *
  * The owner is the `JARVIS_OWNER` setting, or else whoever sent `admin claim` first; a claim is stored
  * and survives restarts. The admins are stored in the `admins` namespace (id -> { by, at }).

@@ -32,8 +32,7 @@ test('help admin: lists only the admin commands, and only for an admin', async (
   const out = await handle({ text: 'jarvis help admin', sender: 'boss', level: 'group' });
   assert.match(out, /Admin commands/);
   assert.match(out, /schedule: /);
-  assert.match(out, /shutdown: /);
-  assert.doesNotMatch(out, /ping: /);
+  assert.doesNotMatch(out, /ping: |shutdown: /);
   const refused = await handle({ text: 'jarvis help admin', sender: 'rando', level: 'group' });
   assert.match(refused, /No admin commands available to you/);
 });
@@ -46,13 +45,14 @@ test('help: says how the owner is made, only while there is none', async () => {
   assert.doesNotMatch(toPlain(await settled(ask)), /admin claim/);
 });
 
-test('help: the full list puts what anyone can use before the admin commands', async () => {
+test('help: the full list goes from what anyone can use to what only the owner can', async () => {
   const store = createStore({ path: ':memory:' });
   const full = createDispatcher(createRegistry(commands), { owner: 'boss', store });
   const out = toPlain(await full({ text: 'jarvis help', sender: 'boss', chatId: 'g@g.us', level: 'group' }));
   const lines = out.split('\n');
   const at = (needle) => lines.findIndex((l) => l.includes(needle));
   assert.ok(at('- whoami:') >= 0 && at('- whoami:') < at('For admins'));
-  assert.ok(at('- schedule:') > at('For admins') && at('- shutdown:') > at('For admins'));
+  assert.ok(at('- schedule:') > at('For admins') && at('- schedule:') < at('For the owner'));
+  assert.ok(at('- shutdown:') > at('For the owner'));
   store.close();
 });

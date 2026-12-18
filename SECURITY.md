@@ -18,8 +18,8 @@ The maintainer answers in the advisory and agrees the disclosure with you once a
 
 ## Who controls the bot
 
-An admin can run every command in every chat, including the ones that wipe the data, stop the bot or
-unlink the WhatsApp session. The owner can do the same, and is the only one who can add or remove admins.
+An admin can record, change and undo announcements, in every chat. The owner can do the same, and is the only
+one who can add or remove admins, wipe the data, stop or restart the bot, or unlink the WhatsApp session.
 Everyone else can ask questions and use the read-only commands. Being an admin of a WhatsApp group grants
 nothing.
 

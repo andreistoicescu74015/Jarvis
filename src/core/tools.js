@@ -25,12 +25,12 @@ function toParameters(params = []) {
 }
 
 /**
- * The commands `scopeCtx` (isAdmin) may run, as OpenAI tool definitions.
+ * The commands `scopeCtx` (isAdmin, isOwner) may run, as OpenAI tool definitions.
  * Filtering by scope keeps the model from proposing commands the caller would just be
  * refused, and keeps the prompt small - the same filter `help` uses.
  *
  * @param {import('./registry.js').Command[]} commands
- * @param {{ isAdmin: boolean }} scopeCtx
+ * @param {{ isAdmin: boolean, isOwner: boolean }} scopeCtx
  * @returns {object[]}
  */
 export function toolCatalog(commands, scopeCtx) {
