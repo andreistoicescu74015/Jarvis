@@ -37,6 +37,8 @@ test('trigger: stripBotMention removes the bot @mention token(s)', () => {
   assert.equal(stripBotMention('hey @1234 there', SELF), 'hey there');
   assert.equal(stripBotMention('@1234 ping', '1234:5@s.whatsapp.net'), 'ping'); // self has device suffix
   assert.equal(stripBotMention('no mention here', SELF), 'no mention here');
+  // Line breaks and indentation carry meaning in a command written on several lines.
+  assert.equal(stripBotMention('@1234  anunt\nadd mn/tema\ntext: unu\n  doi', SELF), 'anunt\nadd mn/tema\ntext: unu\n doi');
 });
 
 test('trigger: resolveAddressing - prefix path keeps text, not bare', () => {

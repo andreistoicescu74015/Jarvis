@@ -36,3 +36,10 @@ test('format: esc defangs WhatsApp markers in user content so they cannot hijack
   assert.ok(out.includes(`*${ZWSP}`), 'a user asterisk is broken with a zero-width space');
   assert.ok(toWhatsApp(esc('run `ls`')).includes(`\`${ZWSP}`), 'a user backtick is broken too (inline-code marker)');
 });
+
+test('format: esc leaves links as they are, so they still open the right address', () => {
+  const link = 'https://example.org/my_file~v2?x=a_b';
+  assert.equal(esc(`vezi ${link} _acum_`), `vezi ${link} _${ZWSP}acum_${ZWSP}`);
+  // A marker that would close a span around the link is not taken as a part of it.
+  assert.equal(esc('*https://example.org/a*'), `*${ZWSP}https://example.org/a*${ZWSP}`);
+});
