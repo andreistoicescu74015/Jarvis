@@ -1,23 +1,26 @@
 import { fold } from './fold.js';
 
 /**
- * Names for the nodes an admin creates by typing a key. `tais/test-2` becomes the assessment
- * "Test 2 TAIS", so an announcement never has to define its subject first.
+ * Names for the nodes an admin creates by typing a key. `atlas/report-2` becomes "Report 2 Atlas", so an
+ * announcement never has to define its subject first.
  */
 
-const ASSESSMENT = new Set(['test', 'tema', 'colocviu', 'examen', 'proiect', 'quiz', 'partial', 'restanta', 'referat']);
-const ACTIVITY = new Set(['sedinta', 'intalnire', 'raport', 'eveniment', 'inscriere', 'plata', 'formular', 'curs', 'lab', 'laborator', 'seminar', 'consultatii', 'pregatire', 'recuperare', 'prezentare']);
-
-/** The kinds of thing a subject usually has, whether or not anything was announced about them. */
-export const TYPES = [...ASSESSMENT, ...ACTIVITY];
+/**
+ * Things people ask about by kind. A question about one of them gets an honest "nothing was announced" even
+ * when no announcement has used the word yet.
+ */
+export const TYPES = (
+  'meeting report review event training workshop invoice payment form plan test exam ' +
+  'sedinta intalnire raport eveniment curs pregatire factura plata formular inscriere proiect examen'
+).split(' ');
 
 // Keys have no diacritics; these are the usual words that need them back.
-const SPELLED = { sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', partial: 'parțial', restanta: 'restanță', consultatii: 'consultații', pregatire: 'pregătire', marire: 'mărire', contestatii: 'contestații', informatii: 'informații' };
+const SPELLED = { sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', factura: 'factură', pregatire: 'pregătire', informatii: 'informații' };
 
-// Subject names are acronyms (MN, TAIS, POO) up to this length; a longer one is a word.
+// A name up to this length is read as an acronym (HR, IT); a longer one is a word.
 const ACRONYM_MAX = 4;
 
-/** A key segment as it is read: 'pregatire-mn' is 'pregătire mn'. */
+/** A key segment as it is read: 'sedinta-noua' is 'ședință noua'. */
 export const spelled = (segment) => segment.split('-').map((w) => SPELLED[w] ?? w).join(' ');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const top = (segment) => (segment.length <= ACRONYM_MAX ? segment.toUpperCase() : capital(spelled(segment)));
@@ -31,12 +34,11 @@ export function describeKey(key) {
   if (first === 'room' && rest.length) return { key, kind: 'room', label: rest.join(' ').toUpperCase() };
   if (first === 'group' && rest.length) return { key, kind: 'group', label: `Grupa ${rest.join('/')}` };
   if (!rest.length) return { key, kind: 'subject', label: top(first) };
-  const type = rest[0].split('-')[0];
-  const kind = ASSESSMENT.has(type) ? 'assessment' : ACTIVITY.has(type) ? 'activity' : 'topic';
+  const kind = TYPES.includes(rest[0].split('-')[0]) ? 'activity' : 'topic';
   return { key, kind, label: `${capital(rest.map(spelled).join(' '))} ${top(first)}` };
 }
 
-// Romanian words that are also subject acronyms, or could be. "CEL" is a subject, "cel" is an article.
+// Romanian words that could also be the short name of a subject: "LA" may be one, "la" is a preposition.
 const EVERYDAY = new Set(
   'a ai al am ar are as au ca ce cea cei cel cele cu da de din do eu fi ia il in is la le lor ma mai mea mi ne ni nu o or ori pe pt sa sau se si ta te ti tu un va vi vom'.split(' '),
 );

@@ -32,7 +32,7 @@ export const MIGRATIONS = [
 
       CREATE TABLE kb_node (
         key   TEXT PRIMARY KEY,
-        kind  TEXT NOT NULL CHECK (kind IN ('subject', 'activity', 'assessment', 'room', 'group', 'topic')),
+        kind  TEXT NOT NULL CHECK (kind IN ('subject', 'activity', 'room', 'group', 'topic')),
         label TEXT NOT NULL
       ) STRICT;
 
@@ -62,7 +62,7 @@ export const MIGRATIONS = [
         lineage   INTEGER NOT NULL,
         version   INTEGER NOT NULL,
         key       TEXT NOT NULL,
-        kind      TEXT NOT NULL CHECK (kind IN ('event', 'deadline', 'rule', 'link', 'grades', 'info')),
+        kind      TEXT NOT NULL CHECK (kind IN ('event', 'deadline', 'rule', 'link', 'info')),
         place     TEXT,
         certainty TEXT NOT NULL CHECK (certainty IN ('confirmed', 'tentative')),
         until     TEXT,

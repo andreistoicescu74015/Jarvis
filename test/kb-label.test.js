@@ -4,20 +4,20 @@ import { describeKey, isEverydayWord } from '../src/kb/label.js';
 
 test('describeKey: names a node from the key an admin typed', () => {
   const cases = [
-    ['mn', 'subject', 'MN'],
-    ['pedagogie', 'subject', 'Pedagogie'],
-    ['tais/test-2', 'assessment', 'Test 2 TAIS'],
-    ['mn/consultatii', 'activity', 'Consultații MN'],
-    ['cel/regula', 'topic', 'Regula CEL'],
-    ['mn/proiect/cerinta', 'assessment', 'Proiect cerinta MN'],
-    ['room/ed205', 'room', 'ED205'],
-    ['group/321/2', 'group', 'Grupa 321/2'],
+    ['hr', 'subject', 'HR'],
+    ['atlas', 'subject', 'Atlas'],
+    ['atlas/report-2', 'activity', 'Report 2 Atlas'],
+    ['atlas/sedinta', 'activity', 'Ședință Atlas'],
+    ['hr/parking', 'topic', 'Parking HR'],
+    ['atlas/plan/draft', 'activity', 'Plan draft Atlas'],
+    ['room/b12', 'room', 'B12'],
+    ['group/101/2', 'group', 'Grupa 101/2'],
   ];
   for (const [key, kind, label] of cases) assert.deepEqual(describeKey(key), { key, kind, label });
 });
 
-test('isEverydayWord: an acronym that is also a common word, however it is typed', () => {
-  assert.equal(isEverydayWord('CEL'), true);
+test('isEverydayWord: a name that is also a common word, however it is typed', () => {
+  assert.equal(isEverydayWord('LA'), true);
   assert.equal(isEverydayWord('și'), true);
-  assert.equal(isEverydayWord('mn'), false);
+  assert.equal(isEverydayWord('atlas'), false);
 });

@@ -26,22 +26,22 @@ function setup() {
 
 test('edit: nothing is written before the confirmation, and the confirmation writes what was shown', () => {
   const { kb, editor } = setup();
-  const { steps } = editor.propose(ANA, 'add mn/colocviu\nwhen: week 13-14\npoints: 10');
+  const { steps } = editor.propose(ANA, 'add atlas/review\nwhen: week 13-14\npoints: 10');
   assert.equal(steps.length, 1);
   assert.deepEqual(kb.heads(), []);
   assert.deepEqual(kb.nodes(), []);
   editor.confirm(ANA);
   const [entry] = kb.heads();
-  assert.equal(entry.key, 'mn/colocviu');
+  assert.equal(entry.key, 'atlas/review');
   assert.equal(entry.kind, 'event');
   assert.equal(entry.by, 'ana');
-  assert.deepEqual(kb.nodes().map((n) => n.label), ['MN', 'Colocviu MN']);
+  assert.deepEqual(kb.nodes().map((n) => n.label), ['Atlas', 'Review Atlas']);
   assert.deepEqual(editor.confirm(ANA).problems, [{ code: 'nothing-pending' }]); // once
 });
 
 test('edit: a confirmation belongs to its author and chat, and expires', () => {
   const { kb, editor, clock } = setup();
-  editor.propose(ANA, 'add mn/tema\nwhen: 19.11 23:59');
+  editor.propose(ANA, 'add atlas/invoice\nwhen: 19.11 23:59');
   assert.equal(editor.confirm(DAN).problems[0].code, 'nothing-pending');
   assert.equal(editor.confirm({ ...ANA, chatId: 'group' }).problems[0].code, 'nothing-pending');
   clock.now = 15 * 60_000 + 1;
@@ -51,18 +51,18 @@ test('edit: a confirmation belongs to its author and chat, and expires', () => {
 
 test('edit: drop forgets the proposal, and a new message replaces it even when it is wrong', () => {
   const { editor } = setup();
-  editor.propose(ANA, 'add mn/tema\nwhen: 19.11');
+  editor.propose(ANA, 'add atlas/invoice\nwhen: 19.11');
   assert.equal(editor.drop(ANA), true);
   assert.equal(editor.drop(ANA), false);
-  editor.propose(ANA, 'add mn/tema\nwhen: 19.11');
-  editor.propose(ANA, 'add mn/tema');
+  editor.propose(ANA, 'add atlas/invoice\nwhen: 19.11');
+  editor.propose(ANA, 'add atlas/invoice');
   assert.equal(editor.confirm(ANA).problems[0].code, 'nothing-pending');
 });
 
 test('edit: the admin role is checked at the proposal, at the confirmation and at undo', () => {
   const { kb, editor, admins, save } = setup();
-  assert.equal(editor.propose({ by: 'u', chatId: 'x' }, 'add mn/tema\nwhen: 19.11').problems[0].code, 'not-admin');
-  save('add mn/tema\nwhen: 19.11');
+  assert.equal(editor.propose({ by: 'u', chatId: 'x' }, 'add atlas/invoice\nwhen: 19.11').problems[0].code, 'not-admin');
+  save('add atlas/invoice\nwhen: 19.11');
   editor.propose(DAN, 'retire #1');
   admins.delete('dan');
   assert.equal(editor.confirm(DAN).problems[0].code, 'not-admin');
@@ -72,22 +72,22 @@ test('edit: the admin role is checked at the proposal, at the confirmation and a
 
 test('edit: one wrong statement stops the whole message', () => {
   const { kb, editor, codes } = setup();
-  assert.deepEqual(codes('add mn/tema\nwhen: 19.11\n\nadd mn/test\nwhen: 31.11'), ['bad-date']);
-  assert.deepEqual(codes('add mn/tema\nwhen: 19.11\n\ncancel tais/test'), ['no-entry']);
+  assert.deepEqual(codes('add atlas/invoice\nwhen: 19.11\n\nadd atlas/test\nwhen: 31.11'), ['bad-date']);
+  assert.deepEqual(codes('add atlas/invoice\nwhen: 19.11\n\ncancel orion/test'), ['no-entry']);
   assert.equal(editor.confirm(ANA).problems[0].code, 'nothing-pending');
   assert.deepEqual(kb.heads(), []);
 });
 
 test('edit: update keeps the other fields, move changes the time, cancel keeps it visible, retire hides it', () => {
   const { kb, save } = setup();
-  save('add tais/test-3\nwhen: week 11-12\npoints: 10\nwhere: A02');
-  save('update tais/test-3\npoints: 15');
+  save('add orion/report-3\nwhen: week 11-12\npoints: 10\nwhere: B12');
+  save('update orion/report-3\npoints: 15');
   save('move #1\nwas: week 11-12\nwhen: week 13-14');
   let head = kb.head(1);
-  assert.deepEqual([head.points, head.where, head.when[0].weekFrom, head.change], [15, 'A02', 13, 'move']);
-  save('cancel #1\nnote: Se echivaleaza.');
+  assert.deepEqual([head.points, head.where, head.when[0].weekFrom, head.change], [15, 'B12', 13, 'move']);
+  save('cancel #1\nnote: Moved to spring.');
   head = kb.head(1);
-  assert.deepEqual([head.status, head.note, head.points], ['cancelled', 'Se echivaleaza.', 15]);
+  assert.deepEqual([head.status, head.note, head.points], ['cancelled', 'Moved to spring.', 15]);
   save('update #1\nwhen: week 14'); // a new date puts it back
   assert.equal(kb.head(1).status, 'active');
   save('retire #1');
@@ -97,65 +97,65 @@ test('edit: update keeps the other fields, move changes the time, cancel keeps i
 
 test('edit: the guard refuses a change based on an old value', () => {
   const { codes, save } = setup();
-  save('add mn/pregatire\nwhen: 17.11 12:00-14:00\nwhen: 17.11 14:00-16:00\nwhere: ED205');
-  assert.deepEqual(codes('move mn/pregatire\nwas: 18.11 12:00\nwhen: 19.11 12:00'), ['was-mismatch']);
-  assert.deepEqual(codes('move mn/pregatire\nwas: AN030\nwhere: AN031'), ['was-mismatch']);
-  assert.deepEqual(codes('move mn/pregatire\nwas: 17.11 14:00-16:00\nwhen: 19.11 12:00'), []); // one of its times
-  assert.deepEqual(codes('move mn/pregatire\nwas: ed205\nwhere: AN031'), []);
+  save('add atlas/training\nwhen: 17.11 12:00-14:00\nwhen: 17.11 14:00-16:00\nwhere: B25');
+  assert.deepEqual(codes('move atlas/training\nwas: 18.11 12:00\nwhen: 19.11 12:00'), ['was-mismatch']);
+  assert.deepEqual(codes('move atlas/training\nwas: B30\nwhere: B31'), ['was-mismatch']);
+  assert.deepEqual(codes('move atlas/training\nwas: 17.11 14:00-16:00\nwhen: 19.11 12:00'), []); // one of its times
+  assert.deepEqual(codes('move atlas/training\nwas: b25\nwhere: B31'), []);
 });
 
 test('edit: a target has to mean exactly one entry', () => {
   const { codes, save } = setup();
-  save('add mn/tema\nkind: deadline\nwhen: 19.11\n\nadd mn/tema\nkind: rule\ntext: Se prezinta.');
-  assert.deepEqual(codes('cancel mn/tema'), ['ambiguous-entry']);
-  assert.deepEqual(codes('cancel mn/test'), ['no-entry']);
+  save('add atlas/invoice\nkind: deadline\nwhen: 19.11\n\nadd atlas/invoice\nkind: rule\ntext: Signed copies only.');
+  assert.deepEqual(codes('cancel atlas/invoice'), ['ambiguous-entry']);
+  assert.deepEqual(codes('cancel atlas/test'), ['no-entry']);
   assert.deepEqual(codes('cancel #9'), ['unknown-entry']);
   assert.deepEqual(codes('cancel #1\n\nfix #1\npoints: 3'), ['entry-twice']);
   save('retire #1');
   assert.deepEqual(codes('update #1\npoints: 3'), ['unknown-entry']);
-  assert.deepEqual(codes('update mn/tema\npoints: 3'), []); // one is left
+  assert.deepEqual(codes('update atlas/invoice\npoints: 3'), []); // one is left
 });
 
 test('edit: an alias works as a target, belongs to one subject, and can follow the subject in one message', () => {
   const { kb, codes, save } = setup();
-  save('add mn/tema\nwhen: 19.11\n\nalias mn\nto: metode numerice, Metode');
-  save('update metode numerice/tema\npoints: 5');
+  save('add atlas/invoice\nwhen: 19.11\n\nalias atlas\nto: new office, Office');
+  save('update new office/invoice\npoints: 5');
   assert.equal(kb.head(1).points, 5);
-  save('add metode/curs\nwhere: AN030\ntext: Cursul se tine fizic.');
-  assert.equal(kb.heads()[1].key, 'mn/curs');
-  save('add tais/curs\nwhen: every fri 16:00');
-  assert.deepEqual(codes('alias tais\nto: metode'), ['alias-taken']);
-  assert.deepEqual(codes('alias tais\nto: mn'), ['alias-taken']); // the key of another subject
-  assert.deepEqual(codes('alias tais\nto: semnale\n\nalias mn\nto: semnale'), ['alias-taken']);
+  save('add office/meeting\nwhere: B30\ntext: On site.');
+  assert.equal(kb.heads()[1].key, 'atlas/meeting');
+  save('add orion/meeting\nwhen: every fri 16:00');
+  assert.deepEqual(codes('alias orion\nto: office'), ['alias-taken']);
+  assert.deepEqual(codes('alias orion\nto: atlas'), ['alias-taken']); // the key of another subject
+  assert.deepEqual(codes('alias orion\nto: semnale\n\nalias atlas\nto: semnale'), ['alias-taken']);
   assert.deepEqual(codes('alias xx\nto: yy'), ['unknown-node']);
-  assert.deepEqual(codes('link mn\nto: xx'), ['unknown-node']);
+  assert.deepEqual(codes('link atlas\nto: xx'), ['unknown-node']);
 });
 
 test('edit: link connects two subjects', () => {
   const { kb, save } = setup();
-  save('add mn/curs\nwhen: every thu 10:00\n\nadd drive\nurl: https://example.org/d\n\nlink mn\nto: drive');
-  assert.ok(kb.neighbours(['mn'], 1).some((n) => n.key === 'drive'));
+  save('add atlas/meeting\nwhen: every thu 10:00\n\nadd drive\nurl: https://example.org/d\n\nlink atlas\nto: drive');
+  assert.ok(kb.neighbours(['atlas'], 1).some((n) => n.key === 'drive'));
 });
 
 test('edit: what changed between the preview and the confirmation is not overwritten', () => {
   const { kb, editor, save } = setup();
-  save('add mn/tema\nwhen: 19.11');
-  editor.propose(ANA, 'update mn/tema\npoints: 5');
-  save('update mn/tema\npoints: 7', DAN);
+  save('add atlas/invoice\nwhen: 19.11');
+  editor.propose(ANA, 'update atlas/invoice\npoints: 5');
+  save('update atlas/invoice\npoints: 7', DAN);
   assert.deepEqual(editor.confirm(ANA).problems, [{ code: 'changed-meanwhile' }]);
   assert.equal(kb.head(1).points, 7);
   // The same for a name another admin gave away meanwhile: no half-written message.
-  editor.propose(ANA, 'alias mn\nto: metode');
-  save('add tais/curs\nwhen: every fri\n\nalias tais\nto: metode', DAN);
+  editor.propose(ANA, 'alias atlas\nto: office');
+  save('add orion/meeting\nwhen: every fri\n\nalias orion\nto: office', DAN);
   assert.equal(editor.confirm(ANA).problems[0].code, 'changed-meanwhile');
 });
 
 test('edit: undo takes back the last saved message', () => {
   const { kb, editor, save } = setup();
   assert.equal(editor.undo(ANA).problems[0].code, 'nothing-to-undo');
-  save('add mn/tema\nwhen: 19.11');
-  save('move mn/tema\nwhen: 26.11');
-  assert.match(editor.undo(DAN).undone.source, /^move mn\/tema/);
+  save('add atlas/invoice\nwhen: 19.11');
+  save('move atlas/invoice\nwhen: 26.11');
+  assert.match(editor.undo(DAN).undone.source, /^move atlas\/invoice/);
   assert.equal(kb.head(1).when[0].date, '2026-11-19');
   editor.undo(DAN);
   assert.deepEqual(kb.heads(), []);
@@ -165,13 +165,13 @@ test('present: the preview shows old and new values, new subjects and possible d
   const { kb, editor, save } = setup();
   const cal = { weeks: [{ n: 13, monday: '2027-01-11' }, { n: 14, monday: '2027-01-18' }], today: TODAY };
   const preview = (text) => toPlain(previewText(editor.propose(ANA, text).steps, cal, labeller(kb)));
-  const first = preview('add tais/test-3\nwhen: week 13-14 (321)\ncertainty: tentative');
-  assert.match(first, /1\. Adaug la Test 3 TAIS \(tais\/test-3\)/);
-  assert.match(first, /când: săptămânile 13-14 \(11-24 ianuarie 2027\) \(grupa 321\)/);
+  const first = preview('add orion/report-3\nwhen: week 13-14 (101)\ncertainty: tentative');
+  assert.match(first, /1\. Adaug la Report 3 Orion \(orion\/report-3\)/);
+  assert.match(first, /când: săptămânile 13-14 \(11-24 ianuarie 2027\) \(grupa 101\)/);
   assert.match(first, /siguranță: neconfirmat/);
-  assert.match(first, /subiect nou: tais, tais\/test-3/);
+  assert.match(first, /subiect nou: orion, orion\/report-3/);
   editor.confirm(ANA);
-  assert.match(preview('add tais/test-3\nwhen: 20.11'), /există deja #1 \(eveniment\)/);
+  assert.match(preview('add orion/report-3\nwhen: 20.11'), /există deja #1 \(eveniment\)/);
   assert.match(preview('move #1\nwhen: 27.11 14:00'), /când: vineri, 27 noiembrie, ora 14:00 \(era: săptămânile 13-14/);
   assert.match(preview('fix #1\ncertainty: tentative'), /nu se schimbă nimic/);
   save('retire #1');
@@ -180,13 +180,13 @@ test('present: the preview shows old and new values, new subjects and possible d
 test('present: every problem the parser and the planner can report has a text', () => {
   const { editor, save } = setup();
   const cal = { weeks: [], today: TODAY };
-  save('add mn/tema\nkind: deadline\nwhen: 19.11\n\nadd mn/tema\nkind: rule\ntext: x\n\nadd tais/curs\nwhere: A02\ntext: y\n\nalias mn\nto: metode');
+  save('add atlas/invoice\nkind: deadline\nwhen: 19.11\n\nadd atlas/invoice\nkind: rule\ntext: x\n\nadd orion/meeting\nwhere: B12\ntext: y\n\nalias atlas\nto: office');
   const wrong = [
-    'foo mn', '  x\nadd mn/a\n  y\ntext: z', 'add #1\ntext: x', 'add mn/a\nloc: x\ntext: y', 'add mn/a\nto: x\ntext: y', 'add mn/a\nkind: rule\nkind: rule\ntext: y',
-    'add mn/a', 'add mn/a\ntext:', 'add mn/a\ntext: x\nkind: y', 'add mn/a\ntext: x\npoints: y', 'add mn/a\nurl: y', 'alias mn\nto: a,,b', 'add mn/a\ntext: x\nfor: A',
-    'add mn/a\nwhen: maine', 'add mn/a\nwhen: 31.11', 'add mn/a\nwhen: joi 20.11', 'add mn/a\nwhen: 20.11 14', 'add mn/a\nwhen: 20.11 16:00-14:00', 'add mn/a\nwhen: week 0',
-    'alias xx\nto: y', 'alias tais\nto: metode', 'update #99\npoints: 1', 'cancel tais/test', 'cancel mn/tema', 'cancel #1\n\nretire #1',
-    'move #1\nwas: 20.11\nwhen: 21.11', 'move #3\nwas: B1\nwhere: B2', 'move #2\nwas: 20.11\nwhen: 21.11', '',
+    'foo atlas', '  x\nadd atlas/a\n  y\ntext: z', 'add #1\ntext: x', 'add atlas/a\nloc: x\ntext: y', 'add atlas/a\nto: x\ntext: y', 'add atlas/a\nkind: rule\nkind: rule\ntext: y',
+    'add atlas/a', 'add atlas/a\ntext:', 'add atlas/a\ntext: x\nkind: y', 'add atlas/a\ntext: x\npoints: y', 'add atlas/a\nurl: y', 'alias atlas\nto: a,,b', 'add atlas/a\ntext: x\nfor: A',
+    'add atlas/a\nwhen: maine', 'add atlas/a\nwhen: 31.11', 'add atlas/a\nwhen: joi 20.11', 'add atlas/a\nwhen: 20.11 14', 'add atlas/a\nwhen: 20.11 16:00-14:00', 'add atlas/a\nwhen: week 0',
+    'alias xx\nto: y', 'alias orion\nto: office', 'update #99\npoints: 1', 'cancel orion/test', 'cancel atlas/invoice', 'cancel #1\n\nretire #1',
+    'move #1\nwas: 20.11\nwhen: 21.11', 'move #3\nwas: C1\nwhere: C2', 'move #2\nwas: 20.11\nwhen: 21.11', '',
   ];
   const seen = new Set();
   for (const text of wrong) {

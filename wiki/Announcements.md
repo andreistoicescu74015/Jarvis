@@ -2,9 +2,9 @@ Admins record announcements from chat, in a short and fixed form. Jarvis repeats
 
 ## Keys and numbers
 
-Every announcement is kept under a key, such as `atlas/sedinta` or `atlas/raport-2`: first the subject, then what it is about. A key is created the first time an admin uses it. Upper case and diacritics do not matter, and a space becomes a dash, so `Atlas/Raport 2` is the same key as `atlas/raport-2`.
+Every announcement is kept under a key, such as `atlas/meeting` or `atlas/report-2`: first the subject, then what it is about. A key is created the first time an admin uses it. Upper case and diacritics do not matter, and a space becomes a dash, so `Atlas/Report 2` is the same key as `atlas/report-2`.
 
-An announcement has a number, such as `#12`, and keeps all its versions. A subject can have more names: with `alias atlas` and `to: proiectul nou`, both work everywhere.
+An announcement has a number, such as `#12`, and keeps all its versions. A subject can have more names: with `alias atlas` and `to: new office`, both work everywhere.
 
 ## Writing an announcement
 
@@ -12,10 +12,10 @@ Send the statements on the lines under the command, in any chat Jarvis is in:
 
 ```
 jarvis anunt
-add atlas/sedinta
-when: vin 20.11 14:00-16:00
-where: sala A02
-text: Aduceți rapoartele printate.
+add atlas/meeting
+when: fri 20.11 14:00-16:00
+where: Room 2
+text: Bring the printed reports.
 ```
 
 Jarvis shows what it understood. Nothing is saved until the same person answers `jarvis da` in the same chat, within 15 minutes. `jarvis nu` drops it. If one line is wrong, nothing is saved and the answer names the line.
@@ -37,10 +37,10 @@ A target is a key, when the key has one announcement, or a number such as `#12`.
 
 | Field | Example |
 | --- | --- |
-| `kind` | `event`, `deadline`, `rule`, `link`, `grades` or `info`. Without it, an announcement with a time is an event. |
+| `kind` | `event`, `deadline`, `rule`, `link` or `info`. Without it, an announcement with a time is an event. |
 | `when` | See [Times](#times). Repeat the line for several times. |
-| `where` | `sala A02`, `online` |
-| `for` | `321, 322/1`. Groups are numbers. Without it the announcement is for everyone. |
+| `where` | `Room 2`, `online` |
+| `for` | `101, 102/1`. Groups are numbers. Without it the announcement is for everyone. |
 | `certainty` | `tentative` adds `neconfirmat` to the answers. |
 | `until` | `22.01`, the last day the announcement is shown. |
 | `points` | `10` |
@@ -50,19 +50,19 @@ A target is a key, when the key has one announcement, or a number such as `#12`.
 
 ### Times
 
-- A day, with or without the weekday and the hours: `19.11`, `vin 20.11 14:00`, `20 noiembrie 14-16`. A weekday that does not match the date is an error. Without a year, Jarvis takes the date between 90 days ago and 275 days from now.
+- A day, with or without the weekday and the hours: `19.11`, `fri 20.11 14:00`, `20 november 14-16`. The names of days and months can be in English or in Romanian. A weekday that does not match the date is an error. Without a year, Jarvis takes the date between 90 days ago and 275 days from now.
 - Numbered weeks: `week 7`, `week 13-14`.
 - Every week: `every fri 16:00-18:00`.
 - `tbd`, when the date is not known yet.
 
-A time can end with the groups it is for: `(321, 322/1)`.
+A time can end with the groups it is for: `(101, 102/1)`.
 
 ### Numbered weeks
 
 Jarvis counts the weeks from a Monday you choose and skips the breaks. It needs the first Monday, the number of weeks and the breaks.
 
 ```
-jarvis anunt saptamani 28.09.2026 14 21.12-10.01
+jarvis anunt saptamani 05.10.2026 14 21.12-03.01
 ```
 
 `jarvis anunt saptamani` alone shows the dates of each week.

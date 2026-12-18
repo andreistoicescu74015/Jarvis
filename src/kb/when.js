@@ -1,5 +1,5 @@
 /**
- * The time grammar of the admin language: one written time ("vin 20.11 14:00-16:00 (321, 323)",
+ * The time grammar of the admin language: one written time ("vin 20.11 14:00-16:00 (101, 103)",
  * "week 13-14", "every fri 16:00", "tbd") to one Slot, and back to its canonical text.
  *
  * Nothing is guessed: what the grammar does not cover is an error the admin sees, because a wrong
@@ -98,7 +98,7 @@ function readHours(text) {
 }
 
 /**
- * Read a comma-separated audience: '321, 322/1'.
+ * Read a comma-separated audience: '101, 102/1'.
  *
  * @param {string} text
  * @returns {{ ok: true, groups: string[] } | { ok: false, code: 'bad-group', value: string }}

@@ -4,12 +4,12 @@ It runs on your own machine, with its own WhatsApp account, and keeps everything
 
 ## What it does
 
-- It answers questions such as "când e ședința la atlas?" from the recorded announcements, with the date each one was announced.
+- It answers questions such as "when is the atlas meeting?" from the recorded announcements, with the date each one was announced.
 - It records announcements written in chat by an admin, after showing what it understood and waiting for a confirmation.
 - It keeps every earlier version of an announcement, and can undo the last change.
 - It posts messages later, once or repeatedly.
 
-It answers in Romanian. The commands for administration are in English.
+It understands questions in English and in Romanian, and answers in Romanian.
 
 ## Who can do what
 

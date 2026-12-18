@@ -3,16 +3,16 @@
  * ('YYYY-MM-DD', 'HH:MM'): an announcement says "Friday at 14:00", and no time-zone arithmetic may
  * move that.
  *
- * Keys name the nodes of the keyword graph, folded and dash-separated: a subject is `mn`, something
- * about it is `mn/colocviu` or `tais/test-2`, a room is `room/ed205`, a group is `group/321` and a
- * half of it `group/321/2`. A key is `part_of` the key it extends.
+ * Keys name the nodes of the keyword graph, folded and dash-separated: a subject is `atlas`, something
+ * about it is `atlas/meeting` or `atlas/report-2`, a room is `room/b12`, a group is `group/101` and a
+ * part of it `group/101/2`. A key is `part_of` the key it extends.
  *
- * @typedef {'subject'|'activity'|'assessment'|'room'|'group'|'topic'} NodeKind
+ * @typedef {'subject'|'activity'|'room'|'group'|'topic'} NodeKind
  *
  * @typedef {Object} KbNode
  * @property {string} key
  * @property {NodeKind} kind
- * @property {string} label   What a person reads, e.g. 'Colocviu MN'.
+ * @property {string} label   What a person reads, e.g. 'Meeting Atlas'.
  *
  * @typedef {Object} Slot                One time of an entry.
  * @property {'at'|'week'|'weekly'|'tbd'} type
@@ -22,15 +22,15 @@
  * @property {number} [weekday]          'weekly': 1 = Monday ... 7 = Sunday.
  * @property {string} [start]            'at' and 'weekly': start time, or the deadline hour.
  * @property {string} [end]              'at' and 'weekly': end time.
- * @property {string[]} [groups]         Group keys without the 'group/' prefix ('321', '321/2') this time is for.
+ * @property {string[]} [groups]         Group keys without the 'group/' prefix ('101', '101/2') this time is for.
  *
- * @typedef {'event'|'deadline'|'rule'|'link'|'grades'|'info'} EntryKind
+ * @typedef {'event'|'deadline'|'rule'|'link'|'info'} EntryKind
  *
  * @typedef {Object} EntryFields         What an admin can say about a node.
  * @property {EntryKind} [kind]
  * @property {Slot[]} [when]
- * @property {string} [where]            As written: a room, 'la curs', 'online'.
- * @property {string[]} [groups]         Who it is for ('321', '321/2'); absent means everyone.
+ * @property {string} [where]            As written: a room, an address, 'online'.
+ * @property {string[]} [groups]         Who it is for ('101', '101/2'); absent means everyone.
  * @property {'confirmed'|'tentative'} [certainty]
  * @property {string} [until]            Last day the entry is worth showing.
  * @property {number} [points]

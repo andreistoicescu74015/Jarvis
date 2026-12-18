@@ -10,11 +10,9 @@ it was recorded.
 - One owner chooses the admins. Everyone else can ask.
 
 ```
-jarvis când e ședința la atlas?
-
-Ședință Atlas
-Când: vineri, 22 ianuarie, 14:00-16:00
-Unde: sala A02
+jarvis when is the atlas meeting?
+jarvis what is on tomorrow?
+jarvis where is the invoice form?
 ```
 
 ## Documentation

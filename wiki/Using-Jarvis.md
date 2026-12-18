@@ -2,20 +2,20 @@ In a group, start the message with `jarvis` or mention the bot. In a private cha
 
 ## Asking
 
-Ask in plain Romanian:
+Ask in plain words, in English or in Romanian:
 
-- `jarvis când e ședința la atlas?`
-- `jarvis unde se ține ședința?`
-- `jarvis ce avem mâine`, `jarvis ce avem săptămâna 13`
-- `jarvis ce deadline-uri am`
-- `jarvis linkul pentru formular`
+- `jarvis when is the atlas meeting?`
+- `jarvis where is the meeting?`
+- `jarvis what is on tomorrow`, `jarvis what is on in week 13`
+- `jarvis what deadlines are there`
+- `jarvis link to the invoice form`
 
 How Jarvis chooses what to show:
 
-- With a group number in the question, such as 322, it leaves out what is meant for other groups.
+- With a group number in the question, such as 102, it leaves out what is meant for other groups.
 - It shows past announcements, marked `(a trecut)`, only when there is nothing newer.
 - It shows at most five announcements. A text longer than 300 characters is cut when there is more than one.
-- A name that is also a common word, such as CEL, has to be written in capitals.
+- A name that is also a common Romanian word, such as LA, has to be written in capitals.
 
 ## Roles
 

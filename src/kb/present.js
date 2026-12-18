@@ -9,7 +9,7 @@ import { describeKey } from './label.js';
 
 const DAYS = ['luni', 'marți', 'miercuri', 'joi', 'vineri', 'sâmbătă', 'duminică'];
 const MONTHS = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
-const KINDS = { event: 'eveniment', deadline: 'termen', rule: 'regulă', link: 'link', grades: 'note', info: 'informație' };
+const KINDS = { event: 'eveniment', deadline: 'termen', rule: 'regulă', link: 'link', info: 'informație' };
 
 /** '2026-11-19' as '19 noiembrie', with the year only when it is not the current one. */
 export function dayText(date, today) {
@@ -119,7 +119,7 @@ const PROBLEMS = {
   'bad-points': () => 'punctajul trebuie să fie un număr',
   'bad-url': () => `un link se scrie ${code('url: Nume = https://...')}`,
   'bad-key': (p) => `"${esc(p.value)}" nu poate fi un nume`,
-  'bad-group': (p) => `"${esc(p.value)}" nu este o grupă; scrie ${code('321')} sau ${code('321/2')}`,
+  'bad-group': (p) => `"${esc(p.value)}" nu este o grupă; scrie ${code('101')} sau ${code('101/2')}`,
   'bad-when': (p) => `nu înțeleg data "${esc(p.value)}"; ${WHEN_HELP}`,
   'bad-date': (p) => `ziua "${esc(p.value)}" nu există`,
   'weekday-mismatch': (p, cal) => `${dayText(p.date, cal.today)} este ${DAYS[p.expected - 1]}, dar ai scris "${esc(p.value)}"`,
