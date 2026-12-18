@@ -1,0 +1,148 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatSlot, parseDate, parseSlot } from '../src/kb/when.js';
+
+const TODAY = '2026-11-10';
+const slot = (text, today = TODAY) => {
+  const read = parseSlot(text, { today });
+  assert.equal(read.ok, true, `${text}: ${JSON.stringify(read)}`);
+  return read.slot;
+};
+const error = (text, today = TODAY) => {
+  const { ok, ...rest } = parseSlot(text, { today });
+  assert.equal(ok, false, text);
+  return rest;
+};
+const at = (date, rest) => ({ type: 'at', date, ...rest });
+
+test('parseSlot: a day in each of its forms', () => {
+  for (const text of ['19.11', '19.11.2026', '19.11.26', '2026-11-19', 'joi 19.11', 'thu 19.11', 'Thursday 2026-11-19', '19 noiembrie', '19 nov 2026']) {
+    assert.deepEqual(slot(text), at('2026-11-19'), text);
+  }
+  for (const text of ['vin 13.11', 'vineri 13 noiembrie', 'fri 13.11', 'VINERI, 13 Noiembrie', 'vin. 13 nov.']) {
+    assert.deepEqual(slot(text), at('2026-11-13'), text);
+  }
+});
+
+test('parseSlot: weekday names with and without diacritics; "mar" is Tuesday before a date, March after a day', () => {
+  for (const text of ['sambata 14.11', 's\u00e2mb\u0103t\u0103 14.11', 's\u00e2m 14.11', 'Saturday 14.11']) {
+    assert.deepEqual(slot(text), at('2026-11-14'), text);
+  }
+  for (const text of ['mar 17.11', 'mar\u021bi 17.11', 'mar\u0163i 17.11', 'tue 17.11', 'tues 17.11']) {
+    assert.deepEqual(slot(text), at('2026-11-17'), text);
+  }
+  assert.deepEqual(slot('mar 2 mar 2027'), at('2027-03-02'));
+  assert.deepEqual(slot('duminic\u0103 7 martie 2027'), at('2027-03-07'));
+});
+
+test('parseSlot: the hours after a day', () => {
+  assert.deepEqual(slot('19.11 14:00'), at('2026-11-19', { start: '14:00' }));
+  assert.deepEqual(slot('19.11 9:30'), at('2026-11-19', { start: '09:30' }));
+  assert.deepEqual(slot('19.11 14.00-16.30'), at('2026-11-19', { start: '14:00', end: '16:30' }));
+  for (const text of ['19.11 14:00-16:00', '19.11 14-16', '19.11, 14:00 - 16', '19 noiembrie 14-16']) {
+    assert.deepEqual(slot(text), at('2026-11-19', { start: '14:00', end: '16:00' }), text);
+  }
+  for (const text of ['19.11 14', '19.11 25:00', '19.11 14:60', '19.11 14-24', '19.11 24-25', '19.11 A02']) {
+    assert.deepEqual(error(text), { code: 'bad-time' }, text);
+  }
+  for (const text of ['19.11 16:00-14:00', '19.11 14-14']) assert.deepEqual(error(text), { code: 'reversed-range' }, text);
+});
+
+test('parseSlot: teaching weeks', () => {
+  for (const text of ['week 7', 'saptamana 7', 's\u0103pt\u0103m\u00e2na 7', 'sapt 7', 'Week 7-7']) {
+    assert.deepEqual(slot(text), { type: 'week', weekFrom: 7, weekTo: 7 }, text);
+  }
+  assert.deepEqual(slot('sapt 13-14'), { type: 'week', weekFrom: 13, weekTo: 14 });
+  assert.deepEqual(error('week 14-13'), { code: 'reversed-range' });
+  assert.deepEqual(error('week 0'), { code: 'bad-week' });
+  assert.deepEqual(error('week 0-3'), { code: 'bad-week' });
+});
+
+test('parseSlot: every week, and not known yet', () => {
+  for (const text of ['every fri 16:00-18:00', 'in fiecare vineri 16-18', '\u00een fiecare vineri 16:00-18:00']) {
+    assert.deepEqual(slot(text), { type: 'weekly', weekday: 5, start: '16:00', end: '18:00' }, text);
+  }
+  assert.deepEqual(slot('in fiecare vineri'), { type: 'weekly', weekday: 5 });
+  assert.deepEqual(slot('every mar 8:00'), { type: 'weekly', weekday: 2, start: '08:00' });
+  assert.deepEqual(slot('TBD'), { type: 'tbd' });
+  assert.deepEqual(error('every day'), { code: 'bad-when' });
+  assert.deepEqual(error('every fri 16'), { code: 'bad-time' });
+});
+
+test('parseSlot: an audience at the end of any time', () => {
+  assert.deepEqual(slot('19.11 14:00 (321, 322/1)'), at('2026-11-19', { start: '14:00', groups: ['321', '322/1'] }));
+  assert.deepEqual(slot('week 7(323)'), { type: 'week', weekFrom: 7, weekTo: 7, groups: ['323'] });
+  assert.deepEqual(slot('tbd (321)'), { type: 'tbd', groups: ['321'] });
+  assert.deepEqual(error('19.11 (321 322)'), { code: 'bad-group', value: '321 322' });
+  assert.deepEqual(error('19.11 (321,)'), { code: 'bad-group', value: '' });
+  assert.deepEqual(error('19.11 (Seria A)'), { code: 'bad-group', value: 'Seria A' });
+});
+
+test('parseSlot: a day without a year lands between 90 days back and 275 ahead, over New Year too', () => {
+  assert.equal(slot('15.01', '2026-12-18').date, '2027-01-15');
+  assert.equal(slot('20.12', '2027-01-10').date, '2026-12-20');
+  assert.equal(slot('joi 14 ianuarie', '2026-12-31').date, '2027-01-14');
+  // The last days of the window on each side, and the first ones outside it.
+  assert.equal(slot('20.09', '2026-12-18').date, '2026-09-20');
+  assert.equal(slot('18.09', '2026-12-18').date, '2027-09-18');
+  assert.equal(slot('19.09', '2026-12-18').date, '2026-09-19'); // both ends: the past one
+  assert.equal(slot('18.09', '2027-12-18').date, '2028-09-18'); // the last day, with a 29 February before it
+  // A written year is taken as it is.
+  assert.equal(slot('15.01.2026', '2026-12-18').date, '2026-01-15');
+});
+
+test('parseSlot: refuses impossible dates and a weekday that does not match', () => {
+  for (const text of ['31.11', '31.11.2026', '2026-02-30', '19.13', '0.11', '31 noiembrie 14:00']) {
+    assert.deepEqual(error(text), { code: 'bad-date' }, text);
+  }
+  assert.deepEqual(error('29.02', '2026-12-18'), { code: 'bad-date' });
+  assert.equal(slot('29.02', '2027-12-18').date, '2028-02-29');
+  assert.deepEqual(error('joi 20.11 14:00'), { code: 'weekday-mismatch', expected: 5, date: '2026-11-20' });
+});
+
+test('parseSlot: refuses what is not in the grammar', () => {
+  for (const text of ['', undefined, 'maine', 'vineri', 'vineri 14:00', 'xyz 19.11', '19 brumar', '19.11.6', 'week', 'week 100', 'week x', '20.11)']) {
+    assert.deepEqual(error(text), { code: 'bad-when' }, String(text));
+  }
+});
+
+test('parseSlot: long dashes and non-breaking spaces read as the plain ones', () => {
+  assert.deepEqual(slot('vin\u00a020.11\u00a014:00\u201316:00'), at('2026-11-20', { start: '14:00', end: '16:00' }));
+  assert.deepEqual(slot('20.11 14 \u2014 16'), at('2026-11-20', { start: '14:00', end: '16:00' }));
+  assert.deepEqual(slot('week 13\u201314'), { type: 'week', weekFrom: 13, weekTo: 14 });
+});
+
+test('parseSlot: the days on which the clock changes are days like the others', () => {
+  assert.equal(slot('dum 25.10 03:30').date, '2026-10-25');
+  assert.equal(slot('sun 29.03.2026 03:30').date, '2026-03-29');
+  // Counted from a change and across the next one, the window still starts and ends on 27 July.
+  assert.equal(slot('27.07', '2026-10-25').date, '2026-07-27');
+  assert.equal(slot('26.07', '2026-10-25').date, '2027-07-26');
+});
+
+test('parseDate: a day and nothing after it', () => {
+  assert.deepEqual(parseDate('vineri 20 noiembrie', { today: TODAY }), { ok: true, date: '2026-11-20' });
+  for (const text of ['20.11 14:00', '31.11', 'week 7', 'curand']) {
+    assert.deepEqual(parseDate(text, { today: TODAY }), { ok: false, code: 'bad-date' }, text);
+  }
+  assert.equal(parseDate('joi 20.11', { today: TODAY }).expected, 5);
+});
+
+test('formatSlot: canonical English text, which reads back to the same slot on any day', () => {
+  const canonical = [
+    'thu 19.11.2026',
+    'fri 20.11.2026 14:00',
+    'fri 20.11.2026 14:00-16:00 (321, 322/1)',
+    'week 7',
+    'week 13-14 (323)',
+    'every fri',
+    'every tue 08:00-10:00 (321)',
+    'tbd',
+    'tbd (321)',
+  ];
+  for (const text of canonical) {
+    assert.equal(formatSlot(slot(text)), text);
+    assert.deepEqual(slot(text, '2031-05-05'), slot(text));
+  }
+  assert.equal(formatSlot(slot('in fiecare marti 8-10')), 'every tue 08:00-10:00');
+});
