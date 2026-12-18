@@ -2,16 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { closest } from '../src/core/closest.js';
 
-const NAMES = ['ping', 'help', 'note', 'schedule', 'whitelist', 'reset', 'logout'];
+const NAMES = ['ping', 'help', 'note', 'announce', 'whitelist', 'reset', 'logout'];
 
 test('closest: a one-edit typo resolves to the command', () => {
   assert.equal(closest('pingg', NAMES), 'ping'); // extra letter
-  assert.equal(closest('scedule', NAMES), 'schedule'); // missing letter
+  assert.equal(closest('anounce', NAMES), 'announce'); // missing letter
   assert.equal(closest('halp', NAMES), 'help'); // substitution
 });
 
 test('closest: a two-edit typo of a longer command still resolves (transposition)', () => {
-  assert.equal(closest('scheduel', NAMES), 'schedule'); // transposed -> distance 2
+  assert.equal(closest('announec', NAMES), 'announce'); // transposed -> distance 2
 });
 
 test('closest: an exact name returns itself', () => {

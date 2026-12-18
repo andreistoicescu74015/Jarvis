@@ -34,8 +34,6 @@ import { languageOf, WORDS } from '../kb/words.js';
  * @property {{ kb: object, editor: { propose: (text: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured).
  * @property {import('./log.js').Logger} log               Structured logger (never posts to chat).
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
- * @property {() => Promise<{ id: string, name: string }[]>} listGroups  Groups the bot is in, to name a chat by more than its id (empty off a group platform).
- * @property {{ add: (when: string, text: string) => object, addNatural: (input: string) => object, list: () => object[], cancel: (id: string) => object, clear: () => number, setEnabled: (id: string, on: boolean) => object, setEnabledAll: (on: boolean) => number }} [scheduler] Messages to post later. A new one goes to this chat; the list is the same everywhere.
  */
 
 /**
@@ -45,11 +43,11 @@ import { languageOf, WORDS } from '../kb/words.js';
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, scheduler?: ReturnType<import('./scheduler.js').createScheduler> }} [opts]
+ * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean }} [opts]
  *   `owner` is the one from the environment; without it the first `admin claim` takes the role.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, scheduler } = {}) {
+export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity } = {}) {
   const admins = createAdmins({ owner, match: match ?? sameUser, store });
   if (!admins.hasOwner()) log.warn('no owner yet: the first person to send `admin claim` in a private chat becomes the owner');
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
@@ -79,7 +77,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
 
     if (!command) return `Try ${code(`${prefix} help`)}.`;
 
-    const capable = { kb, scheduler, lifecycle, admins };
+    const capable = { kb, lifecycle, admins };
 
     // Run one known command: check its scope and capabilities, then execute it. Returns the reply or a
     // refusal, or undefined when it produced nothing.
@@ -138,13 +136,6 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
         isSelf,
         log,
         lifecycle,
-        listGroups: listGroups ?? (() => []),
-        // No `send` here on purpose: what is posted unattended goes through the scheduler.
-        scheduler: scheduler && {
-          ...scheduler,
-          add: (when, text) => scheduler.add({ chatId, createdBy: sender, when, text }),
-          addNatural: (input) => scheduler.addNatural({ chatId, createdBy: sender, input }),
-        },
       };
 
       try {

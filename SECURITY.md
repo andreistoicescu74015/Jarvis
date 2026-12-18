@@ -45,8 +45,7 @@ Docker:
   as the bot's number, receive its messages and send messages as it, until the linked device is
   removed in WhatsApp on the phone.
 - `jarvis.db` holds the app data: the announcements with their earlier versions and who wrote each one,
-  scheduled messages, the owner and the admins, and the WhatsApp ids and phone numbers of the people Jarvis has
-  seen.
+  the owner and the admins, and the WhatsApp ids and phone numbers of the people Jarvis has seen.
 
 Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, or an archive
 made by `scripts/backup.sh` can read both. Restrict access to the host and to the backups, and keep

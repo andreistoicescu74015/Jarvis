@@ -41,12 +41,9 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | --- | --- |
 | `jarvis announce ...` | Records, changes, lists and undoes [announcements](Announcements). |
 | `jarvis yes`, `jarvis no` | Saves or drops the announcement Jarvis has just shown you. |
-| `jarvis schedule ...` | Posts a message later in the same chat, once or repeatedly. `jarvis man schedule` lists the forms. |
-| `jarvis status` | Counts the announcements, the scheduled messages and the admins. |
+| `jarvis status` | Counts the announcements and the admins. |
 | `jarvis admin` | Lists the owner and the admins. |
 | `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |
-
-A scheduled message is posted in the chat it was written in. When the bot is removed from a group, the messages scheduled there are cancelled.
 
 ## For the owner
 

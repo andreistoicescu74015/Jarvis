@@ -7,7 +7,6 @@ import announce from './announce.js';
 import yes from './yes.js';
 import no from './no.js';
 import admin from './admin.js';
-import schedule from './schedule.js';
 import reset from './reset.js';
 import shutdown from './shutdown.js';
 import restart from './restart.js';
@@ -28,7 +27,6 @@ export const commands = [
   no,
   status,
   admin,
-  schedule,
   reset,
   shutdown,
   restart,

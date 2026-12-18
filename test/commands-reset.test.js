@@ -12,7 +12,7 @@ const inGroup = (handle, text) => handle({ text, sender: 'boss', chatId: 'gA', l
 test('reset cmd: without "all" it only says what it would delete', async () => {
   let wiped = 0;
   const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', lifecycle: { wipe: () => { wiped += 1; } } });
-  assert.match(await inGroup(handle, 'jarvis reset'), /deletes every announcement and scheduled message, for good/);
+  assert.match(await inGroup(handle, 'jarvis reset'), /deletes every announcement, for good/);
   assert.equal(wiped, 0);
 });
 

@@ -31,7 +31,6 @@ function fakeSocketFactory() {
       privacyUpdates: [],
       fetchPrivacySettings: async (force = false) => { sock.privacyFetches.push(!!force); return sock.privacy; },
       updateReadReceiptsPrivacy: async (value) => { sock.privacyUpdates.push(value); sock.privacy.readreceipts = value; },
-      groupMetadata: async () => ({ participants: [] }),
       end: () => { sock.ended = true; },
     };
     make.sockets.push(sock);
@@ -145,23 +144,18 @@ test('adapter: send renders content and brackets it with presence updates', asyn
   assert.deepEqual(makeSocket.sockets[0].presence.map((p) => p.state), ['composing', 'paused']);
 });
 
-test('adapter: send reports delivery - true on success, false once it cannot go out', async () => {
+test('adapter: a reply that cannot go out is logged or dropped, never thrown', async () => {
   const makeSocket = fakeSocketFactory();
-  const a = createWhatsAppAdapter(opts({ makeSocket }));
-  a.start({ onMessage: async () => {} });
-
-  assert.equal(await a.send('9@s.whatsapp.net', 'hi'), true); // delivered
-  await a.stop();
-  assert.equal(await a.send('9@s.whatsapp.net', 'hi'), false); // torn down -> not delivered (job stays pending)
-});
-
-test('adapter: a send that throws returns false (the scheduler keeps the job pending, not dropped)', async () => {
-  const makeSocket = fakeSocketFactory();
-  const a = createWhatsAppAdapter(opts({ makeSocket }));
+  const errors = [];
+  const log = { debug() {}, info() {}, warn() {}, error: (m) => errors.push(m) };
+  const a = createWhatsAppAdapter(opts({ makeSocket, log }));
   a.start({ onMessage: async () => {} });
   makeSocket.sockets[0].sendMessage = async () => { throw new Error('offline'); };
-
-  assert.equal(await a.send('9@s.whatsapp.net', 'hi'), false);
+  await a.send('9@s.whatsapp.net', 'hi');
+  assert.deepEqual(errors, ['wa: send failed']);
+  await a.stop();
+  await a.send('9@s.whatsapp.net', 'hi');
+  assert.equal(errors.length, 1);
 });
 
 test('adapter: 515 restartRequired recreates the socket; 401 loggedOut wipes and stops', async () => {
@@ -278,32 +272,6 @@ test('adapter: a fatal close (replaced/forbidden) stops without reconnecting', a
   }
 });
 
-test('adapter: being removed from a group is reported (only when it is the bot)', async () => {
-  const makeSocket = fakeSocketFactory();
-  const removed = [];
-  const a = createWhatsAppAdapter(opts({ makeSocket, onRemoved: (id) => removed.push(id) }));
-  a.start({ onMessage: async () => {} });
-  const sock = makeSocket.sockets[0]; // user.id '1234:5@s.whatsapp.net' -> 1234@s.whatsapp.net
-
-  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: [{ id: '1234@s.whatsapp.net' }] });
-  await tick();
-  assert.deepEqual(removed, ['G@g.us']); // the bot itself was removed
-
-  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: [{ id: '9999@s.whatsapp.net' }] });
-  await tick();
-  assert.deepEqual(removed, ['G@g.us']); // someone else leaving is not our removal
-
-  sock.ev.emit('group-participants.update', { id: 'G2@g.us', action: 'add', participants: [{ id: '1234@s.whatsapp.net' }] });
-  await tick();
-  assert.deepEqual(removed, ['G@g.us']); // an add is not a removal
-
-  // A LID-addressed group names the bot by its LID and carries the phone number next to it.
-  const byLid = [{ id: '77@lid', lid: '77@lid', phoneNumber: '1234@s.whatsapp.net' }];
-  sock.ev.emit('group-participants.update', { id: 'G3@g.us', action: 'remove', participants: byLid });
-  await tick();
-  assert.deepEqual(removed, ['G@g.us', 'G3@g.us']);
-});
-
 test('adapter: reports connection state for the liveness heartbeat (true on open, false on close)', async () => {
   const makeSocket = fakeSocketFactory();
   const states = [];
@@ -331,20 +299,6 @@ test('adapter: a close from a socket a reconnect already replaced is ignored (no
   makeSocket.sockets[0].ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 428 } } } });
   await tick();
   assert.equal(makeSocket.sockets.length, 2);
-});
-
-test('adapter: listGroups maps participating groups (id when no subject)', async () => {
-  const makeSocket = fakeSocketFactory();
-  const a = createWhatsAppAdapter(opts({ makeSocket }));
-  a.start({ onMessage: async () => {} });
-  makeSocket.sockets[0].groupFetchAllParticipating = async () => ({
-    'g1@g.us': { id: 'g1@g.us', subject: 'Study' },
-    'g2@g.us': { id: 'g2@g.us', subject: '' },
-  });
-  assert.deepEqual(await a.listGroups(), [
-    { id: 'g1@g.us', name: 'Study' },
-    { id: 'g2@g.us', name: 'g2@g.us' },
-  ]);
 });
 
 test('adapter: read-before-reply marks only addressed, non-self messages seen', async () => {
@@ -483,26 +437,6 @@ test('adapter: a privacy check failure only warns - the connect flow is not dist
   assert.ok(s.presence.some((p) => p.state === 'available')); // ...and the connect flow completed
 });
 
-test('adapter: a stale removal event is ignored when the bot is still a member (live check)', async () => {
-  // Regression: a queued 'remove' replayed after a re-add must not trigger the destructive
-  // teardown - the handler verifies live membership before signalling the core.
-  const makeSocket = fakeSocketFactory();
-  const removed = [];
-  const a = createWhatsAppAdapter(opts({ makeSocket, onRemoved: (id) => removed.push(id) }));
-  a.start({ onMessage: async () => {} });
-  const sock = makeSocket.sockets[0];
-  // The live metadata still lists the bot: the removal notification is stale.
-  sock.groupMetadata = async () => ({ participants: [{ id: '1234@s.whatsapp.net' }] });
-  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: [{ id: '1234@s.whatsapp.net' }] });
-  await tick();
-  assert.deepEqual(removed, []); // ignored - the bot is demonstrably still in the group
-  // With the bot really gone (metadata unreadable, the usual case), the removal proceeds.
-  sock.groupMetadata = async () => { throw new Error('forbidden'); };
-  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: [{ id: '1234@s.whatsapp.net' }] });
-  await tick();
-  assert.deepEqual(removed, ['G@g.us']);
-});
-
 test('adapter: a reply in a GROUP is threaded onto the message that asked for it', async () => {
   // A reply that arrives as its own message in a busy group belongs to nobody; WhatsApp's quote is
   // what ties it back to the question.
@@ -525,12 +459,11 @@ test('adapter: a reply in a one-to-one chat is not quoted (the conversation is t
   assert.equal(makeSocket.sockets[0].sentOptions[0], undefined);
 });
 
-test('adapter: an unattended send, or one with nothing quotable, passes no quote', async () => {
+test('adapter: a reply with nothing quotable passes no quote', async () => {
   const makeSocket = fakeSocketFactory();
   const a = createWhatsAppAdapter(opts({ makeSocket }));
   a.start({ onMessage: async () => {} });
 
-  await a.send('G@g.us', 'the scheduled message'); // the proactive path names no source message
-  await a.send('G@g.us', 'x', { replyTo: 'not a message' }); // and a non-message is never handed to the socket
-  assert.deepEqual(makeSocket.sockets[0].sentOptions, [undefined, undefined]);
+  await a.send('G@g.us', 'x', { replyTo: 'not a message' }); // a non-message is never handed to the socket
+  assert.deepEqual(makeSocket.sockets[0].sentOptions, [undefined]);
 });

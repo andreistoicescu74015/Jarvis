@@ -14,7 +14,7 @@ test('commands manifest: everyone reads, admins manage the information, the owne
   const admin = commands.filter((c) => c.scope?.admin).map((c) => c.name);
   const owner = commands.filter((c) => c.scope?.owner).map((c) => c.name);
   assert.deepEqual(open, ['ping', 'help', 'man', 'whoami']);
-  assert.deepEqual(admin, ['announce', 'yes', 'no', 'status', 'admin', 'schedule']);
+  assert.deepEqual(admin, ['announce', 'yes', 'no', 'status', 'admin']);
   assert.deepEqual(owner, ['reset', 'shutdown', 'restart', 'logout']);
 });
 

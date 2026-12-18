@@ -13,7 +13,7 @@ export default {
   usage: 'jarvis man <command>',
   man:
     'Shows one command in full: what it does, how to type it, who may use it, and the details.\n' +
-    `Example: ${code('jarvis man schedule')}.\n` +
+    `Example: ${code('jarvis man announce')}.\n` +
     `${code('jarvis help')} lists every command instead.`,
   run: (ctx) => {
     const name = (ctx.args[0] ?? '').toLowerCase();

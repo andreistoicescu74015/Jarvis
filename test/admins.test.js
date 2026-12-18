@@ -79,9 +79,9 @@ test('wipeKeepingAdmins: clears everything but the owner and the admins', () => 
   const admins = createAdmins({ store });
   admins.claim('ana');
   admins.add('dan', 'ana');
-  store.scoped('schedules').set('s1', { text: 'x' });
+  store.scoped('notes').set('n1', { text: 'x' });
   wipeKeepingAdmins(store);
-  assert.deepEqual(store.scoped('schedules').list(), []);
+  assert.deepEqual(store.scoped('notes').list(), []);
   assert.deepEqual(createAdmins({ store }).list().map((a) => a.id), ['ana', 'dan']);
   store.close();
 });

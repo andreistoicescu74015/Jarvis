@@ -6,7 +6,7 @@ pull request merges only when CI passes.
 ## Branches
 
 Work on a short-lived branch off `main`. Name it `<type>/<short-slug>`, where `<type>` is one of
-the commit types below: `feat/link-expiry`, `fix/reconnect-loop`, `test/schedule-edge-cases`.
+the commit types below: `feat/link-expiry`, `fix/reconnect-loop`, `test/week-edge-cases`.
 
     git switch main
     git pull
@@ -21,7 +21,7 @@ Pull requests are squash-merged, so the title of the pull request becomes the on
 
 The title follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
 `type(scope): description`. The scope is optional. The description is in the imperative mood,
-lowercase, with no trailing period: `feat(schedule): add a weekly repeat`. The `pr-title` check
+lowercase, with no trailing period: `feat(kb): add a weekly repeat`. The `pr-title` check
 fails a pull request whose title does not follow this form.
 
 Types:
