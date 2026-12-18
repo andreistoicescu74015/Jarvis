@@ -2,7 +2,8 @@
 
 ## Supported versions
 
-Jarvis has no releases yet. Only the latest commit on `main` is supported, and fixes land there.
+The latest release and the latest commit on `main` are supported. Fixes land on `main`, and a fix for a
+vulnerability also gets a new release.
 
 ## Reporting a vulnerability
 
@@ -11,7 +12,7 @@ Security tab of this repository and click "Report a vulnerability", or go to
 https://github.com/andreistoicescu74015/Jarvis/security/advisories/new. Do not open a public issue,
 pull request or discussion about a security problem.
 
-Say what an attacker can do, how to reproduce it, and which commit you tested. Leave out real phone
+Say what an attacker can do, how to reproduce it, and which version or commit you tested. Leave out real phone
 numbers, tokens and message contents.
 
 The maintainer answers in the advisory and agrees the disclosure with you once a fix is on `main`.

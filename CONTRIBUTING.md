@@ -79,7 +79,15 @@ Every pull request into `main` runs:
 A red check blocks the merge. Fix the cause instead of bypassing the check.
 
 After a merge, the same checks run on `main`, and then the image is published to the GitHub container
-registry. Servers that follow `main` install it within minutes, so a merge is a release.
+registry. Servers that follow `main` install it within minutes.
+
+## Releases
+
+Versions follow [Semantic Versioning](https://semver.org/). A release is a tag such as `v1.0.0` on a commit of
+`main`, with the same version in `package.json`, and notes that tell the people who use or run Jarvis what
+changed and whether they have to do something.
+
+## Updates of dependencies
 
 Dependabot opens pull requests for npm, GitHub Actions and Docker base image updates every week.
 Patch updates merge on their own once the required checks pass, except the ones that touch baileys.
