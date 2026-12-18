@@ -24,6 +24,8 @@ const USAGE = `npm run server <action>
   log *              follow the log, which also shows the QR code for the first pairing
   status             is it connected, what it runs, and what the last updates did
   update *           look for a new image now instead of within five minutes
+  stop *             stop the bot, until it is started again or the server restarts
+  start *            start the bot
   set <name> *       change one setting of the bot, such as COPILOT_GITHUB_TOKEN, and restart it
   backup *           copy the data of the server to backups/ on this computer
   restore <file> *   replace the data of the server with a backup`;
@@ -74,6 +76,8 @@ export function server([action, argument], { host, run = runHere, say = console.
     // Without sudo: the update service writes the state of the bot to the journal each time it runs.
     status: () => here(`export ${zone}; systemctl list-timers jarvis-update.timer --no-pager | head -2; journalctl -u ${UPDATE} -t update.sh -n 10 --no-pager -o short-iso`),
     update: () => inTerminal(`sudo systemctl start ${UPDATE}; sudo journalctl -u ${UPDATE} -t update.sh -n 5 --no-pager -o cat`),
+    stop: () => inTerminal('cd /opt/jarvis && sudo docker compose stop'),
+    start: () => inTerminal('sudo systemctl start jarvis.service'),
     // The value is typed on the server and not shown: it can be a token, and a command line can be read by others.
     set: () =>
       inTerminal(asRoot(`read -rsp "Value of ${argument} (not shown; empty removes it): " value

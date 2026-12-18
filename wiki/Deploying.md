@@ -1,0 +1,178 @@
+How Jarvis gets onto a server, how a change reaches it, and how to look after it. To run it on your own computer instead, see [Running Jarvis](Running-Jarvis).
+
+## How it fits together
+
+1. A change is merged into `main` on GitHub.
+2. GitHub runs the checks, builds an image and publishes it as `ghcr.io/andreistoicescu74015/jarvis:main`.
+3. The server looks for a new image every five minutes. It asks GitHub; GitHub cannot reach the server, so no port has to be open.
+4. When there is a new image, the server stops the bot, copies its data, and starts the new version.
+5. If the bot was connected to WhatsApp before and the new version does not connect within four minutes, the server goes back to the old version and the old data.
+
+From the merge to the new version on the server it takes up to ten minutes.
+
+Most changes need nothing from you:
+
+| What changed | What you do |
+| --- | --- |
+| The code of the bot, in `src/` | Nothing. |
+| A setting, such as a token | `npm run server set <name>`. The settings of the server are only on the server, because they hold secrets. |
+| `deploy/`, `docker-compose.yml`, `scripts/backup.sh` or `scripts/restore.sh` | `npm run server install`, once the change is on `main`. These files are copied to the server and are not part of the image. The settings and the data stay. |
+| The wiki or the README | Nothing. The wiki is published by itself. |
+
+## What you need
+
+- A machine with Ubuntu and a 64-bit Intel or AMD processor that is always on, and a user on it who can use `sudo`. Jarvis uses at most 512 MB of memory.
+- A separate WhatsApp account for the bot, on a phone you have at hand. WhatsApp [can ban accounts](Running-Jarvis) that use an unofficial app.
+- Your own phone number, which makes you the [owner](Using-Jarvis#roles).
+- On your computer: Git, Node.js 24 or newer, and SSH access to the server with a key.
+
+To set up the key, run these once on your computer. The first makes a key if you have none, the second copies it to the server:
+
+```sh
+ssh-keygen -t ed25519
+ssh user@server.local "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys" < ~/.ssh/id_ed25519.pub
+```
+
+In PowerShell the second one is `Get-Content ~/.ssh/id_ed25519.pub | ssh user@server.local "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"`.
+
+## Install
+
+1. On your computer, clone the repository and go into its folder:
+
+   ```sh
+   git clone https://github.com/andreistoicescu74015/Jarvis.git
+   cd Jarvis
+   ```
+
+2. Name the server in a file `.env.server` in that folder. Git ignores the file.
+
+   ```
+   JARVIS_SERVER=user@server.local
+   ```
+
+3. Run the installer. It asks for your `sudo` password on the server and for your phone number, installs Docker if it is missing, and starts Jarvis. Write the number with its country code, such as `40712345678`: the bot does not recognize `0712345678`.
+
+   ```sh
+   npm run server install
+   ```
+
+4. Show the log, which prints a QR code:
+
+   ```sh
+   npm run server log
+   ```
+
+   On the phone of the bot, open Linked devices in WhatsApp, tap Link a device and scan the last code. When the log says `wa: connected`, leave it with Ctrl+C. The bot keeps running.
+
+5. After five minutes, check that the server sees it:
+
+   ```sh
+   npm run server status
+   ```
+
+   The last line says `healthy`, which means connected to WhatsApp.
+
+6. Send the bot `jarvis whoami` from your own phone. It answers with your number and `(owner)`.
+
+7. Optionally, turn on [plain language for admins](Running-Jarvis#plain-language-for-admins) with `npm run server set COPILOT_GITHUB_TOKEN`.
+
+## Look after it
+
+Run these on your computer, in the folder of the repository. The ones marked with * ask for the `sudo` password of the server, so they need a terminal. `status` needs a user in the group `adm`, as the first user of an Ubuntu installation is.
+
+| Command | What it does |
+| --- | --- |
+| `npm run server status` | Shows the state after each of the last checks for a new version. |
+| `npm run server log` * | Follows the log. Ctrl+C leaves it. |
+| `npm run server update` * | Looks for a new version now. |
+| `npm run server set <name>` * | Asks for the value of one [setting](Running-Jarvis#settings), then restarts the bot with it. An empty value goes back to the default. |
+| `npm run server stop` *, `npm run server start` * | Stops the bot, and starts it again. A stopped bot is not updated. It starts by itself when the server restarts. |
+| `npm run server backup` * | Copies the data to `backups/` on your computer. The bot stops for a few seconds. |
+| `npm run server restore <file>` * | Replaces the data on the server with a backup. |
+| `npm run server install` * | Updates the scripts in `/opt/jarvis`. It keeps the settings and the data. |
+| `npm run server connect` | Opens a shell on the server. |
+
+Make a backup now and then, and before you change something by hand. It holds the WhatsApp session, so keep it private.
+
+The bot updates itself, but Ubuntu and Docker are yours to update. Ubuntu installs its security updates by itself; for the rest, run `sudo apt update && sudo apt upgrade` on the server from time to time. The bot stops when Docker itself is updated, so run `npm run server start` afterwards.
+
+### What the state means
+
+| `npm run server status` says | Meaning |
+| --- | --- |
+| `running 1a2b3c4, healthy` | Connected to WhatsApp. `1a2b3c4` is the commit it was built from. |
+| `running 1a2b3c4, starting` | Started less than two minutes ago. |
+| `running 1a2b3c4, unhealthy` | Not connected. It waits for a QR code to be scanned, or WhatsApp or the internet is not reachable. Look at the log. |
+| `jarvis is stopped` | Somebody stopped it, or it lost its session. See [The container has stopped](Running-Jarvis#the-container-has-stopped). |
+| `updated and healthy` | A new version was installed and is connected. |
+| `the new image is ... going back` | A new version did not connect. The old one runs again, and that version is not tried twice. |
+| `the newer 1a2b3c4 did not work` | The same, at each later check, until there is a newer version. |
+
+## When something goes wrong
+
+### Go back to an earlier version
+
+1. Make a backup with `npm run server backup`.
+2. Find the full commit of the version you want in [the list of commits](https://github.com/andreistoicescu74015/Jarvis/commits/main). The copy button next to a commit gives it.
+3. Run `npm run server set JARVIS_IMAGE` and enter `ghcr.io/andreistoicescu74015/jarvis:sha-<commit>`.
+
+The server now stays on that version. To follow `main` again, set `JARVIS_IMAGE` to `ghcr.io/andreistoicescu74015/jarvis:main`.
+
+### Go back to the data before an update
+
+Before each update the server copies the data to `/opt/jarvis/backups`. To go back to one of these copies, open a shell with `npm run server connect` and run:
+
+```sh
+cd /opt/jarvis
+sudo ls backups
+sudo docker compose down
+sudo ./restore.sh backups/<file>
+sudo systemctl start jarvis.service
+```
+
+### Pair again
+
+Send `jarvis logout` from the phone of the owner, or remove the bot from Linked devices on its phone. The bot forgets the session and prints a new QR code in the log. The information stays.
+
+### Move to another server
+
+1. Run `npm run server backup`, then `npm run server stop`, so that the two never run at the same time.
+2. Change `.env.server` to the new server and run `npm run server install`.
+3. Run `npm run server restore backups/<file>`. The session is in the backup, so no new QR code is needed.
+4. [Remove Jarvis](#remove-it) from the old server, but leave the device linked on the phone. Otherwise the old bot starts again when that server restarts, and the two fight over the session.
+
+### Remove it
+
+Remove the bot from Linked devices on its phone, then run on the server:
+
+```sh
+sudo systemctl disable --now jarvis-update.timer jarvis.service
+cd /opt/jarvis && sudo docker compose down -v
+sudo rm -r /opt/jarvis /etc/systemd/system/jarvis.service /etc/systemd/system/jarvis-update.*
+```
+
+This deletes all its data, the backups on the server too.
+
+## What is on the server
+
+| Place | What it is |
+| --- | --- |
+| `/opt/jarvis/.env` | The settings, readable only by root. |
+| `/opt/jarvis/docker-compose.yml` | How the container runs. |
+| `/opt/jarvis/update.sh` | Looks for a new version. `jarvis-update.timer` runs it every five minutes. |
+| `/opt/jarvis/backups/` | The data before each of the last ten updates. |
+| `jarvis_jarvis-data` | The Docker volume with the data: `jarvis.db` and `wa-auth.db`. |
+| `jarvis.service` | Starts the bot when the server starts. |
+
+Without a clone of the repository, the same installer runs on the server itself:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/andreistoicescu74015/Jarvis/main/deploy/install.sh
+sudo bash install.sh
+```
+
+Every image is signed with where it was built. To check one, with the GitHub CLI:
+
+```sh
+gh attestation verify oci://ghcr.io/andreistoicescu74015/jarvis:main --repo andreistoicescu74015/Jarvis
+```
