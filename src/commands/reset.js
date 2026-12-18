@@ -16,7 +16,7 @@ export default {
   scope: { owner: true },
   run: (ctx) => {
     if ((ctx.args[0] ?? '').toLowerCase() !== 'all') {
-      return `This deletes every announcement, for good. Type ${code('jarvis reset all')} if you mean it.`;
+      return `This deletes everything that is saved, for good. Type ${code('jarvis reset all')} if you mean it.`;
     }
     if (typeof ctx.lifecycle?.wipe !== 'function') return 'Not available here.';
     ctx.lifecycle.wipe();

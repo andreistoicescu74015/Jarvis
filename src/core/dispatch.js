@@ -10,7 +10,7 @@ import { DRAFT_SCHEMA, draftToSource, instructions } from '../kb/draft.js';
 import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
 import { labeller } from '../kb/present.js';
-import { languageOf, WORDS } from '../kb/words.js';
+import { isQuestionWord, languageOf, WORDS } from '../kb/words.js';
 
 /**
  * The capabilities a command receives.
@@ -171,10 +171,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     const typed = fold(command).replace(/[.,!?]+$/, '');
     const known = registry.get(command) ?? registry.get({ da: 'yes', nu: 'no' }[typed] ?? typed);
     const question = rest ? `${command} ${rest}` : command;
-    // These take no arguments, and they are also how a sentence starts ("no idea when the meeting is"): with
-    // more words after them they are not the command.
-    const sentence = rest && ['yes', 'no', 'da', 'nu'].includes(typed);
-    if (known && !sentence) return runOne(known);
+    if (known && (known.takes?.(args) ?? true)) return runOne(known);
 
     // Not a command: a question for the knowledge base, before any guess at a mistyped command.
     const reply = kb ? answer(question, kb, { today: today() }) : undefined;
@@ -182,8 +179,9 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
 
     // A near-miss of a real command (a typo): suggest the correction and never run it, because a mistyped
     // `logout` must not fire. The line is rebuilt with the corrected name plus the original args, so it is
-    // ready to send.
-    const guess = closest(command, registry.all().map((c) => c.name));
+    // ready to send. A question word is no typo: "unde" (where) is one letter away from `undo`.
+    const names = registry.all().filter((c) => checkScope(c.scope, { isAdmin, isOwner }).ok).map((c) => c.name);
+    const guess = isQuestionWord(typed) ? null : closest(command, names);
     if (guess) return `Did you mean ${code(`${prefix} ${guess}${rest ? ` ${rest}` : ''}`)}? Type it to run.`;
 
     // Only a lone word reads as an attempted command. Anything longer is a sentence, and calling its

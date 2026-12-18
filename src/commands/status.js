@@ -1,7 +1,7 @@
 import { b, bullet } from '../core/format.js';
 
 /**
- * One answer to "what does Jarvis hold": the announcements and the admins.
+ * One answer to "what does Jarvis hold": the entries and the admins.
  * Read-only, and each line is skipped when the capability behind it is not wired.
  *
  * @type {import('../core/registry.js').Command}
@@ -14,7 +14,7 @@ export default {
   scope: { admin: true },
   run: (ctx) => {
     const lines = [];
-    if (ctx.kb) lines.push(`Announcements: ${b(String(ctx.kb.kb.heads().length))}`);
+    if (ctx.kb) lines.push(`Entries: ${b(String(ctx.kb.kb.heads().length))}`);
     lines.push(`Admins: ${b(String(ctx.admins.list().length))}`);
     return [b('Status'), bullet(lines)].join('\n');
   },

@@ -39,8 +39,11 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 
 | Command | What it does |
 | --- | --- |
-| `jarvis announce ...` | Adds, changes and lists [information](Recording-information), and undoes the last change. |
+| `jarvis save ...` | Adds or changes [information](Recording-information), in plain words or in the fixed form. |
 | `jarvis yes`, `jarvis no` | Saves or drops the change Jarvis has just shown you. |
+| `jarvis list`, `jarvis list <subject>` | Shows what is saved, with the number of each entry. `jarvis list #12` shows every version of one. |
+| `jarvis undo` | Takes back the last save. |
+| `jarvis weeks ...` | [Numbers the weeks](Recording-information#numbered-weeks), or shows their dates. |
 | `jarvis status` | Counts the entries and the admins. |
 | `jarvis admin` | Lists the owner and the admins. |
 | `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |

@@ -111,7 +111,7 @@ function entryText(entry, cal, labelOf, alone) {
   if (entry.text) out.push(esc(alone ? entry.text : excerpt(entry.text)));
   if (entry.note) out.push(i(esc(entry.note)));
   for (const u of entry.urls ?? []) out.push(u.label ? `${esc(u.label)}: ${u.url}` : u.url);
-  out.push(i(`${entry.certainty === 'tentative' ? w.tentative : ''}${w.announced} ${dayText(dayOf(entry.at), cal)}`));
+  out.push(i(`${entry.certainty === 'tentative' ? w.tentative : ''}${w.saved} ${dayText(dayOf(entry.at), cal)}`));
   return out.join('\n');
 }
 

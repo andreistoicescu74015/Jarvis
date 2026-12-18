@@ -10,7 +10,7 @@ test('trigger: a mention of the bot at the start, by either of its ids, becomes 
   assert.equal(mentionToPrefix(' @5678 ping', opts), 'jarvis ping');
   assert.equal(mentionToPrefix('@5678', opts), 'jarvis');
   // Line breaks and indentation carry meaning in a command written on several lines.
-  assert.equal(mentionToPrefix('@1234 announce\nadd atlas/invoice\ntext: one\n  two', opts), 'jarvis announce\nadd atlas/invoice\ntext: one\n  two');
+  assert.equal(mentionToPrefix('@1234 save\nadd atlas/invoice\ntext: one\n  two', opts), 'jarvis save\nadd atlas/invoice\ntext: one\n  two');
 });
 
 test('trigger: every other text stays as it is', () => {

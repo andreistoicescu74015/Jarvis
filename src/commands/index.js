@@ -3,9 +3,12 @@ import help from './help.js';
 import man from './man.js';
 import whoami from './whoami.js';
 import status from './status.js';
-import announce from './announce.js';
+import save from './save.js';
 import yes from './yes.js';
 import no from './no.js';
+import list from './list.js';
+import undo from './undo.js';
+import weeks from './weeks.js';
 import admin from './admin.js';
 import reset from './reset.js';
 import shutdown from './shutdown.js';
@@ -22,9 +25,12 @@ export const commands = [
   help,
   man,
   whoami,
-  announce,
+  save,
   yes,
   no,
+  list,
+  undo,
+  weeks,
   status,
   admin,
   reset,

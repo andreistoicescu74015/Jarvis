@@ -1,6 +1,6 @@
 /**
  * Shapes shared by the knowledge base modules. Dates and times are server-local wall-clock strings
- * ('YYYY-MM-DD', 'HH:MM'): an announcement says "Friday at 14:00", and no time-zone arithmetic may
+ * ('YYYY-MM-DD', 'HH:MM'): an entry says "Friday at 14:00", and no time-zone arithmetic may
  * move that.
  *
  * Keys name the nodes of the keyword graph, folded and dash-separated: a subject is `atlas`, something

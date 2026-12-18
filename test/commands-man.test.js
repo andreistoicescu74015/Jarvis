@@ -5,10 +5,10 @@ import { createDispatcher } from '../src/core/dispatch.js';
 import man from '../src/commands/man.js';
 import ping from '../src/commands/ping.js';
 import shutdown from '../src/commands/shutdown.js';
-import announce from '../src/commands/announce.js';
+import save from '../src/commands/save.js';
 import { toPlain } from '../src/core/format.js';
 
-const dispatch = createDispatcher(createRegistry([man, ping, shutdown, announce]));
+const dispatch = createDispatcher(createRegistry([man, ping, shutdown, save]));
 const handle = async (msg) => toPlain(await dispatch(msg)); // render like an adapter, for assertions
 
 test('man: shows a command summary, usage, and audience', async () => {
@@ -18,13 +18,13 @@ test('man: shows a command summary, usage, and audience', async () => {
 });
 
 test('man: reports who may run a command from its scope', async () => {
-  assert.match(await handle({ text: 'jarvis man announce', sender: 'x' }), /Who: admins only/);
+  assert.match(await handle({ text: 'jarvis man save', sender: 'x' }), /Who: admins only/);
   assert.match(await handle({ text: 'jarvis man shutdown', sender: 'x' }), /Who: the owner only/);
 });
 
 test('man: includes the long-form man text when present', async () => {
-  const out = await handle({ text: 'jarvis man announce', sender: 'x' });
-  assert.match(out, /saves it only after you answer/); // from the man text of announce
+  const out = await handle({ text: 'jarvis man save', sender: 'x' });
+  assert.match(out, /saves it only after you answer/); // from the man text of save
 });
 
 test('man: documents itself (man is help-adjacent, available to anyone)', async () => {

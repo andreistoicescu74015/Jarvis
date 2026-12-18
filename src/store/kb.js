@@ -57,7 +57,7 @@ function parentKind(key) {
 }
 
 /**
- * The knowledge base: a graph of keywords, and entries (the announced facts) kept on its nodes. Every
+ * The knowledge base: a graph of keywords, and entries (the saved facts) kept on its nodes. Every
  * change belongs to a batch, which is atomic, audited and can be undone.
  *
  * @param {import('node:sqlite').DatabaseSync} db

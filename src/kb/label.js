@@ -2,12 +2,12 @@ import { fold } from './fold.js';
 
 /**
  * Names for the nodes an admin creates by typing a key. `atlas/report-2` becomes "Report 2 Atlas", so an
- * announcement never has to define its subject first.
+ * entry never has to define its subject first.
  */
 
 /**
- * Things people ask about by kind. A question about one of them gets an honest "nothing was announced" even
- * when no announcement has used the word yet.
+ * Things people ask about by kind. A question about one of them gets an honest "nothing is saved" even
+ * when no entry has used the word yet.
  */
 export const TYPES = (
   'meeting report review event training workshop invoice payment form plan test exam ' +

@@ -2,11 +2,11 @@ Admins keep the information up to date from chat, in plain words or in a short a
 
 ## In plain words
 
-Write what is new or what changed after `jarvis announce`, in English or in Romanian:
+Write what is new or what changed after `jarvis save`, in English or in Romanian:
 
-- `jarvis announce the atlas meeting is on Friday at 14:00 in room 2`
-- `jarvis announce ședința atlas se mută luni la 9`
-- `jarvis announce the invoices are due on 1 February`
+- `jarvis save the atlas meeting is on Friday at 14:00 in room 2`
+- `jarvis save ședința atlas se mută luni la 9`
+- `jarvis save the invoices are due on 1 February`
 
 After a few seconds Jarvis shows what it understood. Read it, above all the dates, then answer `jarvis yes` to save it or `jarvis no` to drop it. If something is not clear, Jarvis asks, and you send the message again with the answer. Under the preview it repeats the change in the fixed form described below, so that you can correct one line and send it back.
 
@@ -23,7 +23,7 @@ An entry has a number, such as `#12`, and keeps all its versions. A subject can 
 Send the statements on the lines under the command, in any chat Jarvis is in:
 
 ```
-jarvis announce
+jarvis save
 add atlas/meeting
 when: fri 20.11 14:00-16:00
 where: Room 2
@@ -74,13 +74,13 @@ A time can end with the groups it is for: `(101, 102/1)`.
 Jarvis counts the weeks from a Monday you choose and skips the breaks. It needs the first Monday, the number of weeks and the breaks.
 
 ```
-jarvis announce weeks 05.10.2026 14 21.12-03.01
+jarvis weeks 05.10.2026 14 21.12-03.01
 ```
 
-`jarvis announce weeks` alone shows the dates of each week.
+`jarvis weeks` alone shows the dates of each week.
 
 ## Seeing and undoing
 
-- `jarvis announce list` shows the newest entries with their numbers, `jarvis announce list atlas` those of one subject, and `jarvis announce list #12` every version of one entry.
-- `jarvis announce undo` takes back the last saved message, whoever sent it. Sent again, it takes back the one before.
+- `jarvis list` shows the newest entries with their numbers, `jarvis list atlas` those of one subject, and `jarvis list #12` every version of one entry.
+- `jarvis undo` takes back the last saved message, whoever sent it. Sent again, it takes back the one before.
 - `jarvis reset all` deletes all the information. Only the owner can send it.
