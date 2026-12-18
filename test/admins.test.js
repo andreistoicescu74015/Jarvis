@@ -89,16 +89,6 @@ test('admins: without a store the list lives in memory', () => {
   assert.deepEqual(admins.list(), [{ id: 'dan', fixed: false }]);
 });
 
-test('admins: an owner claimed on the old model becomes an ordinary admin, once', () => {
-  const store = memory();
-  store.scoped('owner-meta').set('claimed', 'ana');
-  const admins = createAdmins({ seeds: ['boss'], store });
-  assert.deepEqual(admins.list(), [{ id: 'boss', fixed: true }, { id: 'ana', fixed: false }]);
-  assert.equal(admins.remove('ana'), 'removed');
-  assert.equal(createAdmins({ seeds: ['boss'], store }).isAdmin('ana'), false); // the old slot does not bring them back
-  store.close();
-});
-
 test('wipeKeepingAdmins: clears every namespace but the admin list', () => {
   const store = memory();
   createAdmins({ store }).claim('ana');

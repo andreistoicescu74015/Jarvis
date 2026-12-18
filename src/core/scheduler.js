@@ -276,9 +276,7 @@ export function createScheduler(store, { now = () => Date.now() } = {}) {
    * @returns {Promise<{ fired: number, failed: number }>}
    */
   async function tick(deliver, at = now()) {
-    // A job with a `kind` is a legacy AI instruction (the removed `schedule ai`): its text is a prompt,
-    // not a message, so it never fires. It stays stored, and listed, until an admin cancels it.
-    const due = all().filter((j) => j.fireAt <= at && !j.disabled && !j.kind).sort((a, b) => a.fireAt - b.fireAt);
+    const due = all().filter((j) => j.fireAt <= at && !j.disabled).sort((a, b) => a.fireAt - b.fireAt);
     let fired = 0;
     let failed = 0;
     for (const j of due) {

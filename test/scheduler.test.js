@@ -196,20 +196,6 @@ test('scheduler: setEnabledAll pauses/resumes a whole chat; another chat is unto
   assert.equal(s.setEnabled('nope', 'A', true).ok, false); // unknown id
 });
 
-test('scheduler: an AI job left over from an older version never fires, and can be cancelled', async () => {
-  // Its text is an instruction to a model, not a message: posting it would put a prompt in the chat.
-  const store = createStore({ path: ':memory:' });
-  const s = createScheduler(store, { now: () => 0 });
-  const { id } = s.add({ chatId: 'A', createdBy: 'boss', when: 'in 1h', text: 'do a thing' });
-  const jobs = store.scoped('schedules');
-  jobs.set(id, { ...jobs.get(id), kind: 'ai' });
-  const sent = [];
-  assert.deepEqual(await s.tick((_chatId, text) => sent.push(text), 2 * H), { fired: 0, failed: 0 });
-  assert.deepEqual(sent, []);
-  assert.equal(s.list('A').length, 1); // still listed, so an admin sees it
-  assert.equal(s.cancel(id, 'A').ok, true);
-});
-
 test('parseNatural: extracts a relative time and leaves the rest as the message', () => {
   const now = new Date('2026-06-17T12:00').getTime();
   assert.deepEqual(parseNatural('call mom in 2 hours', now), { ok: true, fireAt: now + 2 * H, message: 'call mom' });

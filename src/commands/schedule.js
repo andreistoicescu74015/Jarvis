@@ -21,9 +21,7 @@ function fmtEvery(ms) {
 const describe = (j) =>
   j.repeatMs ? `every ${fmtEvery(j.repeatMs)}, next ${fmtTime(j.fireAt)}` : `at ${fmtTime(j.fireAt)}`;
 
-// A job's state after its time: paused, or a legacy AI instruction (the removed `schedule ai`) that
-// never fires and stays listed until an admin cancels it.
-const state = (j) => (j.kind ? ` ${i('(old AI job, never runs)')}` : j.disabled ? ` ${i('(paused)')}` : '');
+const state = (j) => (j.disabled ? ` ${i('(paused)')}` : '');
 
 const confirm = (r) =>
   r.repeatMs
