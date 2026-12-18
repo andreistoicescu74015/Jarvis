@@ -1,5 +1,5 @@
 # Production image for the WhatsApp bot: small, non-root, text-only (no media deps).
-FROM node:24-slim
+FROM node:26-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bfbc5e8849b
 
 ENV NODE_ENV=production
 WORKDIR /app
@@ -22,5 +22,4 @@ VOLUME /app/data
 # or an orchestrator to auto-restart on it - the reconnect cap already exits on unrecoverable states.)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 CMD ["node", "src/health-check.js"]
 
-# Mirror the npm scripts: silence the node:sqlite experimental warning.
-CMD ["node", "--disable-warning=ExperimentalWarning", "src/whatsapp-main.js"]
+CMD ["node", "src/whatsapp-main.js"]
