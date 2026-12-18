@@ -23,10 +23,12 @@ import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
  * Baileys adapter instead of the CLI one. App data and auth state live in
  * separate sqlite files so credentials stay isolated. Run with `npm start`.
  */
-const log = createLogger({ level: process.env.LOG_LEVEL ?? 'info' });
+// `||` and not `??`: a setting left empty in `.env` means its default. An empty database path would open a
+// temporary database, lost at the next restart.
+const log = createLogger({ level: process.env.LOG_LEVEL || 'info' });
 const registry = createRegistry(commands);
-const store = createStore({ path: process.env.JARVIS_DB ?? 'data/jarvis.db' });
-const authDb = createStore({ path: process.env.JARVIS_AUTH_DB ?? 'data/wa-auth.db' });
+const store = createStore({ path: process.env.JARVIS_DB || 'data/jarvis.db' });
+const authDb = createStore({ path: process.env.JARVIS_AUTH_DB || 'data/wa-auth.db' });
 const identity = createIdentityStore(store, { log });
 const scheduler = createScheduler(store);
 // AI (an OpenAI-compatible endpoint). With GITHUB_MODELS_TOKEN set, an addressed message that is not an
@@ -35,8 +37,8 @@ const scheduler = createScheduler(store);
 // OpenAI-compatible endpoint with no code change.
 const ai = createAiClient({
   token: process.env.GITHUB_MODELS_TOKEN ?? '',
-  baseUrl: process.env.JARVIS_AI_BASE_URL ?? 'https://models.github.ai/inference',
-  model: process.env.JARVIS_AI_MODEL ?? 'openai/gpt-4o-mini',
+  baseUrl: process.env.JARVIS_AI_BASE_URL || 'https://models.github.ai/inference',
+  model: process.env.JARVIS_AI_MODEL || 'openai/gpt-4o-mini',
   maxTokens: num(process.env.JARVIS_AI_MAX_TOKENS, 800), // per-completion output bound (cost discipline)
   log,
 });
@@ -56,7 +58,7 @@ for (const level of ['log', 'warn', 'error']) {
 // Liveness heartbeat for the container HEALTHCHECK (src/health-check.js reads this file): while
 // connected to WhatsApp we stamp the current time here on a short interval, so a stale heartbeat
 // (process wedged, or disconnected too long) reports the container unhealthy. See README.
-const healthFile = process.env.JARVIS_HEALTH_FILE ?? 'data/health';
+const healthFile = process.env.JARVIS_HEALTH_FILE || 'data/health';
 let connected = false;
 const writeHeartbeat = () => {
   try {
@@ -69,7 +71,7 @@ const writeHeartbeat = () => {
 const adapter = createWhatsAppAdapter({
   authState: createSqliteAuthState(authDb, { logger: socketLogger(log) }),
   log,
-  prefix: process.env.JARVIS_PREFIX ?? 'jarvis',
+  prefix: process.env.JARVIS_PREFIX || 'jarvis',
   learn: (key) => identity.learnFromKey(key),
   // Single global send limiter (min spacing between any two sends) + human-timing knobs
   // (read-before-reply receipt, length-proportional typing). All optional; conservative defaults.

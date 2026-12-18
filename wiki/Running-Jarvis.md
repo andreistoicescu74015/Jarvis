@@ -21,7 +21,7 @@ cp .env.example .env
 | `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |
 | `GITHUB_MODELS_TOKEN` | empty | Leave it empty. GitHub [retired GitHub Models](https://docs.github.com/en/github-models), the default AI provider, on 30 July 2026. |
 
-To go back to a default, delete the line. An empty value is not always the default: with `JARVIS_PREFIX=` the bot answers in groups only to mentions, and with `JARVIS_DB=` or `JARVIS_AUTH_DB=` it opens a temporary database that is lost at the next restart.
+To go back to a default, delete the line or leave the value empty. Only `JARVIS_PROFILE_NAME` means something when it is empty: Jarvis then never changes the profile name.
 
 `docker compose up -d` applies a change in `.env` by recreating the container. `docker compose restart` does not.
 
