@@ -92,8 +92,8 @@ test('questions: a Romanian sentence that starts like a command is a question', 
   await say('jarvis anunt\nadd drive\nurl: Drive = https://example.org/d');
   await say('jarvis da');
   for (const who of ['student', 'boss']) {
-    assert.match(await say('jarvis ai linkul de la drive?', who), /example\.org\/d/, who);
-    assert.match(await say('jarvis da-mi linkul de drive', who), /example\.org\/d/, who);
+    assert.match(await say('jarvis ai linkul de la drive?', who), /^Drive: https:\/\/example\.org\/d$/m, who);
+    assert.match(await say('jarvis da-mi linkul de drive', who), /^Drive: https:\/\/example\.org\/d$/m, who);
   }
   assert.match(await say('jarvis help', 'student'), /Întreabă-mă despre anunțuri/);
   assert.match(await say('jarvis nu stiu ce sa fac', 'student'), /Nu am găsit nimic despre asta în anunțuri/);
