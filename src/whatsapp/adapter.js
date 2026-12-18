@@ -1,14 +1,12 @@
 import makeWASocket, { Browsers, jidNormalizedUser, isJidGroup } from 'baileys';
 import qrcode from 'qrcode-terminal';
 import { nullLogger } from '../core/log.js';
-import { communityIdOf } from './identity.js';
 import { socketLogger } from './socket-logger.js';
 import { toInbound } from './normalize.js';
 import { resolveAddressing } from './trigger.js';
 import { toContent } from './render.js';
 import { createRateLimiter, typingDelayMs } from './pacing.js';
 import { disconnectAction, stopReason, backoffMs } from './connection.js';
-import { toCommunity } from './community.js';
 
 /** Read a WAMessage timestamp (seconds, number or Long) as epoch ms, or 0 if absent. */
 function timestampMs(wa) {
@@ -97,11 +95,9 @@ export function createWhatsAppAdapter({
   let connectedAt = 0; // epoch ms of the latest 'open'; 0 = never connected
   /** @type {Map<string, { meta: any, at: number }>} group metadata cache with TTL. */
   const groupCache = new Map();
-  /** @type {Map<string, { value: any, at: number }>} community read cache with TTL. */
-  const communityCache = new Map();
   // Message-id de-dup. Baileys can redeliver the same message (decryption / phone retries) and
   // WhatsApp can re-push a key.id, so without this a redelivered ADDRESSED command would run twice
-  // (activate, schedule, owner claim, an AI translation...). `firstSeen` is called only for addressed
+  // (activate, schedule, admin claim, an AI translation...). `firstSeen` is called only for addressed
   // commands (see onUpsert), so ordinary chatter never fills this bounded, insertion-ordered set and
   // can't evict a pending command's id. In-memory: it survives reconnects and resets on restart,
   // where the offline-backlog filter already covers old messages.
@@ -127,31 +123,11 @@ export function createWhatsAppAdapter({
     }
   }
 
-  // Read a community's shape (name, description, linked sub-groups + member counts) by its
-  // announcement-group jid. Two reads (metadata + linked groups) folded into one cached value,
-  // mirroring groupMetadata: cheap on repeat, best-effort (falls back to stale, then undefined,
-  // on a fetch error - a read must never throw into a command). Read-only; no community is mutated.
-  async function communityInfo(jid) {
-    if (!jid || !sock || stopped) return undefined;
-    const cached = communityCache.get(jid);
-    if (cached && now() - cached.at < groupCacheTtlMs) return cached.value;
-    try {
-      const [meta, linked] = await Promise.all([sock.communityMetadata(jid), sock.communityFetchLinkedGroups(jid)]);
-      const value = toCommunity(meta, linked);
-      if (value) communityCache.set(jid, { value, at: now() }); // don't cache an empty read - let it retry
-      return value;
-    } catch (err) {
-      log.debug('wa: community fetch failed', { jid, error: err?.message ?? String(err) });
-      return cached?.value;
-    }
-  }
-
   // Read-before-reply (humanization): mark a message we are about to act on as read, after a
   // short jittered reaction delay, so the sender sees a "seen" before the reply lands - like a
   // person. Best-effort: a receipt failure never blocks handling. Skipped when readReceipts is
-  // off. Note: this marks read any ADDRESSED message, even from a blacklisted sender (the access
-  // check is the core's, downstream); the owner-list "silence" is about not replying, and a blue
-  // tick is what a human client shows anyway.
+  // off. Note: this marks read any ADDRESSED message, even one the core then answers with silence
+  // (an inactive group); a blue tick is what a human client shows anyway.
   async function markRead(key) {
     const s = sock; // capture: a reconnect during the delay must not act on a new/torn-down socket
     if (!readReceipts || !key || !s || stopped) return;
@@ -259,7 +235,7 @@ export function createWhatsAppAdapter({
         // If the bot itself was removed from the group, tell the core - a group the bot is no longer in
         // must go silent, including its scheduled proactive sends (which otherwise keep firing into it).
         if (u.action === 'remove' && isSelfParticipant(u.participants)) {
-          // The teardown this triggers is destructive (access lists, notes, rules, link membership),
+          // The teardown this triggers is destructive (activation, schedules, chat data),
           // and a removal notification can be STALE - queued while we were offline and replayed after
           // the bot was already re-added. Verify against LIVE membership first (the cache entry was
           // deleted above, so this is a fresh read): still a member -> ignore the stale event. An
@@ -429,10 +405,6 @@ export function createWhatsAppAdapter({
           return {
             id: g.id,
             name: g.subject || g.id,
-            // Community wiring: a sub-group carries `linkedParent` (its community's announcement group);
-            // the announcement group itself is flagged `isCommunity`. Either lets the list group them.
-            community: g.linkedParent || (g.isCommunity ? g.id : undefined),
-            isCommunity: !!g.isCommunity,
             ...(size !== undefined ? { size } : {}), // member count, when WhatsApp reports it
           };
         });
@@ -440,37 +412,6 @@ export function createWhatsAppAdapter({
         log.error('wa: failed to list groups', { error: err?.message ?? String(err) });
         return [];
       }
-    },
-
-    // Community reads (platform capability; read-only). `info` returns a shaped Community
-    // (name, description, linked sub-groups + member counts, reach) by announcement-group jid,
-    // cached; `groups` is just its sub-groups; `all` shallow-lists the communities the bot is in
-    // (no sub-groups, to avoid a fetch per community). Off a community this is simply absent.
-    community: {
-      info: (id) => communityInfo(id),
-      groups: async (id) => (await communityInfo(id))?.subGroups ?? [],
-      all: async () => {
-        if (!sock || stopped) return [];
-        try {
-          const all = await sock.communityFetchAllParticipating();
-          return Object.values(all || {}).map((c) => ({
-            id: c.id,
-            name: c.subject || c.id,
-            reach: Number.isFinite(c.size) ? c.size : Array.isArray(c.participants) ? c.participants.length : 0,
-          }));
-        } catch (err) {
-          log.error('wa: failed to list communities', { error: err?.message ?? String(err) });
-          return [];
-        }
-      },
-    },
-
-    // Resolve a chat's parent community jid (announcement group = itself, a sub-group = its parent),
-    // from cached group metadata - for the activation umbrella on the proactive path, which has only a
-    // chatId. Undefined for a non-group, a plain group, or a metadata miss.
-    async communityOf(chatId) {
-      if (!chatId || !isJidGroup(chatId) || !sock || stopped) return undefined;
-      return communityIdOf(chatId, await groupMetadata(chatId));
     },
 
     async logout() {

@@ -4,18 +4,17 @@ import { nullLogger } from '../core/log.js';
 
 /**
  * Learn and persist LID <-> phone-number pairs so the same person can be matched
- * across both id spaces (v7 is LID-primary, but the owner is usually configured by
+ * across both id spaces (v7 is LID-primary, but an admin is usually configured by
  * phone number). Pairs are learned lazily from message keys - in a group a v7 key
  * carries both `participant` (the addressing-mode JID, usually the LID) and
  * `participantAlt` (its alternate form, the phone number); the legacy `participantPn`
- * is accepted defensively. Reused for owner matching. Backed by the store; survives
- * restarts. Identity is never used to grant trust beyond owner/admin matching
- * (crossover stays code-based).
+ * is accepted defensively. Used for admin matching. Backed by the store; survives
+ * restarts. Identity is never used to grant trust beyond admin matching.
  *
  * Mappings SELF-HEAL: a single conflicting key is refused (it may be stale or spoofed),
  * but a legitimate change - someone moving their account to a new phone number -
  * re-appears on every message they send, so a conflicting pair observed consistently
- * enough (see `noteConflict`) replaces the stored one. `forget` is the owner's manual
+ * enough (see `noteConflict`) replaces the stored one. `forget` is an admin's manual
  * escape hatch for the same problem (`jarvis whoami forget`).
  *
  * @param {import('../store/index.js').Store} store
@@ -37,7 +36,7 @@ export function createIdentityStore(store, { namespace = 'wa-identity', log = nu
   /**
    * Persist a LID <-> PN pair (order-independent); ignores non LID/PN inputs. A pairing that
    * disagrees with what we already learned is NOT applied directly - a LID maps to exactly one PN and
-   * vice-versa, and owner/access-list matching depend on it - but it is COUNTED (`noteConflict`), so
+   * vice-versa, and admin matching depends on it - but it is COUNTED (`noteConflict`), so
    * a persistently recurring conflict eventually heals the mapping while a one-off never does.
    * Re-learning the same pair is a harmless no-op.
    */
@@ -106,7 +105,7 @@ export function createIdentityStore(store, { namespace = 'wa-identity', log = nu
   }
 
   /**
-   * Owner escape hatch (`jarvis whoami forget`): drop everything learned about one person - the
+   * Admin escape hatch (`jarvis whoami forget`): drop everything learned about one person - the
    * mapping in both directions plus any pending conflict counters naming them - so the next message
    * they send re-learns the pair fresh. Accepts either id form. Returns true if anything was removed.
    */
@@ -146,7 +145,7 @@ export function createIdentityStore(store, { namespace = 'wa-identity', log = nu
   /**
    * Learn from a WAMessage key. In groups both id forms ride on the participant fields; in a DM the
    * chat jid IS the sender and v7 carries the alternate form in `remoteJidAlt` - harvest those too,
-   * so DM-only traffic also teaches the LID<->PN bridge. Without it, an owner whose DM flips
+   * so DM-only traffic also teaches the LID<->PN bridge. Without it, an admin whose DM flips
    * addressing mode (LID migration) would stop matching with no group message to re-teach the pair.
    */
   function learnFromKey(key) {

@@ -3,7 +3,7 @@
  * bot's first proactive output - a chat's authority schedules a message and the bot
  * posts it with no inbound trigger (the opt-in proactive posting the design allows).
  *
- * Pure over the KV store (ADR-0002), like `links`/`access`: a job is one KV entry, so
+ * Pure over the KV store (ADR-0002), like `activation`: a job is one KV entry, so
  * schedules survive restarts and no SQL table is needed. The clock (`now`) is injected
  * and delivery is an injected callback (`deliver(chatId, text)`), so the core never
  * imports an adapter and the whole thing is unit-testable without a live connection.
@@ -17,7 +17,7 @@ import * as chrono from 'chrono-node';
 
 const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 };
 
-// Bounds so scheduled jobs cannot grow the store without limit (mirrors the note caps): a per-message
+// Bounds so scheduled jobs cannot grow the store without limit: a per-message
 // length cap and a per-chat job count. Creating jobs is admin-gated, but a cap keeps a runaway or a
 // careless loop from filling the disk.
 const MAX_TEXT_LEN = 1000; // characters in one scheduled message
@@ -201,38 +201,36 @@ export function createScheduler(store, { now = () => Date.now() } = {}) {
    */
   // Validate the message + per-chat bounds, then persist one job. Shared by `add` (a strict when-spec)
   // and `addNatural` (free natural language) so both enforce the same caps and store the same shape.
-  function persist({ chatId, createdBy = '', text, fireAt, repeatMs, kind }) {
+  function persist({ chatId, createdBy = '', text, fireAt, repeatMs }) {
     if (!String(text ?? '').trim()) return { ok: false, reason: 'empty-text' };
     if (String(text).length > MAX_TEXT_LEN) return { ok: false, reason: 'too-long', max: MAX_TEXT_LEN };
     if (list(chatId).length >= MAX_JOBS) return { ok: false, reason: 'too-many', max: MAX_JOBS };
     const id = nextId();
-    // `kind: 'ai'` marks a job whose `text` is an INSTRUCTION to run through the AI pipeline at fire
-    // time, not a literal message. Stored only when set, so plain jobs keep their original shape.
-    jobs.set(id, { chatId, text, fireAt, repeatMs, createdBy, createdAt: now(), ...(kind ? { kind } : {}) });
+    jobs.set(id, { chatId, text, fireAt, repeatMs, createdBy, createdAt: now() });
     return { ok: true, id, fireAt, repeatMs };
   }
 
-  function add({ chatId, createdBy = '', when, text, kind }) {
+  function add({ chatId, createdBy = '', when, text }) {
     const w = parseWhen(when, now());
     if (!w.ok) return w;
-    return persist({ chatId, createdBy, text, fireAt: w.fireAt, repeatMs: w.repeatMs, kind });
+    return persist({ chatId, createdBy, text, fireAt: w.fireAt, repeatMs: w.repeatMs });
   }
 
   // Schedule from a FREE natural-language line ("call mom tomorrow at 9am"): chrono extracts the time
   // and the remainder becomes the message. One-shot only (recurrence stays on the strict `every` form).
-  function addNatural({ chatId, createdBy = '', input, kind }) {
+  function addNatural({ chatId, createdBy = '', input }) {
     const p = parseNatural(input, now());
     if (!p.ok) return p;
-    return persist({ chatId, createdBy, text: p.message, fireAt: p.fireAt, repeatMs: 0, kind });
+    return persist({ chatId, createdBy, text: p.message, fireAt: p.fireAt, repeatMs: 0 });
   }
 
   /** This chat's jobs, soonest first. */
   const list = (chatId) => all().filter((j) => j.chatId === chatId).sort((a, b) => a.fireAt - b.fireAt);
 
   /**
-   * EVERY chat's jobs, soonest first - the owner's oversight view of all pending proactive output.
-   * Per-chat `list` is what a chat's own admins see; this one answers "what will Jarvis post
-   * anywhere", which is the question unattended sending actually raises. Read-only.
+   * EVERY chat's jobs, soonest first - the oversight view of all pending proactive output. Per-chat
+   * `list` shows one chat; this one answers "what will Jarvis post anywhere", which is the question
+   * unattended sending actually raises. Read-only.
    */
   const listAll = () => all().sort((a, b) => a.fireAt - b.fireAt);
 
@@ -278,7 +276,9 @@ export function createScheduler(store, { now = () => Date.now() } = {}) {
    * @returns {Promise<{ fired: number, failed: number }>}
    */
   async function tick(deliver, at = now()) {
-    const due = all().filter((j) => j.fireAt <= at && !j.disabled).sort((a, b) => a.fireAt - b.fireAt);
+    // A job with a `kind` is a legacy AI instruction (the removed `schedule ai`): its text is a prompt,
+    // not a message, so it never fires. It stays stored, and listed, until an admin cancels it.
+    const due = all().filter((j) => j.fireAt <= at && !j.disabled && !j.kind).sort((a, b) => a.fireAt - b.fireAt);
     let fired = 0;
     let failed = 0;
     for (const j of due) {

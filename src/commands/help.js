@@ -5,46 +5,35 @@ import { checkScope } from '../core/scope.js';
 export default {
   name: 'help',
   summary: 'List available commands.',
-  usage: 'jarvis help | help owner | help admin',
+  usage: 'jarvis help | help admin',
   man:
-    'Lists the commands you can run in this chat, grouped by who each one is for.\n' +
-    `${code('jarvis help owner')} narrows it to the owner-only ones, ${code('jarvis help admin')} to the admin-level ones - only those you can actually use.\n` +
+    'Lists the commands you can run, grouped by who each one is for.\n' +
+    `${code('jarvis help admin')} narrows it to the admin commands - only if you are an admin.\n` +
     `${code('jarvis man <command>')} explains a single command in detail.`,
-  params: [{ name: 'role', enum: ['owner', 'admin'], desc: 'show only owner-only or admin-level commands, or omit for everything you can run here' }],
+  params: [{ name: 'role', enum: ['admin'], desc: 'show only the admin commands, or omit for everything you can run' }],
   run: (ctx) => {
     const role = (ctx.args[0] ?? '').toLowerCase();
-    // Show only the commands the caller could actually run here (by scope), minus any hidden in this
-    // context (e.g. `owner` once ownership is settled), so the list never advertises what is unusable.
-    let cmds = ctx.commands.filter(
-      (c) => !c.hidden?.(ctx) && checkScope(c.scope, { level: ctx.level, isAdmin: ctx.isAdmin, isOwner: ctx.isOwner }).ok,
-    );
-    let heading = 'Commands';
-    if (role === 'owner') {
-      cmds = cmds.filter((c) => c.scope?.owner); // only the owner-gated ones
-      heading = 'Owner-only commands';
-    } else if (role === 'admin') {
-      cmds = cmds.filter((c) => c.scope?.admin || c.scope?.ownerOrAdmin); // the admin-level ones
-      heading = 'Admin commands';
-    }
-    const items = cmds.sort((a, b2) => a.name.localeCompare(b2.name)).map((c) => `${b(c.name)}: ${esc(c.summary)}`);
-    // A focused (owner/admin) view is terse - no greeting - and says clearly when you have none of that kind.
-    if (role === 'owner' || role === 'admin') {
-      if (!items.length) return `No ${role} commands available to you here.`;
-      return [b(heading), bullet(items), `Try ${code('jarvis man <command>')} for details.`].join('\n');
+    // Show only the commands the caller could actually run (by scope), so the list never advertises
+    // what is unusable.
+    const cmds = ctx.commands.filter((c) => checkScope(c.scope, { isAdmin: ctx.isAdmin }).ok);
+    const line = (c) => `${b(c.name)}: ${esc(c.summary)}`;
+    const byName = (a, b2) => a.name.localeCompare(b2.name);
+    if (role === 'admin') {
+      const items = cmds.filter((c) => c.scope?.admin).sort(byName).map(line);
+      if (!items.length) return 'No admin commands available to you.';
+      return [b('Admin commands'), bullet(items), `Try ${code('jarvis man <command>')} for details.`].join('\n');
     }
     // The full list is grouped by who a command is for, not alphabetical: someone reading `help` for
-    // the first time should meet what anyone can use before the owner's lifecycle switches, and the
-    // headings tell them which of the three they are.
-    const rank = (c) => (c.scope?.owner ? 2 : c.scope?.admin || c.scope?.ownerOrAdmin || c.scope?.proactive ? 1 : 0);
-    const sections = [
-      ['Commands', 0],
-      ['For group admins', 1],
-      ['For the owner', 2],
-    ];
+    // the first time should meet what anyone can use before the admin switches.
     const out = [`I'm Jarvis. Address me with ${code('jarvis <command>')} or by @mentioning me.`];
-    for (const [title, r] of sections) {
-      const of = cmds.filter((c) => rank(c) === r);
-      if (of.length) out.push(b(title), bullet(of.map((c) => `${b(c.name)}: ${esc(c.summary)}`)));
+    const open = cmds.filter((c) => !c.scope?.admin);
+    const admin = cmds.filter((c) => c.scope?.admin);
+    if (open.length) out.push(b('Commands'), bullet(open.map(line)));
+    if (admin.length) out.push(b('For admins'), bullet(admin.map(line)));
+    // Bootstrap: with no admin at all, say how the first one is made (the command is otherwise
+    // listed only for admins).
+    if (ctx.admins && !ctx.admins.exists()) {
+      out.push(`Jarvis has no admin yet: send ${code('jarvis admin claim')} in a private chat to become the first.`);
     }
     out.push(`Try ${code('jarvis man <command>')} for details.`);
     return out.join('\n');

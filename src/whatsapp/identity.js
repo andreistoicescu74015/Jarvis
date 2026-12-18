@@ -1,9 +1,8 @@
-import { jidNormalizedUser, isJidGroup, areJidsSameUser } from 'baileys';
+import { jidNormalizedUser, isJidGroup, isLidUser, isPnUser } from 'baileys';
 
 /**
  * Identity / JID helpers for the WhatsApp adapter. WhatsApp v7 is LID-primary, so
- * we normalize defensively and never infer trust from identity (crossover stays
- * code-based). Pure functions - no socket, unit-testable with fixtures.
+ * we normalize defensively. Pure functions - no socket, unit-testable with fixtures.
  */
 
 /**
@@ -22,6 +21,22 @@ export function normalizeUser(jid) {
 }
 
 /**
+ * Turn a typed person into a user JID: an id (from an @mention, or pasted) passes through, and a phone
+ * number in international form (`+40 712 345 678`, `0040712345678`) becomes a phone JID. Anything that
+ * cannot be one person - a name, a number without its country code, a piece of a number - yields ''.
+ *
+ * @param {unknown} token
+ * @returns {string}
+ */
+export function toUserJid(token) {
+  const t = String(token ?? '').trim();
+  if (isLidUser(t) || isPnUser(t)) return t;
+  if (t.includes('@')) return '';
+  const digits = t.replace(/[^0-9]/g, '').replace(/^00/, '');
+  return /^[1-9][0-9]{7,14}$/.test(digits) ? `${digits}@s.whatsapp.net` : '';
+}
+
+/**
  * The conversation level of a chat. Group vs private comes from the JID; a group
  * counts as a *community* only when its metadata says so. We read the truthy flags
  * Baileys already surfaces (`isCommunity` / `linkedParent`) rather than calling the
@@ -34,53 +49,8 @@ export function normalizeUser(jid) {
  */
 export function levelOf(remoteJid, groupMetadata) {
   if (!isJidGroup(remoteJid)) return 'private';
-  // The same two flags `communityIdOf` reads, so the level and the resolved community jid never diverge.
   if (groupMetadata && (groupMetadata.isCommunity || groupMetadata.linkedParent)) {
     return 'community';
   }
   return 'group';
-}
-
-/**
- * The community (announcement-group) jid a chat belongs to, or undefined when the
- * chat is not part of one. The announcement group is its own community id
- * (`isCommunity`); a sub-group points at its parent (`linkedParent`). This is what
- * a community read should target - calling the community API with a sub-group's own
- * jid would not resolve the community. Pure.
- *
- * @param {string} remoteJid
- * @param {{ isCommunity?: boolean, linkedParent?: unknown } | undefined} [groupMetadata]
- * @returns {string | undefined}
- */
-export function communityIdOf(remoteJid, groupMetadata) {
-  if (!groupMetadata) return undefined;
-  if (groupMetadata.linkedParent) return String(groupMetadata.linkedParent);
-  if (groupMetadata.isCommunity) return remoteJid;
-  return undefined;
-}
-
-/**
- * Whether a participant is a group admin. Baileys marks admins as the string
- * 'admin' or 'superadmin' on `participant.admin` (NOT booleans).
- *
- * @param {{ admin?: string | null } | undefined} participant
- * @returns {boolean}
- */
-export function isAdminParticipant(participant) {
-  const a = participant?.admin;
-  return a === 'admin' || a === 'superadmin';
-}
-
-/**
- * Resolve a sender's admin status from group metadata participants (LID-aware match).
- *
- * @param {string} senderJid
- * @param {{ participants?: Array<{ id?: string, admin?: string | null }> } | undefined} groupMetadata
- * @returns {boolean}
- */
-export function isAdminInGroup(senderJid, groupMetadata) {
-  const parts = groupMetadata?.participants;
-  if (!parts || !senderJid) return false;
-  const p = parts.find((x) => areJidsSameUser(x.id, senderJid));
-  return isAdminParticipant(p);
 }

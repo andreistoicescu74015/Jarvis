@@ -10,39 +10,21 @@ const ping = { name: 'ping', summary: 'p', run: () => 'pong' };
 
 function setup(opts = {}) {
   const store = createStore({ path: ':memory:' });
-  const handle = createDispatcher(createRegistry([ping, aiCommand]), { owner: 'boss', store, ...opts });
+  const handle = createDispatcher(createRegistry([ping, aiCommand]), { admins: ['boss'], store, ...opts });
   return { store, handle };
 }
 
-test('ai command: the owner turns chatbot mode on and off for a chat; status reflects it', async () => {
-  const { store, handle } = setup({ ai: { translate: async () => ({ commands: [], answer: null }) } }); // a provider is wired (available)
-  const chat = { sender: 'boss', level: 'group', chatId: 'g@g.us' };
-  assert.match(toPlain(await handle({ ...chat, text: 'jarvis ai' })), /Chatbot mode is off here/i);
-  assert.match(toPlain(await handle({ ...chat, text: 'jarvis ai on' })), /Chatbot mode is on/i);
-  assert.match(toPlain(await handle({ ...chat, text: 'jarvis ai' })), /Chatbot mode is on here/i);
-  assert.match(toPlain(await handle({ ...chat, text: 'jarvis ai off' })), /Chatbot mode is off/i);
-  store.close();
-});
-
-test('ai command: it is owner-only (a group admin cannot toggle it)', async () => {
+test('ai command: it is admin-only (a WhatsApp group admin is not a Jarvis admin)', async () => {
   const { store, handle } = setup();
-  const out = toPlain(await handle({ text: 'jarvis ai on', sender: 'u', level: 'group', chatId: 'g@g.us', isAdmin: true }));
+  const out = toPlain(await handle({ text: 'jarvis ai', sender: 'u', level: 'group', chatId: 'g@g.us', isAdmin: true }));
   assert.match(out, /Not allowed/i);
   store.close();
 });
 
 test('ai command: notes when no AI provider is configured', async () => {
   const { store, handle } = setup(); // no `ai` client wired -> available is false
-  const out = toPlain(await handle({ text: 'jarvis ai on', sender: 'boss', level: 'private', chatId: 'dm' }));
+  const out = toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'private', chatId: 'dm' }));
   assert.match(out, /No AI provider is configured/i);
-  store.close();
-});
-
-test('ai command: the per-chat chatbot opt-in is isolated to its own context', async () => {
-  const { store, handle } = setup();
-  await handle({ text: 'jarvis ai on', sender: 'boss', level: 'group', chatId: 'gA@g.us' });
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'group', chatId: 'gA@g.us' })), /on here/i);
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'group', chatId: 'gB@g.us' })), /off here/i);
   store.close();
 });
 
@@ -80,31 +62,6 @@ test('ai command: with a daily cap set, the status shows the budget and flags wh
   store.close();
 });
 
-test('ai command: "on all" sets a global default that a per-chat "off" overrides', async () => {
-  const { store, handle } = setup();
-  await handle({ text: 'jarvis ai on all', sender: 'boss', level: 'private', chatId: 'dm' });
-  // every chat now reports on...
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'group', chatId: 'gA@g.us' })), /on here/i);
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'group', chatId: 'gB@g.us' })), /on here/i);
-  // ...but one chat can opt back out without touching the rest
-  await handle({ text: 'jarvis ai off', sender: 'boss', level: 'group', chatId: 'gA@g.us' });
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'group', chatId: 'gA@g.us' })), /off here/i);
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'group', chatId: 'gB@g.us' })), /on here/i);
-  // "off all" clears the default AND every per-chat override - a clean slate
-  await handle({ text: 'jarvis ai off all', sender: 'boss', level: 'private', chatId: 'dm' });
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'group', chatId: 'gB@g.us' })), /off here/i);
-  assert.equal(store.scoped('ai-enabled').list().length, 0);
-  store.close();
-});
-
-test('ai command: chatbot mode in a DM stays in that DM (per-chat, not the shared private context)', async () => {
-  const { store, handle } = setup();
-  await handle({ text: 'jarvis ai on', sender: 'boss', level: 'private', chatId: 'dm-boss' });
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'private', chatId: 'dm-boss' })), /on here/i);
-  assert.match(toPlain(await handle({ text: 'jarvis ai', sender: 'boss', level: 'private', chatId: 'dm-other' })), /off here/i);
-  store.close();
-});
-
 test('ai command: the status shows the provider documented limits with today request count', async () => {
   const ai = {
     translate: async () => ({
@@ -126,7 +83,7 @@ test('ai command: the status shows the provider documented limits with today req
 });
 
 test('ai command: the status surfaces the last provider throttle (a 429)', async () => {
-  const ai = { translate: async () => ({ commands: [], answer: null, limit: { type: 'UserByModelByDay', retryAfterSec: 120 } }) };
+  const ai = { translate: async () => ({ commands: [], limit: { type: 'UserByModelByDay', retryAfterSec: 120 } }) };
   const { store, handle } = setup({ ai });
   const chat = { sender: 'boss', level: 'group', chatId: 'g@g.us' };
   await handle({ ...chat, text: 'jarvis vorbe fara sens' }); // this call hits the fake 429

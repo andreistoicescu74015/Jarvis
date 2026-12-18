@@ -13,8 +13,8 @@ const commands = [
 ];
 
 for (const [cmd, key] of commands) {
-  test(`${key}: is owner-scoped and triggers ctx.lifecycle.${key}`, () => {
-    assert.deepEqual(cmd.scope, { owner: true });
+  test(`${key}: is admin-scoped and triggers ctx.lifecycle.${key}`, () => {
+    assert.deepEqual(cmd.scope, { admin: true });
     let called = 0;
     const reply = cmd.run({ lifecycle: { [key]: () => { called += 1; } } });
     assert.equal(called, 1);
@@ -26,17 +26,17 @@ for (const [cmd, key] of commands) {
   });
 }
 
-test('lifecycle: the dispatcher injects ctx.lifecycle and owner-gates the command', async () => {
+test('lifecycle: the dispatcher injects ctx.lifecycle and admin-gates the command', async () => {
   let called = 0;
   const handle = createDispatcher(createRegistry([shutdown]), {
-    owner: 'boss',
+    admins: ['boss'],
     lifecycle: { shutdown: () => { called += 1; } },
   });
-  const ownerReply = await handle({ text: 'jarvis shutdown', sender: 'boss' });
+  const reply = await handle({ text: 'jarvis shutdown', sender: 'boss' });
   assert.equal(called, 1);
-  assert.match(ownerReply, /shut/i);
+  assert.match(reply, /shut/i);
 
   const denied = await handle({ text: 'jarvis shutdown', sender: 'rando' });
-  assert.equal(called, 1); // not invoked for a non-owner
-  assert.match(denied, /Not allowed: owner only/);
+  assert.equal(called, 1); // not invoked for a non-admin
+  assert.match(denied, /Not allowed: admins only/);
 });

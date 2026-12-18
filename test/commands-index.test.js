@@ -4,12 +4,16 @@ import { commands } from '../src/commands/index.js';
 import { createRegistry } from '../src/core/registry.js';
 
 test('commands manifest: builds a valid registry of unique, named commands', () => {
-  assert.ok(commands.length >= 14, 'manifest should hold the full command set');
   const registry = createRegistry(commands); // throws on a bad/duplicate command
   for (const c of commands) assert.equal(registry.get(c.name), c);
-  for (const name of ['ping', 'help', 'man', 'note', 'schedule', 'owner', 'groups']) {
-    assert.ok(registry.has(name), `manifest should include ${name}`);
-  }
+});
+
+test('commands manifest: everyone gets the read-only commands, admins get the rest', () => {
+  // Adding a command changes this list on purpose: who may run it is a decision, not a default.
+  const open = commands.filter((c) => !c.scope?.admin).map((c) => c.name);
+  const admin = commands.filter((c) => c.scope?.admin).map((c) => c.name);
+  assert.deepEqual(open, ['ping', 'help', 'man', 'whoami']);
+  assert.deepEqual(admin, ['status', 'admin', 'groups', 'ai', 'schedule', 'reset', 'shutdown', 'restart', 'logout']);
 });
 
 test('commands manifest: every command documents itself (summary, usage, and a man page)', () => {

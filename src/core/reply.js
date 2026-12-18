@@ -3,7 +3,7 @@
  * normal string reply, so the dispatcher can offer an AI suggestion of what the user likely meant
  * (instead of just a terse usage line). Use it for the "I don't understand this" returns where the
  * intent is unclear (an unrecognized subcommand, a non-command target, missing required args) - NOT
- * for a clear, deliberate refusal (e.g. "owner-only").
+ * for a clear, deliberate refusal (e.g. "admins only").
  *
  * `.text` is the usage/error to show; the brand lets `isMisuse` detect it without affecting rendering
  * (the dispatcher unwraps it). Kept tiny and dependency-free, like the rest of the core.

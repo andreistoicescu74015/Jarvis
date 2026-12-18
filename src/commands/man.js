@@ -14,9 +14,9 @@ export default {
   usage: 'jarvis man <command>',
   man:
     'Shows one command in full: what it does, how to type it, who may use it, and the details.\n' +
-    `Example: ${code('jarvis man whitelist')}.\n` +
+    `Example: ${code('jarvis man schedule')}.\n` +
     `${code('jarvis help')} lists every command instead.`,
-  params: [{ name: 'command', desc: 'the command to explain, e.g. "whitelist" (omit to show usage)' }],
+  params: [{ name: 'command', desc: 'the command to explain, e.g. "schedule" (omit to show usage)' }],
   run: (ctx) => {
     const name = (ctx.args[0] ?? '').toLowerCase();
     // A bare `man` is not a mis-usage: the intent is clear and the reply already points at the list,
@@ -40,12 +40,5 @@ export default {
 
 /** A human description of who may run a command, derived from its scope. */
 function audience(scope) {
-  if (!scope) return 'anyone';
-  if (scope.owner) return 'the owner only';
-  if (scope.ownerOrAdmin) return 'the owner, or a group admin in their own chat';
-  const parts = [];
-  if (scope.admin) parts.push('group admins');
-  if (scope.level) parts.push(`${scope.level} chats only`);
-  if (scope.proactive) parts.push('groups only (the owner excepted)');
-  return parts.length ? parts.join('; ') : 'anyone';
+  return scope?.admin ? 'admins only' : 'anyone';
 }

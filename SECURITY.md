@@ -16,6 +16,15 @@ numbers, tokens and message contents.
 
 The maintainer answers in the advisory and agrees the disclosure with you once a fix is on `main`.
 
+## Who controls the bot
+
+A Jarvis admin can run every command in every chat, including the ones that wipe its data, stop it or
+unlink the WhatsApp session. Everyone else gets the read-only commands. Being an admin of a WhatsApp
+group grants nothing.
+
+While Jarvis has no admin, the first person to send it `jarvis admin claim` in a private chat becomes
+one. Set `JARVIS_ADMINS` before you pair the account to close that window.
+
 ## What leaves the server
 
 Jarvis is an unofficial WhatsApp client built on Baileys. It runs as a linked device of a WhatsApp
@@ -24,13 +33,11 @@ account and connects to WhatsApp's servers.
 No LLM provider is configured by default, and without one Jarvis connects to nothing but WhatsApp.
 When a provider is configured, Jarvis sends it:
 
-- the text of a message addressed to Jarvis that is not an exact command, alias, rule keyword or
-  near-miss of a command name, together with the list of commands available in that chat, so the
-  model can map the text to a command or answer it
+- the text of a message addressed to Jarvis that is not an exact command or a near-miss of a command
+  name, together with the list of commands the sender may run, so the model can map the text to a
+  command
 - the text of a command whose arguments Jarvis could not read, so the model can suggest the
   intended command
-- for a scheduled AI job, its instruction and the output of the commands it ran, which can include
-  stored notes
 
 The provider then holds that text under its own terms. Messages that are not addressed to Jarvis
 never go to the provider.
@@ -43,8 +50,9 @@ Docker:
 - `wa-auth.db` is the WhatsApp session: the keys of the linked device. Whoever copies it can connect
   as the bot's number, receive its messages and send messages as it, until the linked device is
   removed in WhatsApp on the phone.
-- `jarvis.db` holds the app data: notes, schedules, access lists, and the WhatsApp ids and phone
-  numbers of the people Jarvis has seen.
+- `jarvis.db` holds the app data: scheduled messages, the admin list, the active groups, and the
+  WhatsApp ids and phone numbers of the people Jarvis has seen. A database that an older version wrote
+  also keeps that version's notes, auto-replies and access lists until `jarvis reset all` deletes them.
 
 Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, or an archive
 made by `scripts/backup.sh` can read both. Restrict access to the host and to the backups, and keep

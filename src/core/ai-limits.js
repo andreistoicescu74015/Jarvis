@@ -1,5 +1,5 @@
 /**
- * GitHub Models DOCUMENTED rate limits, so the owner can see the provider's ceilings next to
+ * GitHub Models DOCUMENTED rate limits, so an admin can see the provider's ceilings next to
  * Jarvis's own spend (`jarvis ai`). STATIC by necessity: the inference API does not expose
  * remaining-quota headers on successful responses - only a 429 carries `x-ratelimit-type` (e.g.
  * `UserByModelByDay`) and `retry-after`, which the AI client captures separately. Source:

@@ -1,11 +1,11 @@
 /**
  * AI token accounting: record the token usage the model API reports for each `translate` call -
- * per access-context and globally - so the owner can SEE what the AI layer costs before we decide
- * whether to cap it. Storage-only and best-effort: a missing or token-less usage payload records
- * nothing and never throws. Lives behind the KV store like access/links/scheduler (ADR-0002).
+ * per chat and globally - so an admin can SEE what the AI layer costs before we decide whether to
+ * cap it. Storage-only and best-effort: a missing or token-less usage payload records nothing and
+ * never throws. Lives behind the KV store like the scheduler (ADR-0002).
  *
  * A bucket is `{ calls, prompt, completion, total, since }` stored in the `ai-usage` namespace,
- * keyed by the access context ('private' for any DM, else the chat id) and `*` for the running
+ * keyed by the chat ('private' for every DM together, else the chat id) and `*` for the running
  * global total. Totals are cumulative (with a `since` stamp). A separate self-resetting `#today`
  * bucket holds the current local day's global total, which `allows(cap)` gates for the daily budget.
  *
@@ -87,7 +87,7 @@ export function createAiUsage(store, { now = () => Date.now() } = {}) {
     },
     /**
      * Remember a provider throttle (a 429): what tripped (`type`, e.g. `UserByModelByDay`) and the
-     * advised wait. One snapshot - the LAST one is what the owner needs to see in `jarvis ai`.
+     * advised wait. One snapshot - the LAST one is what an admin needs to see in `jarvis ai`.
      */
     noteLimit({ type = '', retryAfterSec = 0 } = {}) {
       usage.set(LIMIT, { at: now(), type: String(type), retryAfterSec: num(retryAfterSec) });

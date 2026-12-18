@@ -3,54 +3,58 @@ import assert from 'node:assert/strict';
 import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
 import { toPlain } from '../src/core/format.js';
+import { toUserJid } from '../src/whatsapp/identity.js';
 import whoami from '../src/commands/whoami.js';
 
-// whoami is owner-only, so these self-identity checks make the sender the owner.
 const handle = (over = {}, opts = {}) => {
   const sender = over.sender ?? 'boss';
-  const dispatch = createDispatcher(createRegistry([whoami]), { owner: sender, ...opts });
+  const dispatch = createDispatcher(createRegistry([whoami]), { admins: ['boss'], ...opts });
   return dispatch({ text: 'jarvis whoami', sender, level: 'private', ...over }).then(toPlain);
 };
 
 test('whoami: shows the friendly phone number AND the normalized jid for a WhatsApp user', async () => {
   const out = await handle({ sender: '40712345678@s.whatsapp.net', level: 'group' });
   assert.match(out, /You are \+40712345678 in a group chat/); // friendly form, for reading
-  assert.match(out, /40712345678@s\.whatsapp\.net/); // the normalized jid, to copy into OWNER_JID / whitelist
+  assert.match(out, /40712345678@s\.whatsapp\.net/); // the normalized jid, to copy into JARVIS_ADMINS
 });
 
 test('whoami: shows the bare id plus the lid for a LID, and the raw value when already friendly', async () => {
   const lid = await handle({ sender: '5678@lid' });
   assert.match(lid, /You are 5678 in a private chat/); // friendly bare id
-  assert.match(lid, /5678@lid/); // the normalized lid jid, exposed for the owner to copy
+  assert.match(lid, /5678@lid/); // the normalized lid jid, exposed for an admin to copy
   assert.match(await handle({ sender: 'cli-user' }), /You are cli-user in a private chat/);
 });
 
-test('whoami: tags the owner and admin flags', async () => {
-  const out = await handle({ sender: 'boss', level: 'group', isAdmin: true });
-  assert.match(out, /\(owner, admin\)/);
+test('whoami: tags an admin, and nobody else', async () => {
+  assert.match(await handle({ sender: 'boss', level: 'group' }), /\(admin\)/);
+  assert.doesNotMatch(await handle({ sender: 'u', level: 'group', isAdmin: true }), /admin/);
 });
 
-test('whoami: the owner looks a person up by number (resolved to the canonical id)', async () => {
-  const resolveUser = (t) => {
-    const d = String(t).replace(/[^0-9]/g, '');
-    return d ? `${d}@s.whatsapp.net` : String(t);
-  };
-  const dispatch = createDispatcher(createRegistry([whoami]), { owner: 'boss', resolveUser });
+test('whoami: an admin looks a person up by number (resolved to the canonical id)', async () => {
+  const dispatch = createDispatcher(createRegistry([whoami]), { admins: ['boss'], resolveUser: toUserJid });
   const out = toPlain(await dispatch({ text: 'jarvis whoami 40712345678', sender: 'boss', level: 'private', chatId: 'dm' }));
   assert.match(out, /\+40712345678/); // friendly form
-  assert.match(out, /40712345678@s\.whatsapp\.net/); // the canonical id to whitelist
+  assert.match(out, /40712345678@s\.whatsapp\.net/); // the canonical id
 });
 
-test('whoami: the owner looks a person up by @mention', async () => {
-  const dispatch = createDispatcher(createRegistry([whoami]), { owner: 'boss' });
+test('whoami: an admin looks a person up by @mention', async () => {
+  const dispatch = createDispatcher(createRegistry([whoami]), { admins: ['boss'] });
   const out = toPlain(await dispatch({ text: 'jarvis whoami @x', sender: 'boss', level: 'group', mentionedJid: ['55@s.whatsapp.net'] }));
   assert.match(out, /55@s\.whatsapp\.net/);
 });
 
-test('whoami: is owner-only - a non-owner is not allowed', async () => {
-  const dispatch = createDispatcher(createRegistry([whoami]), { owner: 'boss' });
-  const out = await dispatch({ text: 'jarvis whoami', sender: 'rando', level: 'private', chatId: 'dm' });
-  assert.match(out, /Not allowed: owner only/);
+test('whoami: anyone may ask about themselves, only an admin about someone else', async () => {
+  const opts = { forgetIdentity: () => assert.fail('a non-admin must not reach the identity store') };
+  assert.match(await handle({ sender: 'u' }, opts), /You are u/);
+  for (const text of ['jarvis whoami 40712345678', 'jarvis whoami forget 40712345678']) {
+    assert.match(await handle({ text, sender: 'u' }, opts), /Not allowed: admins only/);
+  }
+  assert.match(await handle({ sender: 'u', mentionedJid: ['7@lid'] }, opts), /Not allowed: admins only/);
+});
+
+test('whoami: a person who cannot be resolved gets the usage line', async () => {
+  const out = await handle({ text: 'jarvis whoami Ana' }, { resolveUser: toUserJid });
+  assert.match(out, /Usage: jarvis whoami/);
 });
 
 test('whoami: "forget" drops a person identity mapping via the platform capability', async () => {

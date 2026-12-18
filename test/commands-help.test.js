@@ -9,9 +9,9 @@ import ping from '../src/commands/ping.js';
 import help from '../src/commands/help.js';
 import shutdown from '../src/commands/shutdown.js';
 import schedule from '../src/commands/schedule.js';
-import owner from '../src/commands/owner.js';
+import admin from '../src/commands/admin.js';
 
-const dispatch = createDispatcher(createRegistry([ping, help, shutdown, schedule]), { owner: 'boss' });
+const dispatch = createDispatcher(createRegistry([ping, help, shutdown, schedule]), { admins: ['boss'] });
 const handle = async (msg) => toPlain(await dispatch(msg));
 
 test('help: greets and explains how to address the bot', async () => {
@@ -20,75 +20,39 @@ test('help: greets and explains how to address the bot', async () => {
   assert.match(out, /ping: /); // a public command is listed
 });
 
-test('help: hides commands the caller cannot run here', async () => {
-  const asUser = await handle({ text: 'jarvis help', sender: 'rando', level: 'group', isAdmin: false });
-  assert.doesNotMatch(asUser, /shutdown: /); // owner-only, hidden from a non-owner
-  const asOwner = await handle({ text: 'jarvis help', sender: 'boss', level: 'group' });
-  assert.match(asOwner, /shutdown: /); // the owner sees it
+test('help: hides commands the caller cannot run', async () => {
+  const asUser = await handle({ text: 'jarvis help', sender: 'rando', level: 'group' });
+  assert.doesNotMatch(asUser, /shutdown: |schedule: |For admins/);
+  const asAdmin = await handle({ text: 'jarvis help', sender: 'boss', level: 'group' });
+  assert.match(asAdmin, /shutdown: /);
+  assert.match(asAdmin, /schedule: /);
 });
 
-test('help: a proactive command is hidden in a private chat for a non-owner', async () => {
-  const inPrivate = await handle({ text: 'jarvis help', sender: 'rando', level: 'private' });
-  assert.doesNotMatch(inPrivate, /schedule: /); // proactive is group-only for non-owners
-  const inGroupAsAdmin = await handle({ text: 'jarvis help', sender: 'rando', level: 'group', isAdmin: true });
-  assert.match(inGroupAsAdmin, /schedule: /); // an admin in a group may schedule
-});
-
-test('help owner: lists only the owner-only commands (for the owner)', async () => {
-  const out = await handle({ text: 'jarvis help owner', sender: 'boss', level: 'group' });
-  assert.match(out, /Owner-only commands/);
-  assert.match(out, /shutdown: /); // owner-scoped
-  assert.doesNotMatch(out, /ping: /); // public command excluded from the owner filter
-  assert.doesNotMatch(out, /schedule: /); // admin-level, not owner-only
-});
-
-test('help admin: lists only the admin-level commands', async () => {
+test('help admin: lists only the admin commands, and only for an admin', async () => {
   const out = await handle({ text: 'jarvis help admin', sender: 'boss', level: 'group' });
   assert.match(out, /Admin commands/);
-  assert.match(out, /schedule: /); // admin/proactive
-  assert.doesNotMatch(out, /shutdown: /); // owner-only, not admin-level
+  assert.match(out, /schedule: /);
+  assert.match(out, /shutdown: /);
   assert.doesNotMatch(out, /ping: /);
+  const refused = await handle({ text: 'jarvis help admin', sender: 'rando', level: 'group' });
+  assert.match(refused, /No admin commands available to you/);
 });
 
-test('help owner: a non-owner has none (privilege-aware, not advertised)', async () => {
-  const out = await handle({ text: 'jarvis help owner', sender: 'rando', level: 'group', isAdmin: false });
-  assert.match(out, /No owner commands available to you here/i);
+test('help: says how the first admin is made, only while there is none', async () => {
+  const fresh = createDispatcher(createRegistry([ping, help, admin]), {});
+  const ask = { text: 'jarvis help', sender: 'rando', level: 'private', chatId: 'dm' };
+  assert.match(toPlain(await fresh(ask)), /no admin yet: send jarvis admin claim/);
+  const settled = createDispatcher(createRegistry([ping, help, admin]), { admins: ['boss'] });
+  assert.doesNotMatch(toPlain(await settled(ask)), /admin claim/);
 });
 
-test('help: the owner command is hidden once ownership is settled, listed while unclaimed', async () => {
-  // An env owner is set -> owner claim is taken and an env owner can't resign -> not actionable -> hidden.
-  const settled = createDispatcher(createRegistry([ping, help, owner]), { owner: 'boss' });
-  const out1 = toPlain(await settled({ text: 'jarvis help', sender: 'boss', level: 'private', chatId: 'dm' }));
-  assert.doesNotMatch(out1, /owner: /); // hidden from the list...
-  assert.match(out1, /ping: /); // ...while the rest still shows
-
-  // No owner configured -> the command is the bootstrap, so it stays listed (claimable).
-  const fresh = createDispatcher(createRegistry([ping, help, owner]), {});
-  const out2 = toPlain(await fresh({ text: 'jarvis help', sender: 'rando', level: 'private', chatId: 'dm' }));
-  assert.match(out2, /owner: /);
-});
-
-test('help: the full list is grouped by who each command is for, not alphabetical', async () => {
-  // A first-time reader met `ai`, `alias`, `blacklist` before `note`, with owner lifecycle switches
-  // mixed among everyday commands and nothing saying which was which.
+test('help: the full list puts what anyone can use before the admin commands', async () => {
   const store = createStore({ path: ':memory:' });
-  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store, requireActivation: false });
-  const out = toPlain(await handle({ text: 'jarvis help', sender: 'boss', chatId: 'g@g.us', level: 'group', isAdmin: true }));
+  const full = createDispatcher(createRegistry(commands), { admins: ['boss'], store });
+  const out = toPlain(await full({ text: 'jarvis help', sender: 'boss', chatId: 'g@g.us', level: 'group' }));
   const lines = out.split('\n');
   const at = (needle) => lines.findIndex((l) => l.includes(needle));
-  assert.ok(at('Commands') < at('For group admins'), 'everyday commands come first');
-  assert.ok(at('For group admins') < at('For the owner'), 'then admin-level, then owner-only');
-  assert.ok(at('- note:') < at('For group admins'), 'note is something anyone can use');
-  assert.ok(at('- schedule:') > at('For group admins') && at('- schedule:') < at('For the owner'));
-  assert.ok(at('- shutdown:') > at('For the owner'), 'lifecycle switches sit under the owner heading');
-  store.close();
-});
-
-test('help: a section with nothing in it is not printed', async () => {
-  const store = createStore({ path: ':memory:' });
-  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store, requireActivation: false });
-  const out = toPlain(await handle({ text: 'jarvis help', sender: 'someone', chatId: 'g@g.us', level: 'group' }));
-  assert.doesNotMatch(out, /For the owner/); // a plain member has none of those
-  assert.match(out, /- note:/);
+  assert.ok(at('- whoami:') >= 0 && at('- whoami:') < at('For admins'));
+  assert.ok(at('- schedule:') > at('For admins') && at('- shutdown:') > at('For admins'));
   store.close();
 });

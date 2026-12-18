@@ -14,6 +14,7 @@ cp .env.example .env
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `JARVIS_ADMINS` | empty | The [admins](Commands#roles), as phone numbers with their country code, separated by commas. |
 | `TZ` | `Europe/Bucharest` | The time zone of scheduled messages. |
 | `JARVIS_PREFIX` | `jarvis` | The word that addresses the bot. |
 | `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
@@ -34,6 +35,12 @@ To go back to a default, delete the line. An empty value is not always the defau
 The first code is replaced after 60 seconds and each later one after 20 seconds. The log prints every new code, so scan the last one.
 
 The session is stored in the `jarvis-data` volume, so later starts need no code. Open WhatsApp on the phone at least every 14 days, which is [what WhatsApp requires](https://faq.whatsapp.com/1317564962315842) to keep linked devices connected.
+
+## First admin
+
+Set `JARVIS_ADMINS` before the first pairing. If it is empty, the first person who sends `jarvis admin claim` to the bot in a private chat becomes its admin.
+
+Then add the bot's account to a group from WhatsApp and send `jarvis groups activate` there. [Commands](Commands#groups) describes activation.
 
 ## Everyday commands
 
@@ -64,7 +71,9 @@ The service uses `restart: on-failure`: Docker starts the container again only w
 
 | What happened | Exit code | Result |
 | --- | --- | --- |
-| `docker compose stop` or `down` | 0 | Stays down. |
+| `docker compose stop` or `down`, or `jarvis shutdown` | 0 | Stays down. |
+| `jarvis restart` or `jarvis reset all` | 1 | Restarts. |
+| `jarvis logout` | 1 | Deletes the session, restarts and prints a new QR code. |
 | The connection was lost and ten reconnects failed | 1 | Restarts. |
 | The device was unlinked on the phone, or WhatsApp rejected the pairing | 1 | Deletes the session, restarts and prints a new QR code. |
 | An unexpected error | 1 | Restarts. |
@@ -92,6 +101,7 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 ### The bot does not answer
 
 - The message has to start with the prefix followed by a space, or mention the bot.
+- In a group, an admin has to [activate the bot](Commands#groups) first.
 - A message sent while the bot was disconnected is never answered. Send it again.
 - A reply that could not be sent leaves a line with `wa: send failed` in the log.
 

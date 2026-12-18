@@ -8,9 +8,10 @@ import { createStore } from './store/index.js';
 import { createScheduler } from './core/scheduler.js';
 import { startProactive } from './core/proactive.js';
 import { num } from './core/env.js';
+import { adminSeedsFromEnv, wipeKeepingAdmins } from './core/admins.js';
 
-// No preset owner (mirrors production): claim it in-session with `jarvis owner claim`,
-// or set OWNER_JID. The CLI sender is `cli-user`.
+// No preset admin (mirrors production): claim the slot in-session with `jarvis admin claim`, or set
+// JARVIS_ADMINS=cli-user. The CLI sender is `cli-user`.
 const registry = createRegistry(commands);
 const store = createStore({ path: process.env.JARVIS_DB ?? 'data/jarvis.db' });
 const log = createLogger({ level: process.env.LOG_LEVEL ?? 'info' });
@@ -19,11 +20,11 @@ const scheduler = createScheduler(store);
 const lifecycle = {
   shutdown: () => setTimeout(() => process.exit(0), 50),
   restart: () => setTimeout(() => process.exit(1), 50),
-  wipe: () => setTimeout(() => { store.clearAll(); process.exit(1); }, 50),
+  wipe: () => setTimeout(() => { wipeKeepingAdmins(store); process.exit(1); }, 50),
 };
 const adapter = createCliAdapter();
 const app = createApp(adapter, {
-  handle: createDispatcher(registry, { owner: process.env.OWNER_JID ?? '', store, log, lifecycle, scheduler }),
+  handle: createDispatcher(registry, { admins: adminSeedsFromEnv(process.env, { log }), store, log, lifecycle, scheduler }),
 });
 
 // Proactive output (scheduled messages) runs in the background; on the CLI it prints to stdout.

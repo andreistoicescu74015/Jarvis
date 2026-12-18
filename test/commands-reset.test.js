@@ -5,51 +5,40 @@ import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
 import { toPlain } from '../src/core/format.js';
 import reset from '../src/commands/reset.js';
-import note from '../src/commands/note.js';
-import { createRules } from '../src/core/rules.js';
+import { createScheduler } from '../src/core/scheduler.js';
 
 const inGroup = (handle, text) => handle({ text, sender: 'boss', chatId: 'gA', level: 'group' }).then(toPlain);
 
-test('reset cmd: the owner resets the current context (its data is cleared)', async () => {
+test("reset cmd: an admin clears this chat's data, and no other chat's", async () => {
   const store = createStore({ path: ':memory:' });
-  const handle = createDispatcher(createRegistry([reset, note]), { owner: 'boss', store });
-  await inGroup(handle, 'jarvis note add keep-me');
-  assert.match(await inGroup(handle, 'jarvis note list'), /keep-me/);
-  assert.match(await inGroup(handle, 'jarvis reset'), /Cleared this chat's notes/i);
-  assert.match(await inGroup(handle, 'jarvis note list'), /No notes yet/i);
+  const scheduler = createScheduler(store);
+  const handle = createDispatcher(createRegistry([reset]), { admins: ['boss'], store, scheduler });
+  for (const chatId of ['gA', 'gB']) scheduler.add({ chatId, createdBy: 'boss', when: 'in 1h', text: 'x' });
+  assert.match(await inGroup(handle, 'jarvis reset'), /Cleared this chat's scheduled messages/);
+  assert.equal(scheduler.list('gA').length, 0);
+  assert.equal(scheduler.list('gB').length, 1);
 });
 
-test('reset cmd: reset is owner-only', async () => {
+test('reset cmd: reset is admin-only', async () => {
   const store = createStore({ path: ':memory:' });
-  const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store });
+  const handle = createDispatcher(createRegistry([reset]), { admins: ['boss'], store });
   assert.match(
     await handle({ text: 'jarvis reset', sender: 'rando', chatId: 'gA', level: 'group' }),
-    /Not allowed: owner only/,
+    /Not allowed: admins only/,
   );
 });
 
 test('reset cmd: "reset all" wipes the whole store and restarts (keeping the login)', async () => {
   const store = createStore({ path: ':memory:' });
   const lifecycle = { wipe: () => store.clearAll() }; // the real wipe also restarts; here we just wipe
-  const handle = createDispatcher(createRegistry([reset, note]), { owner: 'boss', store, lifecycle });
-  await handle({ text: 'jarvis note add x', sender: 'boss', chatId: 'gA', level: 'group' });
+  const handle = createDispatcher(createRegistry([reset]), { admins: ['boss'], store, lifecycle });
+  store.scoped('group:gA').set('k', 'data');
   assert.match(toPlain(await handle({ text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' })), /Wiping all data/i);
-  assert.equal(store.scoped('group:gA').get('notes'), undefined); // the store is empty
+  assert.equal(store.scoped('group:gA').get('k'), undefined); // the store is empty
 });
 
 test('reset cmd: "reset all" reports unavailable when no wipe lifecycle is wired', async () => {
   const store = createStore({ path: ':memory:' });
-  const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store }); // no lifecycle
+  const handle = createDispatcher(createRegistry([reset]), { admins: ['boss'], store }); // no lifecycle
   assert.match(await handle({ text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' }), /Not available here/i);
-});
-
-test('reset cmd: reset also clears this context keyword auto-replies', async () => {
-  const store = createStore({ path: ':memory:' });
-  const rules = createRules(store); // same store/namespace the dispatcher's own rules engine uses
-  const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store });
-  rules.add({ chatId: 'gA', createdBy: 'boss', keyword: 'menu', reply: 'soup' });
-  assert.equal(rules.list('gA').length, 1);
-  await handle({ text: 'jarvis reset', sender: 'boss', chatId: 'gA', level: 'group' });
-  assert.equal(rules.list('gA').length, 0); // an auto-reply is context data, gone with the reset
-  store.close();
 });
