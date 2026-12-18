@@ -82,7 +82,7 @@ test('answer: one subject and one kind of thing, in the words people use', () =>
   assert.match(out, /When: weeks 13-14 \(11-24 January 2027\)/);
   assert.match(out, /Where: main office/);
   assert.match(out, /Points: 10/);
-  assert.match(out, /announced on /);
+  assert.match(out, /saved on /);
   assert.match(ask('where is the atlas meeting'), /every Thursday, 10:00-12:00\nWhere: B30/);
 });
 
@@ -95,11 +95,11 @@ test('answer: the same question in two languages gets the same facts in each', (
   const { ask } = setup();
   assert.equal(
     ask('when and where is the atlas review?').replace(/ on \d.*/, ''),
-    'Review Atlas\nWhen: weeks 13-14 (11-24 January 2027)\nWhere: main office\nPoints: 10\nTeams of two at most.\nannounced',
+    'Review Atlas\nWhen: weeks 13-14 (11-24 January 2027)\nWhere: main office\nPoints: 10\nTeams of two at most.\nsaved',
   );
   assert.equal(
     ask('când și unde e review la atlas?').replace(/ pe \d.*/, ''),
-    'Review Atlas\nCând: săptămânile 13-14 (11-24 ianuarie 2027)\nUnde: main office\nPunctaj: 10\nTeams of two at most.\nanunțat',
+    'Review Atlas\nCând: săptămânile 13-14 (11-24 ianuarie 2027)\nUnde: main office\nPunctaj: 10\nTeams of two at most.\nsalvat',
   );
   assert.match(ask('cand e delta training pentru 102'), /marți, 12 ianuarie 2027, ora 13:30 \(grupa 102\)/);
   assert.match(ask('when is the delta training for 102'), /Tuesday, 12 January 2027, 13:30 \(group 102\)/);
@@ -109,13 +109,13 @@ test('answer: "report 2" is one report, "reports" are all of them, and past ones
   const { titles, ask } = setup();
   assert.deepEqual(titles('when was the orion report 2'), ['Report 2 Orion (past)']);
   assert.deepEqual(titles('orion reports'), ['Report 3 Orion']);
-  assert.match(ask('when is the orion report 3'), /not confirmed, announced/);
+  assert.match(ask('when is the orion report 3'), /not confirmed, saved/);
 });
 
 test('answer: says what it does not know before showing what is close', () => {
   const { ask } = setup();
-  assert.match(ask('when is the orion exam'), /^Nothing was announced about exam\. What I know about Orion:\n\nReport 3 Orion/);
-  assert.match(ask('cand e orion report 5'), /^Nu am nimic anunțat despre report 5\. Ce știu despre Orion:/);
+  assert.match(ask('when is the orion exam'), /^Nothing is saved about exam\. What I know about Orion:\n\nReport 3 Orion/);
+  assert.match(ask('cand e orion report 5'), /^Nu am nimic salvat despre report 5\. Ce știu despre Orion:/);
 });
 
 test('answer: a group sees its own times and what is meant for it', () => {
@@ -134,13 +134,13 @@ test('answer: a day or a week, by name and by number, in Romanian and in English
   for (const q of ['what is on in week 13', 'ce avem in saptamana 13']) {
     assert.deepEqual(titles(q).sort(), ['Meeting Atlas', 'Plan Delta', 'Report 3 Orion', 'Review Atlas', 'Training Delta'], q);
   }
-  assert.equal(ask('what is tomorrow'), 'Nothing was announced for 19 December.');
-  assert.equal(ask('ce e maine'), 'Nu am nimic anunțat pentru 19 decembrie.');
+  assert.equal(ask('what is tomorrow'), 'Nothing is saved for 19 December.');
+  assert.equal(ask('ce e maine'), 'Nu am nimic salvat pentru 19 decembrie.');
   assert.deepEqual(titles('anything tomorrow?', '2027-01-11'), ['Review Atlas', 'Report 3 Orion', 'Training Delta']);
   for (const q of ['what is on thursday', 'ce e joi']) assert.deepEqual(titles(q, '2027-01-11').sort(), ['Meeting Atlas', 'Report 3 Orion', 'Review Atlas'], q);
-  assert.equal(ask('atlas thursday'), 'Nothing was announced about Atlas for 24 December.'); // no meeting in the break
-  assert.equal(ask('next week'), 'Nothing was announced for 21-27 December.');
-  assert.equal(ask('saptamana viitoare'), 'Nu am nimic anunțat pentru 21-27 decembrie.');
+  assert.equal(ask('atlas thursday'), 'Nothing is saved about Atlas for 24 December.'); // no meeting in the break
+  assert.equal(ask('next week'), 'Nothing is saved for 21-27 December.');
+  assert.equal(ask('saptamana viitoare'), 'Nu am nimic salvat pentru 21-27 decembrie.');
 });
 
 test('answer: deadlines, links and free text', () => {

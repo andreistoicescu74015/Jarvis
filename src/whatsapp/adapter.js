@@ -92,7 +92,7 @@ export function createWhatsAppAdapter({
   let connectedAt = 0; // epoch ms of the latest 'open'; 0 = never connected
   // Message-id de-dup. Baileys can redeliver the same message (decryption / phone retries) and
   // WhatsApp can re-push a key.id, so without this a redelivered ADDRESSED command would run twice
-  // (announce, admin claim...). `firstSeen` is called only for addressed
+  // (save, admin claim...). `firstSeen` is called only for addressed
   // commands (see onUpsert), so ordinary chatter never fills this bounded, insertion-ordered set and
   // can't evict a pending command's id. In-memory: it survives reconnects and resets on restart,
   // where the offline-backlog filter already covers old messages.

@@ -7,6 +7,7 @@
  * @property {string} [usage]                    Optional usage hint.
  * @property {string} [man]                      Optional long-form help, shown by `man`.
  * @property {string[]} [requires]               ctx capabilities the command needs (e.g. ['store']); the dispatcher reports it unavailable when one is missing.
+ * @property {(args: string[]) => boolean} [takes]  Whether these words can be its arguments. If not, the message is a sentence that starts with the same word ("no idea when the meeting is"), and not this command.
  * @property {import('./scope.js').Scope} [scope] Optional permission requirements.
  * @property {(ctx: import('./dispatch.js').Ctx) => unknown} run
  *

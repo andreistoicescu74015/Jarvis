@@ -16,7 +16,7 @@ test('status: counts what Jarvis holds, the same from every chat', async () => {
     tx.add('atlas', { text: 'x' });
   });
   const ask = async (sender, over) => toPlain(await handle({ text: 'jarvis status', sender, ...over }));
-  const expected = 'Status\n- Announcements: 1\n- Admins: 2';
+  const expected = 'Status\n- Entries: 1\n- Admins: 2';
   assert.equal(await ask('boss', { chatId: 'g@g.us', level: 'group' }), expected);
   assert.equal(await ask('ana', { chatId: 'ana', level: 'private' }), expected);
   assert.match(await ask('member', { chatId: 'g@g.us', level: 'group' }), /Not allowed: admins only/);

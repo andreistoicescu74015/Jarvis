@@ -131,11 +131,11 @@ const PROBLEMS = {
   'entry-twice': (p) => `#${p.lineage} is there twice; put its changes together`,
   'was-mismatch': (p, cal) => `#${p.entry.lineage} is not "${p.was.when ? slotText(p.was.when[0], cal) : esc(p.was.where)}" but ${p.was.when ? fieldText('when', p.entry.when ?? [], cal) || 'without a date' : esc(p.entry.where ?? 'without a place')}`,
   // the confirmation
-  'not-admin': () => 'only admins can change the announcements',
+  'not-admin': () => 'only admins can change what is saved',
   empty: () => 'there is nothing to save in that',
-  expired: () => 'the 15 minutes have passed; send the announcement again',
-  'nothing-pending': () => 'you have no announcement to confirm here',
-  'changed-meanwhile': () => 'the announcements have changed since; send yours again to see what it would save',
+  expired: () => 'the 15 minutes have passed; send it again',
+  'nothing-pending': () => 'you have nothing to confirm here',
+  'changed-meanwhile': () => 'the entries have changed since; send yours again to see what it would save',
   'nothing-to-undo': () => 'there is nothing to undo',
 };
 

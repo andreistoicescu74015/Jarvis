@@ -10,7 +10,7 @@
  * respects the adapter being the only platform boundary - commands stay platform-agnostic.
  *
  * `esc()` neutralizes interpolated user content so a stray `*` / `_` / `~` / `` ` `` in a
- * name or an announcement can neither inject our markup nor hijack the
+ * name or an entry can neither inject our markup nor hijack the
  * surrounding WhatsApp formatting.
  *
  * The control characters are built with `String.fromCharCode` so the source stays plain ASCII.
@@ -44,7 +44,7 @@ export const quote = (t) => String(t).split('\n').map((l) => `> ${l}`).join('\n'
  * WhatsApp's per-message limit, the send fails, and the reader gets nothing at all. So every listing
  * shows a slice and says what it left out.
  *
- * Sort the list by relevance first (the newest announcement): the head is what is kept.
+ * Sort the list by relevance first (the newest entry): the head is what is kept.
  *
  * @param {T[]} items
  * @param {{ limit?: number }} [opts]

@@ -38,7 +38,7 @@ Jarvis is an unofficial WhatsApp client built on Baileys. It runs as a linked de
 account and connects to WhatsApp's servers.
 
 With `COPILOT_GITHUB_TOKEN` set, it also connects to GitHub Copilot, when an admin writes a change in plain
-words after `jarvis announce`. It then sends:
+words after `jarvis save`. It then sends:
 
 - the text of that message
 - the number, the key, the kind and the times of the stored entries, the other names of subjects and the
