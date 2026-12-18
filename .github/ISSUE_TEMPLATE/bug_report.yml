@@ -20,7 +20,7 @@ body:
       label: Steps to reproduce
       description: What you sent, in order, and where (a private chat or a group).
       placeholder: |
-        1. In a group where Jarvis is active, send `jarvis ...`
+        1. In a group Jarvis is in, send `jarvis ...`
         2.
     validations:
       required: true

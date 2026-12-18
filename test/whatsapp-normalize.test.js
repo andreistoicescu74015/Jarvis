@@ -23,19 +23,10 @@ test('normalize: a private text message maps to the inbound shape', () => {
   });
 });
 
-test('normalize: a group message resolves its sender and its level from the metadata flags', () => {
-  const level = (groupMetadata) => {
-    const inbound = toInbound(
-      { key: { remoteJid: GROUP, participant: '9:3@s.whatsapp.net' }, message: { conversation: 'hi' } },
-      { groupMetadata },
-    );
-    assert.equal(inbound.sender, '9@s.whatsapp.net'); // device suffix dropped
-    return inbound.level;
-  };
-  assert.equal(level({ participants: [] }), 'group');
-  assert.equal(level(undefined), 'group');
-  assert.equal(level({ isCommunity: true }), 'community'); // a community's announcement group
-  assert.equal(level({ linkedParent: 'c@g.us' }), 'community'); // a group inside a community
+test('normalize: a group message resolves its sender and its level', () => {
+  const inbound = toInbound({ key: { remoteJid: GROUP, participant: '9:3@s.whatsapp.net' }, message: { conversation: 'hi' } });
+  assert.equal(inbound.sender, '9@s.whatsapp.net'); // device suffix dropped
+  assert.equal(inbound.level, 'group');
 });
 
 test('normalize: extended text carries mentions; ephemeral wrappers are unwrapped', () => {
@@ -64,10 +55,10 @@ test('normalize: a media caption becomes the text', () => {
 });
 
 test('normalize: a document caption carries its text AND its @mentions', () => {
-  const inbound = toInbound(
-    { key: { remoteJid: GROUP, participant: '9@s.whatsapp.net' }, message: { documentMessage: { caption: 'jarvis ping', contextInfo: { mentionedJid: ['9@s.whatsapp.net'] } } } },
-    { groupMetadata: { participants: [] } },
-  );
+  const inbound = toInbound({
+    key: { remoteJid: GROUP, participant: '9@s.whatsapp.net' },
+    message: { documentMessage: { caption: 'jarvis ping', contextInfo: { mentionedJid: ['9@s.whatsapp.net'] } } },
+  });
   assert.equal(inbound.text, 'jarvis ping');
   assert.deepEqual(inbound.mentionedJid, ['9@s.whatsapp.net']); // document contextInfo is now read (was missed before)
 });

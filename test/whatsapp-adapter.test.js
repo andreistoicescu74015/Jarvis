@@ -277,7 +277,7 @@ test('adapter: a fatal close (replaced/forbidden/badSession) stops without recon
   }
 });
 
-test('adapter: being removed from a group signals deactivation (only when it is the bot)', async () => {
+test('adapter: being removed from a group is reported (only when it is the bot)', async () => {
   const makeSocket = fakeSocketFactory();
   const removed = [];
   const a = createWhatsAppAdapter(opts({ makeSocket, onRemoved: (id) => removed.push(id) }));
@@ -343,22 +343,6 @@ test('adapter: listGroups maps participating groups (id when no subject)', async
   assert.deepEqual(await a.listGroups(), [
     { id: 'g1@g.us', name: 'Study' },
     { id: 'g2@g.us', name: 'g2@g.us' },
-  ]);
-});
-
-test('adapter: listGroups includes member counts when WhatsApp reports them', async () => {
-  const makeSocket = fakeSocketFactory();
-  const a = createWhatsAppAdapter(opts({ makeSocket }));
-  a.start({ onMessage: async () => {} });
-  makeSocket.sockets[0].groupFetchAllParticipating = async () => ({
-    'a@g.us': { id: 'a@g.us', subject: 'A', size: 88 }, // size reported directly
-    'b@g.us': { id: 'b@g.us', subject: 'B', participants: [{}, {}, {}] }, // counted from participants
-    'c@g.us': { id: 'c@g.us', subject: 'C' }, // no size info -> field omitted
-  });
-  assert.deepEqual(await a.listGroups(), [
-    { id: 'a@g.us', name: 'A', size: 88 },
-    { id: 'b@g.us', name: 'B', size: 3 },
-    { id: 'c@g.us', name: 'C' },
   ]);
 });
 

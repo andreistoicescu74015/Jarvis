@@ -8,18 +8,15 @@ const reg = createRegistry(commands);
 const get = (n) => reg.get(n);
 const names = (cat) => cat.map((t) => t.function.name);
 
-test('toCommandLine: the trailing variadic param carries a value with spaces (a group name)', () => {
-  // Groups are named by NAME now, and names have spaces. A non-variadic argument is refused for
-  // containing one, so the model could only ever name single-word groups while typing worked for any.
-  assert.equal(toCommandLine(get('groups'), { action: 'activate', id: 'Anul 3 Info' }), 'groups activate Anul 3 Info');
-  assert.equal(toCommandLine(get('groups'), { action: 'deactivate', id: 'Beta' }), 'groups deactivate Beta');
-  assert.equal(toCommandLine(get('groups'), { action: 'activate' }), 'groups activate'); // still optional
+test('toCommandLine: the trailing variadic param carries a value with spaces', () => {
+  assert.equal(toCommandLine(get('schedule'), { action: 'at', rest: '2030-01-01 09:00 la multi ani' }), 'schedule at 2030-01-01 09:00 la multi ani');
+  assert.equal(toCommandLine(get('schedule'), { action: 'list' }), 'schedule list'); // still optional
 });
 
 test('toolCatalog: only includes commands the caller may run', () => {
   const admin = names(toolCatalog(commands, { isAdmin: true }));
   const anyone = names(toolCatalog(commands, { isAdmin: false }));
-  assert.ok(admin.includes('groups') && admin.includes('ping'));
+  assert.ok(admin.includes('status') && admin.includes('ping'));
   assert.deepEqual(anyone, ['ping', 'help', 'man', 'whoami']);
 });
 
@@ -40,11 +37,9 @@ test('toCommandLine: rebuilds the canonical command from a tool call', () => {
 });
 
 test('toCommandLine: omits absent optional params; a bare command when none are given', () => {
-  assert.equal(toCommandLine(get('groups'), {}), 'groups');
-  assert.equal(toCommandLine(get('groups'), { action: 'activate' }), 'groups activate');
   assert.equal(toCommandLine(get('admin'), {}), 'admin');
   // A later optional arg with an EARLIER one omitted must NOT slide into the earlier slot: stop at the gap.
-  assert.equal(toCommandLine(get('groups'), { id: 'g@g.us' }), 'groups');
+  assert.equal(toCommandLine(get('admin'), { person: '40712345678' }), 'admin');
 });
 
 test('toCommandLine: throws on a missing required param; empty for an unknown command', () => {

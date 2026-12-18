@@ -101,15 +101,15 @@ test('questions: a Romanian sentence that starts like a command is a question', 
   store.close();
 });
 
-test('questions: the knowledge base answers before the AI is asked, and an inactive group stays silent', async () => {
+test('questions: the knowledge base answers before the AI is asked, the same in every chat', async () => {
   const calls = [];
   const ai = { translate: async ({ text }) => { calls.push(text); return { commands: [] }; } };
-  const { store, say } = setup({ ai, requireActivation: true });
+  const { store, say } = setup({ ai });
   await say('jarvis anunt\nadd mn/tema\ntext: Pe Moodle.');
   await say('jarvis da');
   assert.match(await say('jarvis tema la mn', 'student'), /Pe Moodle/);
   assert.deepEqual(calls, []);
-  assert.equal(await say('jarvis tema la mn', 'student', { level: 'group', chatId: 'g@g.us' }), '');
+  assert.match(await say('jarvis tema la mn', 'student', { level: 'group', chatId: 'g@g.us' }), /Pe Moodle/);
   store.close();
 });
 

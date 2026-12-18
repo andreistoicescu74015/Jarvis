@@ -5,8 +5,8 @@ import { createDispatcher } from '../src/core/dispatch.js';
 import { createStore } from '../src/store/index.js';
 import { createScheduler } from '../src/core/scheduler.js';
 import { toPlain } from '../src/core/format.js';
-import groups from '../src/commands/groups.js';
 import schedule from '../src/commands/schedule.js';
+import status from '../src/commands/status.js';
 import reset from '../src/commands/reset.js';
 import adminCommand from '../src/commands/admin.js';
 
@@ -44,7 +44,7 @@ test('ai dispatch: a natural-language request is translated, run, and echoed as 
 
 test('ai dispatch: a valid command never consults the AI (deterministic-first)', async () => {
   const store = createStore({ path: ':memory:' });
-  const ai = fakeAi({ command: 'groups', args: {} });
+  const ai = fakeAi({ command: 'status', args: {} });
   const handle = createDispatcher(createRegistry([ping]), { admins: ['boss'], store, ai });
   const out = toPlain(await handle({ text: 'jarvis ping', sender: 'boss', level: 'private', chatId: 'dm' }));
   assert.equal(out, 'pong'); // ran deterministically
@@ -84,24 +84,22 @@ test('ai dispatch: an incomplete translation (missing a required arg) falls back
 
 test('ai dispatch: an admin can drive an admin-only command in natural language', async () => {
   const store = createStore({ path: ':memory:' });
-  const ai = fakeAi({ command: 'groups', args: { action: 'activate' } });
-  const handle = createDispatcher(createRegistry([ping, groups]), {
-    admins: ['boss'], store, ai, listGroups: async () => [{ id: 'g@g.us', name: 'G' }],
-  });
-  const out = toPlain(await handle({ text: 'jarvis porneste-te aici', sender: 'boss', level: 'group', chatId: 'g@g.us' }));
-  assert.match(out, /Understood: jarvis groups activate/);
-  assert.match(out, /Activated Jarvis in/);
+  const ai = fakeAi({ command: 'status', args: {} });
+  const handle = createDispatcher(createRegistry([ping, status]), { admins: ['boss'], store, ai });
+  const out = toPlain(await handle({ text: 'jarvis cate anunturi ai', sender: 'boss', level: 'group', chatId: 'g@g.us' }));
+  assert.match(out, /Understood: jarvis status/);
+  assert.match(out, /Announcements: 0/);
   store.close();
 });
 
 test('ai dispatch: the tool catalog is scope-filtered (only an admin is offered admin tools)', async () => {
   const store = createStore({ path: ':memory:' });
   const ai = fakeAi({ command: 'ping', args: {} });
-  const handle = createDispatcher(createRegistry([ping, groups]), { admins: ['boss'], store, ai });
+  const handle = createDispatcher(createRegistry([ping, status]), { admins: ['boss'], store, ai });
   await handle({ text: 'jarvis ceva', sender: 'boss', level: 'private', chatId: 'dm' });
   await handle({ text: 'jarvis ceva', sender: 'u', level: 'private', chatId: 'dm2' });
   const offered = ai.calls.map((c) => c.tools.map((t) => t.function.name));
-  assert.deepEqual(offered, [['ping', 'groups'], ['ping']]);
+  assert.deepEqual(offered, [['ping', 'status'], ['ping']]);
   store.close();
 });
 
@@ -115,9 +113,9 @@ test('ai dispatch: with no AI client wired, an unknown command is just unknown',
 
 test('ai dispatch: AI cannot escalate - an admin-only command proposed for a non-admin is still refused', async () => {
   const store = createStore({ path: ':memory:' });
-  const ai = fakeAi({ command: 'groups', args: { action: 'deactivate' } }); // admin-only command
-  const handle = createDispatcher(createRegistry([ping, groups]), { admins: ['boss'], store, ai, listGroups: async () => [] });
-  const out = toPlain(await handle({ text: 'jarvis opreste grupul', sender: 'u', level: 'group', chatId: 'g@g.us' }));
+  const ai = fakeAi({ command: 'status', args: {} }); // admin-only command
+  const handle = createDispatcher(createRegistry([ping, status]), { admins: ['boss'], store, ai });
+  const out = toPlain(await handle({ text: 'jarvis cate anunturi ai', sender: 'u', level: 'group', chatId: 'g@g.us' }));
   assert.match(out, /Not allowed/i); // the scope guard refuses it even though AI proposed it
   store.close();
 });
@@ -125,13 +123,13 @@ test('ai dispatch: AI cannot escalate - an admin-only command proposed for a non
 test('ai dispatch: a multi-step request runs as a chain, echoing every command in order', async () => {
   const store = createStore({ path: ':memory:' });
   const ai = fakeAi([
-    { command: 'groups', args: { action: 'activate' } },
     { command: 'schedule', args: { action: 'in', rest: '2h pauza' } },
+    { command: 'status', args: {} },
   ]);
-  const handle = createDispatcher(createRegistry([ping, groups, schedule]), { admins: ['boss'], store, ai, scheduler: createScheduler(store) });
-  const out = toPlain(await handle({ text: 'jarvis porneste-te aici si anunta pauza peste doua ore', sender: 'boss', level: 'group', chatId: 'g@g.us' }));
-  assert.match(out, /Understood: jarvis groups activate ; jarvis schedule in 2h pauza/); // both echoed, in order
-  assert.match(out, /Activated Jarvis in .*\n.*Scheduled s1/); // and both ran, in order
+  const handle = createDispatcher(createRegistry([ping, status, schedule]), { admins: ['boss'], store, ai, scheduler: createScheduler(store) });
+  const out = toPlain(await handle({ text: 'jarvis anunta pauza peste doua ore si zi-mi cate mesaje ai', sender: 'boss', level: 'group', chatId: 'g@g.us' }));
+  assert.match(out, /Understood: jarvis schedule in 2h pauza ; jarvis status/); // both echoed, in order
+  assert.match(out, /Scheduled s1[\s\S]*Scheduled: 1/); // and both ran, in order
   store.close();
 });
 
@@ -181,19 +179,7 @@ test('ai dispatch: a destructive SUBCOMMAND (schedule clear) is not auto-run fro
   const out = toPlain(await handle({ text: 'jarvis sterge toate mesajele programate', sender: 'boss', level: 'private', chatId: 'dm' }));
   assert.match(out, /Understood: jarvis schedule clear/);
   assert.match(out, /type .*jarvis schedule clear.* yourself to confirm/i);
-  assert.equal(scheduler.list('dm').length, 1); // NOT cleared
-  store.close();
-});
-
-test('ai dispatch: groups deactivate is not auto-run from a translation even for an admin', async () => {
-  const store = createStore({ path: ':memory:' });
-  const ai = fakeAi({ command: 'groups', args: { action: 'deactivate' } });
-  const handle = createDispatcher(createRegistry([ping, groups]), {
-    admins: ['boss'], store, ai, listGroups: async () => [{ id: 'g@g.us', name: 'G' }],
-  });
-  const out = toPlain(await handle({ text: 'jarvis opreste grupul asta', sender: 'boss', level: 'group', chatId: 'g@g.us' }));
-  assert.match(out, /Understood: jarvis groups deactivate/);
-  assert.match(out, /type .*jarvis groups deactivate.* yourself to confirm/i); // the full group reset must be typed
+  assert.equal(scheduler.list().length, 1); // NOT cleared
   store.close();
 });
 
@@ -248,14 +234,12 @@ test('ai dispatch: a mis-used command with no AI wired just shows the usage (no 
   store.close();
 });
 
-test('ai dispatch: token usage reported by the model is recorded per-context and globally', async () => {
+test('ai dispatch: token usage reported by the model is recorded', async () => {
   const store = createStore({ path: ':memory:' });
   const ai = fakeAi({ command: 'ping', args: {} }, { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 });
   const handle = createDispatcher(createRegistry([ping]), { admins: ['boss'], store, ai });
   await handle({ text: 'jarvis fa un ping', sender: 'u', level: 'group', chatId: 'g@g.us' });
-  assert.equal(store.scoped('ai-usage').get('g@g.us').total, 30); // per-context (the chat id)
-  assert.equal(store.scoped('ai-usage').get('g@g.us').calls, 1);
-  assert.equal(store.scoped('ai-usage').get('*').total, 30); // and the running global total
+  assert.equal(store.scoped('ai-usage').get('*').total, 30);
   store.close();
 });
 
@@ -325,7 +309,7 @@ test('ai dispatch: a schedule line with no readable time gets a suggestion, neve
   const out = toPlain(await handle({ text: 'jarvis schedule suna la dentist', sender: 'boss', level: 'group', chatId: 'g@g.us' }));
   assert.match(out, /couldn't find a date or time/i);
   assert.match(out, /Did you mean: .*jarvis schedule in 2h suna la dentist.*Type it to run/i);
-  assert.equal(createScheduler(store).listAll().length, 0); // suggested only - nothing was scheduled
+  assert.equal(createScheduler(store).list().length, 0); // suggested only - nothing was scheduled
   store.close();
 });
 
@@ -339,21 +323,5 @@ test('ai dispatch: a rejection with a clear cause stays a plain answer and costs
   assert.match(out, /already past/);
   assert.doesNotMatch(out, /Did you mean/i); // the caller knows exactly what to change
   assert.equal(ai.calls.length, 0); // so the model is never consulted for it
-  store.close();
-});
-
-test('ai dispatch: the model can activate a group whose name has spaces', async () => {
-  // The tool bridge refuses a non-variadic argument containing a space, so before this the model
-  // could only ever name single-word groups while typing the same thing worked.
-  const store = createStore({ path: ':memory:' });
-  const ai = fakeAi({ command: 'groups', args: { action: 'activate', id: 'Anul 3 Info' } });
-  const handle = createDispatcher(createRegistry([groups]), {
-    admins: ['boss'], store, ai,
-    listGroups: async () => [{ id: 'g@g.us', name: 'Anul 3 Info' }, { id: 'h@g.us', name: 'Licenta' }],
-  });
-  const out = toPlain(await handle({ text: 'jarvis porneste-te in grupul Anul 3 Info', sender: 'boss', level: 'private', chatId: 'dm' }));
-  assert.match(out, /Understood: jarvis groups activate Anul 3 Info/);
-  assert.match(out, /Activated Jarvis in Anul 3 Info/);
-  assert.equal(store.scoped('activation').has('g@g.us'), true);
   store.close();
 });

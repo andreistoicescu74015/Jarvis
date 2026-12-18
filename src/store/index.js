@@ -18,7 +18,6 @@ import { createKb, wipeKb } from './kb.js';
  * @property {ReturnType<typeof createKb>} kb                 Knowledge base: keyword graph, entries, batches.
  * @property {<T>(fn: () => T) => T} transaction             Run fn atomically (all-or-nothing); re-entrant.
  * @property {(ns: string) => ScopedStore} scoped            A KV view bound to one namespace.
- * @property {(ns: string) => number} clearNamespace        Delete every entry in a namespace.
  * @property {() => number} clearAll                        Delete every KV entry and the whole knowledge base.
  * @property {() => void} close
  *
@@ -69,7 +68,6 @@ export function createStore({ path = ':memory:' } = {}) {
     kv,
     kb,
     transaction,
-    clearNamespace: (ns) => kv.clear(ns),
     clearAll: () => transaction(() => kv.clearAll() + wipeKb(db)),
     scoped(ns) {
       return {

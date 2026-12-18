@@ -8,7 +8,7 @@ An entry has a number, such as `#12`, and keeps all its versions. A subject can 
 
 ## Asking
 
-Anyone can ask, in plain Romanian, in a private chat with the bot or in an active group:
+Anyone can ask, in plain Romanian, in a private chat with the bot or in any group it is in:
 
 - `jarvis când e colocviul la mn?`
 - `jarvis testul 2 la tais`
@@ -27,7 +27,7 @@ No language model is involved. Jarvis looks for a subject, a kind of activity, a
 
 ## Writing an announcement
 
-Send the statements on the lines under the command, in a private chat with the bot or in an active group:
+Send the statements on the lines under the command, in a private chat with the bot or in any group it is in:
 
 ```
 jarvis anunt

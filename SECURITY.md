@@ -25,6 +25,11 @@ group grants nothing.
 While Jarvis has no admin, the first person to send it `jarvis admin claim` in a private chat becomes
 one. Set `JARVIS_ADMINS` before you pair the account to close that window.
 
+## Who can read the announcements
+
+Anyone who can send Jarvis a message, in private or in a group it is in, gets answers from the same
+announcements. Do not record anything that should not reach all of them.
+
 ## What leaves the server
 
 Jarvis is an unofficial WhatsApp client built on Baileys. It runs as a linked device of a WhatsApp
@@ -51,8 +56,8 @@ Docker:
   as the bot's number, receive its messages and send messages as it, until the linked device is
   removed in WhatsApp on the phone.
 - `jarvis.db` holds the app data: the announcements with their earlier versions and who wrote each one,
-  scheduled messages, the admin list, the active groups, and the WhatsApp ids and phone numbers of the
-  people Jarvis has seen.
+  scheduled messages, the admin list, and the WhatsApp ids and phone numbers of the people Jarvis has
+  seen.
 
 Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, or an archive
 made by `scripts/backup.sh` can read both. Restrict access to the host and to the backups, and keep

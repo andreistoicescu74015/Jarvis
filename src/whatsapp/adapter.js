@@ -44,7 +44,6 @@ function timestampMs(wa) {
  *   random?: () => number,
  *   now?: () => number,
  *   maxReconnects?: number,
- *   groupCacheTtlMs?: number,
  *   offlineGraceMs?: number,
  *   humanize?: { markOnline?: boolean, profileName?: string, readReceipts?: boolean, readDelayMs?: number, typingPerCharMs?: number, typingMaxMs?: number, sendJitterMs?: number },
  * }} opts
@@ -66,7 +65,6 @@ export function createWhatsAppAdapter({
   random = Math.random,
   now = () => Date.now(),
   maxReconnects = 10,
-  groupCacheTtlMs = 5 * 60 * 1000,
   offlineGraceMs = 5 * 60 * 1000,
   humanize = {},
 } = {}) {
@@ -93,11 +91,9 @@ export function createWhatsAppAdapter({
   let stopped = false;
   let attempts = 0;
   let connectedAt = 0; // epoch ms of the latest 'open'; 0 = never connected
-  /** @type {Map<string, { meta: any, at: number }>} group metadata cache with TTL. */
-  const groupCache = new Map();
   // Message-id de-dup. Baileys can redeliver the same message (decryption / phone retries) and
   // WhatsApp can re-push a key.id, so without this a redelivered ADDRESSED command would run twice
-  // (activate, schedule, admin claim, an AI translation...). `firstSeen` is called only for addressed
+  // (schedule, admin claim, an AI translation...). `firstSeen` is called only for addressed
   // commands (see onUpsert), so ordinary chatter never fills this bounded, insertion-ordered set and
   // can't evict a pending command's id. In-memory: it survives reconnects and resets on restart,
   // where the offline-backlog filter already covers old messages.
@@ -111,23 +107,10 @@ export function createWhatsAppAdapter({
     return true;
   }
 
-  async function groupMetadata(jid) {
-    const cached = groupCache.get(jid);
-    if (cached && now() - cached.at < groupCacheTtlMs) return cached.meta;
-    try {
-      const meta = await sock.groupMetadata(jid);
-      groupCache.set(jid, { meta, at: now() });
-      return meta;
-    } catch {
-      return cached?.meta; // fall back to stale on a fetch error, else undefined
-    }
-  }
-
   // Read-before-reply (humanization): mark a message we are about to act on as read, after a
   // short jittered reaction delay, so the sender sees a "seen" before the reply lands - like a
   // person. Best-effort: a receipt failure never blocks handling. Skipped when readReceipts is
-  // off. Note: this marks read any ADDRESSED message, even one the core then answers with silence
-  // (an inactive group); a blue tick is what a human client shows anyway.
+  // off.
   async function markRead(key) {
     const s = sock; // capture: a reconnect during the delay must not act on a new/torn-down socket
     if (!readReceipts || !key || !s || stopped) return;
@@ -225,27 +208,21 @@ export function createWhatsAppAdapter({
     // already replaced is ignored (it would otherwise spawn a second, racing socket).
     s.ev.on('connection.update', (u) => onConnectionUpdate(u, s));
     s.ev.on('messages.upsert', onUpsert);
-    s.ev.on('groups.update', (updates) => {
-      for (const u of updates ?? []) if (u?.id) groupCache.delete(u.id);
-    });
     s.ev.on('group-participants.update', async (u) => {
       try {
         if (!u?.id) return;
-        groupCache.delete(u.id);
-        // If the bot itself was removed from the group, tell the core - a group the bot is no longer in
-        // must go silent, including its scheduled proactive sends (which otherwise keep firing into it).
+        // Tell the core when the bot itself was removed from a group: nothing it was going to post there
+        // can be delivered any more.
         if (u.action === 'remove' && isSelfParticipant(u.participants)) {
-          // The teardown this triggers is destructive (activation, schedules, chat data),
-          // and a removal notification can be STALE - queued while we were offline and replayed after
-          // the bot was already re-added. Verify against LIVE membership first (the cache entry was
-          // deleted above, so this is a fresh read): still a member -> ignore the stale event. An
-          // unreadable metadata (the usual result of a real removal) proceeds with the teardown.
-          const meta = await groupMetadata(u.id);
+          // A removal can be STALE - queued while we were offline and replayed after the bot was added
+          // back - so ask WhatsApp for the members first. A list that cannot be read is the usual result
+          // of a real removal.
+          const meta = await sock.groupMetadata(u.id).catch(() => undefined);
           if (isSelfParticipant(meta?.participants)) {
             log.info('wa: ignoring a stale group removal - still a member', { id: u.id });
             return;
           }
-          log.warn('wa: removed from a group - signalling deactivation', { id: u.id });
+          log.warn('wa: removed from a group', { id: u.id });
           onRemoved(u.id);
         }
       } catch (err) {
@@ -339,8 +316,7 @@ export function createWhatsAppAdapter({
 
         learn(wa.key); // lazily record LID <-> phone pairs from the key (idempotent; runs for every inbound)
 
-        const isGroup = String(wa?.key?.remoteJid || '').endsWith('@g.us');
-        const inbound = toInbound(wa, { groupMetadata: isGroup ? await groupMetadata(wa.key.remoteJid) : undefined });
+        const inbound = toInbound(wa);
         if (!inbound) continue;
         const { handle, bare, text } = resolveAddressing(inbound, { selfId: selfIds, prefix });
         if (!handle) continue;
@@ -400,14 +376,7 @@ export function createWhatsAppAdapter({
       if (!sock || stopped) return [];
       try {
         const all = await sock.groupFetchAllParticipating();
-        return Object.values(all || {}).map((g) => {
-          const size = Number.isFinite(g.size) ? g.size : Array.isArray(g.participants) ? g.participants.length : undefined;
-          return {
-            id: g.id,
-            name: g.subject || g.id,
-            ...(size !== undefined ? { size } : {}), // member count, when WhatsApp reports it
-          };
-        });
+        return Object.values(all || {}).map((g) => ({ id: g.id, name: g.subject || g.id }));
       } catch (err) {
         log.error('wa: failed to list groups', { error: err?.message ?? String(err) });
         return [];
