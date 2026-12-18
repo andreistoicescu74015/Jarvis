@@ -13,8 +13,8 @@ import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
 // No preset owner (mirrors production): claim the role in-session with `jarvis admin claim`, or set
 // JARVIS_OWNER=cli-user. The CLI sender is `cli-user`.
 const registry = createRegistry(commands);
-const store = createStore({ path: process.env.JARVIS_DB ?? 'data/jarvis.db' });
-const log = createLogger({ level: process.env.LOG_LEVEL ?? 'info' });
+const store = createStore({ path: process.env.JARVIS_DB || 'data/jarvis.db' });
+const log = createLogger({ level: process.env.LOG_LEVEL || 'info' });
 const scheduler = createScheduler(store);
 // On the CLI, shutdown/restart just end the dev process; logout has no session.
 const lifecycle = {
