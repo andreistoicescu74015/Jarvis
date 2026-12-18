@@ -46,6 +46,9 @@ Mark a breaking change with `!` after the type or scope, for example
 Open the pull request against `main` and fill in the template. Keep the title under 70
 characters. If it closes an issue, write `Closes #<number>` in the description.
 
+A change in behavior comes with tests for it, in the same pull request. A bug fix comes with a test that
+fails without the fix.
+
 The author cannot approve their own pull request on GitHub, so a pull request needs passing checks
 and no approval. When every check is green, merge it with Squash and merge.
 
