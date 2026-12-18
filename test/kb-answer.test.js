@@ -136,9 +136,9 @@ test('answer: a day or a week, by name and by number, in Romanian and in English
   }
   assert.equal(ask('what is tomorrow'), 'Nothing is saved for 19 December.');
   assert.equal(ask('ce e maine'), 'Nu am nimic salvat pentru 19 decembrie.');
-  assert.deepEqual(titles('anything tomorrow?', '2027-01-11'), ['Review Atlas', 'Report 3 Orion', 'Training Delta']);
+  assert.deepEqual(titles('anything tomorrow?', '2027-01-11'), ['Training Delta', 'Review Atlas', 'Report 3 Orion']); // what has an hour comes first
   for (const q of ['what is on thursday', 'ce e joi']) assert.deepEqual(titles(q, '2027-01-11').sort(), ['Meeting Atlas', 'Report 3 Orion', 'Review Atlas'], q);
-  assert.equal(ask('atlas thursday'), 'Nothing is saved about Atlas for 24 December.'); // no meeting in the break
+  assert.match(ask('atlas thursday'), /^Nothing is saved about Atlas for 24 December\. What I know about Atlas:\n\nMeeting Atlas/); // no meeting in the break
   assert.equal(ask('next week'), 'Nothing is saved for 21-27 December.');
   assert.equal(ask('saptamana viitoare'), 'Nu am nimic salvat pentru 21-27 decembrie.');
 });

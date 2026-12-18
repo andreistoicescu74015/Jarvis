@@ -125,6 +125,8 @@ export const MIGRATIONS = [
       );
     `);
   },
+  // v3 - questions are matched against the entries themselves, which knows the endings of words.
+  (db) => db.exec('DROP TABLE kb_fts;'),
 ];
 
 /**

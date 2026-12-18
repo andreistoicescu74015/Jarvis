@@ -75,7 +75,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     const parsed = parse(msg.text, prefix);
     if (!parsed) return undefined; // not for the bot
 
-    const { command, args, rest } = parsed;
+    const { command, args, rest, text: question } = parsed;
     const level = msg.level ?? 'private';
     const sender = msg.sender ?? '';
     const chatId = msg.chatId ?? 'cli';
@@ -170,7 +170,6 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     // As typed on a phone: `Yes!` is `yes`. The confirmation is accepted in Romanian too.
     const typed = fold(command).replace(/[.,!?]+$/, '');
     const known = registry.get(command) ?? registry.get({ da: 'yes', nu: 'no' }[typed] ?? typed);
-    const question = rest ? `${command} ${rest}` : command;
     if (known && (known.takes?.(args) ?? true)) return runOne(known);
 
     // Not a command: a question for the knowledge base, before any guess at a mistyped command.

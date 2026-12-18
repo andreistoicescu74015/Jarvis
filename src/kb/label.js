@@ -6,13 +6,34 @@ import { fold } from './fold.js';
  */
 
 /**
- * Things people ask about by kind. A question about one of them gets an honest "nothing is saved" even
- * when no entry has used the word yet.
+ * Things people ask about by kind, each with its names in English and in Romanian. They mean the same in a
+ * question: "când e ședința" finds an entry under `atlas/meeting`.
  */
-export const TYPES = (
-  'meeting report review event training workshop invoice payment form plan test exam ' +
-  'sedinta intalnire raport eveniment curs pregatire factura plata formular inscriere proiect examen'
-).split(' ');
+export const KINDS = [
+  ['meeting', 'sedinta', 'intalnire', 'adunare'],
+  ['report', 'raport'],
+  ['event', 'eveniment'],
+  ['training', 'pregatire', 'instruire'],
+  ['course', 'curs'],
+  ['workshop', 'atelier'],
+  ['invoice', 'factura'],
+  ['payment', 'plata'],
+  ['form', 'formular'],
+  ['exam', 'examen'],
+  ['project', 'proiect'],
+  ['registration', 'inscriere'],
+  ['homework', 'tema'],
+  ['holiday', 'vacanta'],
+  ['leave', 'concediu'],
+  ['schedule', 'program'],
+  ['timetable', 'orar'],
+  ['contract', 'contract'],
+  ['parking', 'parcare'],
+  ['inventory', 'inventar'],
+  ['review', 'review'],
+  ['plan', 'plan'],
+  ['test', 'test'],
+];
 
 // Keys have no diacritics; these are the usual words that need them back.
 const SPELLED = { sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', factura: 'factură', pregatire: 'pregătire', informatii: 'informații' };
@@ -34,13 +55,14 @@ export function describeKey(key) {
   if (first === 'room' && rest.length) return { key, kind: 'room', label: rest.join(' ').toUpperCase() };
   if (first === 'group' && rest.length) return { key, kind: 'group', label: `Group ${rest.join('/')}` };
   if (!rest.length) return { key, kind: 'subject', label: top(first) };
-  const kind = TYPES.includes(rest[0].split('-')[0]) ? 'activity' : 'topic';
+  const kind = KINDS.some((names) => names.includes(rest[0].split('-')[0])) ? 'activity' : 'topic';
   return { key, kind, label: `${capital(rest.map(spelled).join(' '))} ${top(first)}` };
 }
 
-// Romanian words that could also be the short name of a subject: "LA" may be one, "la" is a preposition.
+// Short words that could also be the name of a subject: "LA" and "IT" may be one, "la" and "it" are not.
 const EVERYDAY = new Set(
-  'a ai al am ar are as au ca ce cea cei cel cele cu da de din do eu fi ia il in is la le lor ma mai mea mi ne ni nu o or ori pe pt sa sau se si ta te ti tu un va vi vom'.split(' '),
+  ('a ai al am ar are as au ca ce cea cei cel cele cu da de din do eu fi ia il in is la le lor ma mai mea mi ne ni nu o or ori pe pt sa sau se si ta te ti tu un va vi vom ' +
+    'an at be by if it me my no of on so to up us we').split(' '),
 );
 
 /**

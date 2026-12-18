@@ -1,4 +1,5 @@
 import { fold } from './fold.js';
+import { KINDS } from './label.js';
 
 /**
  * The words answers are made of, in the two languages people ask in. The commands and the syntax of the
@@ -58,24 +59,37 @@ export const WORDS = {
   },
 };
 
-// What a question is made of besides its subject.
+// What a question is made of besides its subject: small words, and the verbs people ask with.
 const ASKED_IN = {
-  en: 'is are was were the an and or of to for on in at with about when where what who how which please thanks hello hi there this next my our today tomorrow week monday tuesday wednesday thursday friday saturday sunday',
-  ro: 'e este sunt era fi avem aveti aveam aveau vrea vreau stie stii stiti poate pot care cand unde cum cine cat cate cati cata ce la de din pe cu sa se si despre pentru mai bun buna dar daca acum iar tot toate tu el ea noi voi asta acesta aceasta ala cumva te rog mersi salut azi astazi maine poimaine saptamana luni marti miercuri joi vineri sambata duminica',
+  en:
+    'is are was were be been the an and or not of to for on in at from by with about when where what who how which why please thanks hello hi hey there this that these next last my our your ' +
+    'do does did can could would should will have has had get give find tell show know need want send start starts begin begins end ends happen happens happening going take takes place any anything some more much many also still yet open',
+  ro:
+    'e este sunt era erau fi avem aveti aveam aveau are au vrea vreau vrem stie stii stiti stim poate pot putem puteti care cand unde cum cine cat cate cati cata ce la de din pe in cu sa se si sau nu despre pentru prin pana mai bun buna dar daca acum iar tot toate toti ' +
+    'tu el ea noi voi eu imi iti mi ti ne va ma te asta acesta aceasta ala aia cumva oare rog mersi multumesc salut buna inca deja doar numai loc ora ' +
+    'incepe incep termina tine tin afla gasesc gaseste gasim trimit trimite trimitem trebuie merge merg face fac facem faceti spune spui spuneti zi zici dai dati dau arata exista urmeaza urmatorul urmatoarea ultimul ultima',
 };
 const SETS = { en: new Set(ASKED_IN.en.split(' ')), ro: new Set(ASKED_IN.ro.split(' ')) };
+const TIMES = {
+  en: 'today tomorrow tonight yesterday week month day days monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december',
+  ro: 'azi astazi maine poimaine ieri diseara saptamana sapt luna zi zile luni marti miercuri joi vineri sambata duminica lunea martea vinerea ianuarie februarie martie aprilie mai iunie iulie august septembrie octombrie noiembrie decembrie',
+};
+// The language also shows in the names of things: "atlas meeting" is an English question.
+const KIND_NAMES = { en: KINDS.filter((n) => n[0] !== n[1]).map((n) => n[0]), ro: KINDS.filter((n) => n[0] !== n[1]).flatMap((n) => n.slice(1)) };
+const LANGUAGE = Object.fromEntries(['en', 'ro'].map((lang) => [lang, new Set([...SETS[lang], ...TIMES[lang].split(' '), ...KIND_NAMES[lang]])]));
 
 /** Whether a folded word says nothing about the subject of a question, in either language. */
 export const isQuestionWord = (word) => SETS.en.has(word) || SETS.ro.has(word);
 
 /**
- * The language a question is asked in, by its small words. One without any ("atlas") counts as Romanian.
+ * The language a question is asked in, by its small words and the names of things. One without any ("atlas")
+ * counts as Romanian.
  *
  * @param {string} text
  * @returns {Lang}
  */
 export function languageOf(text) {
   const words = fold(text).split(/[^\p{L}]+/u);
-  const count = (lang) => words.filter((w) => SETS[lang].has(w)).length;
+  const count = (lang) => words.filter((w) => LANGUAGE[lang].has(w)).length;
   return count('en') > count('ro') ? 'en' : 'ro';
 }

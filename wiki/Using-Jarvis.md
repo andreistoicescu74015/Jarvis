@@ -6,7 +6,7 @@ Ask in plain words, in English or in Romanian. The answer comes in the language 
 
 - `jarvis when is the atlas meeting?`
 - `jarvis where is the meeting?`
-- `jarvis what is on tomorrow`, `jarvis what is on in week 13`
+- `jarvis what is on tomorrow`, `jarvis what is on 21 December`, `jarvis what is on in week 13`
 - `jarvis what deadlines are there`
 - `jarvis link to the invoice form`
 - `jarvis când e ședința?`
@@ -15,7 +15,7 @@ How Jarvis chooses what to show:
 
 - With a group number in the question, such as 102, it leaves out what is meant for other groups.
 - It shows what has passed, marked as past, only when there is nothing newer.
-- It shows at most five entries. A text longer than 300 characters is cut when there is more than one.
+- It shows at most five entries, or ten for a day, a week or a month. A text longer than 300 characters is cut when there is more than one.
 - A name that is also a common Romanian word, such as LA, has to be written in capitals.
 
 ## Roles

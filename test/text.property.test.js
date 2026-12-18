@@ -58,7 +58,7 @@ test('parse: the prefix in any case, then the command, its arguments and the res
   holds(1000, call, prefix, fc.boolean(), space, ([pairs, lead], prefix, upper, gap) => {
     const body = pairs.map((pair) => pair.join('')).join('');
     const words = pairs.map(([w]) => w);
-    const expected = { command: words[0].toLowerCase(), args: words.slice(1), rest: body.trim().slice(words[0].length).trim() };
+    const expected = { command: words[0].toLowerCase(), args: words.slice(1), rest: body.trim().slice(words[0].length).trim(), text: body.trim() };
     const typed = upper ? prefix.toUpperCase() : prefix;
     assert.deepEqual(parse(`${lead}${typed}${gap}${body}`, prefix), expected);
     assert.deepEqual(parse(`${lead}@${typed}${gap}${body}`, prefix), expected);
@@ -68,5 +68,5 @@ test('parse: the prefix in any case, then the command, its arguments and the res
 test('parse: a word that only starts with the prefix does not address the bot', () =>
   holds(500, prefix, word.filter((w) => !/^:+$/.test(w)), (prefix, more) => {
     assert.equal(parse(`${prefix}${more}`, prefix), null);
-    assert.deepEqual(parse(prefix, prefix), { command: '', args: [], rest: '' });
+    assert.deepEqual(parse(prefix, prefix), { command: '', args: [], rest: '', text: '' });
   }));

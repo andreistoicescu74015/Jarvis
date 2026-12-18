@@ -18,9 +18,9 @@ The information is kept as entries. An entry is one thing to know, such as a mee
 Jarvis compares the words of the question with the entries. It looks for:
 
 - a subject, by its name or one of its other names
-- the kind of thing, such as a meeting or a report
+- the kind of thing, such as a meeting or a report; the usual ones have the same meaning in both languages, so "ședință" finds a meeting
 - a group number
-- a day or a week, such as "tomorrow", "Thursday" or "week 13"
+- a day, a week or a month, such as "tomorrow", "21 December", "Thursday", "week 13" or "in January"
 
 It then shows the entries that fit, as they were written, with the day each one was recorded. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing you asked, it says so before it shows anything else about the subject.
 

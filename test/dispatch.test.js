@@ -18,21 +18,22 @@ test('parse: extracts command and args', () => {
     command: 'note',
     args: ['add', 'milk'],
     rest: 'add milk',
+    text: 'note add milk',
   });
 });
 
 test('parse: prefix is case-insensitive and the command is lowercased', () => {
-  assert.deepEqual(parse('JARVIS Ping'), { command: 'ping', args: [], rest: '' });
+  assert.deepEqual(parse('JARVIS Ping'), { command: 'ping', args: [], rest: '', text: 'Ping' });
 });
 
 test('parse: bare prefix yields an empty command', () => {
-  assert.deepEqual(parse('jarvis'), { command: '', args: [], rest: '' });
+  assert.deepEqual(parse('jarvis'), { command: '', args: [], rest: '', text: '' });
 });
 
 test('parse: the name can be written as a mention, and can end in punctuation', () => {
-  const ping = { command: 'ping', args: [], rest: '' };
+  const ping = { command: 'ping', args: [], rest: '', text: 'ping' };
   for (const text of ['@jarvis ping', '@Jarvis, ping', 'Jarvis, ping', 'jarvis: ping', ' jarvis!\nping']) assert.deepEqual(parse(text), ping, text);
-  for (const text of ['jarvis?', '@jarvis', 'Jarvis!!']) assert.deepEqual(parse(text), { command: '', args: [], rest: '' }, text);
+  for (const text of ['jarvis?', '@jarvis', 'Jarvis!!']) assert.deepEqual(parse(text), { command: '', args: [], rest: '', text: '' }, text);
 });
 
 test('parse: a message about the bot is not for the bot', () => {
@@ -44,8 +45,8 @@ test('parse: a message about the bot is not for the bot', () => {
 test('parse: tolerates any whitespace between prefix and command (tab, NBSP)', () => {
   const tab = String.fromCharCode(9);
   const nbsp = String.fromCharCode(160);
-  assert.deepEqual(parse(`jarvis${tab}ping`), { command: 'ping', args: [], rest: '' });
-  assert.deepEqual(parse(`jarvis${nbsp}note add x`), { command: 'note', args: ['add', 'x'], rest: 'add x' });
+  assert.deepEqual(parse(`jarvis${tab}ping`), { command: 'ping', args: [], rest: '', text: 'ping' });
+  assert.deepEqual(parse(`jarvis${nbsp}note add x`), { command: 'note', args: ['add', 'x'], rest: 'add x', text: 'note add x' });
 });
 
 async function run(text, commands = [ping, help]) {

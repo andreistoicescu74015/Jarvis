@@ -15,7 +15,7 @@ import { fold } from './fold.js';
 const numbered = (lists) =>
   new Map(lists.flatMap((names, i) => names.split(' ').flatMap((n) => [[n, i + 1], [n.slice(0, 3), i + 1]])));
 
-const WEEKDAYS = numbered([
+export const WEEKDAYS = numbered([
   'luni monday',
   'marti tuesday tues',
   'miercuri wednesday',
@@ -25,7 +25,7 @@ const WEEKDAYS = numbered([
   'duminica sunday',
 ]);
 
-const MONTHS = numbered([
+export const MONTHS = numbered([
   'ianuarie january',
   'februarie february',
   'martie march',
@@ -56,7 +56,7 @@ const fail = (code, details) => ({ ok: false, code, ...details });
 const clean = (text) => fold(String(text ?? '').replace(DASHES, '-').replace(/,/g, ' '));
 
 /** The date, or '' when it does not exist (near today, if no year was written). */
-function resolveDate(day, month, year, today) {
+export function nearDate(day, month, year, today) {
   const inYear = (y) => `${y}-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}`;
   if (year) {
     const date = inYear(year.length === 2 ? `20${year}` : year);
@@ -77,7 +77,7 @@ function readDay(text, today) {
   const parts = DAY_FORMS.map((form) => form.exec(dayText)).find(Boolean)?.groups;
   const month = parts && (/\d/.test(parts.month) ? parts.month : MONTHS.get(parts.month));
   if (!month) return fail('bad-when');
-  const date = resolveDate(parts.day, month, parts.year, today);
+  const date = nearDate(parts.day, month, parts.year, today);
   if (!date) return fail('bad-date');
   const expected = weekdayOf(date);
   if (weekday && weekday !== expected) return fail('weekday-mismatch', { expected, date });

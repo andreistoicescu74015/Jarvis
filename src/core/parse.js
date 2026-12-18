@@ -5,7 +5,8 @@
  *
  * @param {string} text
  * @param {string} [prefix='jarvis']
- * @returns {{ command: string, args: string[], rest: string } | null}
+ * @returns {{ command: string, args: string[], rest: string, text: string } | null}  `text`: everything after
+ *   the name, as typed.
  */
 export function parse(text, prefix = 'jarvis') {
   const said = (text ?? '').trim().replace(/^@/, '');
@@ -16,12 +17,13 @@ export function parse(text, prefix = 'jarvis') {
   if (!end) return null;
 
   const after = tail.slice(end[0].length).trim();
-  if (!after) return { command: '', args: [], rest: '' };
+  if (!after) return { command: '', args: [], rest: '', text: '' };
 
   const parts = after.split(/\s+/);
   return {
     command: parts[0].toLowerCase(),
     args: parts.slice(1),
     rest: after.slice(parts[0].length).trim(),
+    text: after,
   };
 }
