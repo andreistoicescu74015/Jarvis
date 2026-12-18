@@ -21,6 +21,7 @@ It understands questions in English and in Romanian, and answers in the language
 - [How it works](How-it-works): from a message to an answer, and what is stored.
 - [Using Jarvis](Using-Jarvis): asking questions and the list of commands.
 - [Recording information](Recording-information): how admins add and change it.
-- [Running Jarvis](Running-Jarvis): installation, pairing, troubleshooting and backup.
+- [Deploying](Deploying): putting Jarvis on a server, how it updates itself, and looking after it.
+- [Running Jarvis](Running-Jarvis): running it by hand, the settings, and troubleshooting.
 
 These pages are published from the `wiki/` folder of the repository. Change them there, in a pull request; an edit made in the browser is overwritten by the next publication.

@@ -60,8 +60,8 @@ Docker:
 - `jarvis.db` holds the app data: the information with its earlier versions and who wrote each one,
   the owner and the admins, and the WhatsApp ids and phone numbers of the people Jarvis has seen.
 
-Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, or an archive
-made by `scripts/backup.sh` can read both. Restrict access to the host and to the backups, and keep
+Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, an archive made by
+`scripts/backup.sh`, or the copies a server keeps in `/opt/jarvis/backups` can read both. Restrict access to the host and to the backups, and keep
 backups encrypted.
 
 The settings live in `.env`. Never commit `.env` or `data/`; both are gitignored, and only `.env.example`,
