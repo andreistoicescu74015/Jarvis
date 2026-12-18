@@ -1,6 +1,6 @@
 /**
- * Declarative permission requirements a command can opt into. Jarvis has two roles, admin and
- * non-admin, so the only requirement is being one of Jarvis's admins.
+ * Declarative permission requirements a command can opt into. The only one is being an admin, which the
+ * owner always is; what only the owner may do is a part of the `admin` command.
  *
  * @typedef {Object} Scope
  * @property {boolean} [admin]  Require a Jarvis admin, in every chat (private chats included).

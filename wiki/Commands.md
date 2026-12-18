@@ -2,16 +2,13 @@ Start a message with `jarvis`, or mention the bot, in a private chat or in a gro
 
 ## Roles
 
-There are two roles:
+- The owner can run every command, and is the only one who can add or remove admins. There is one owner.
+- An admin can run every command, except for adding and removing admins.
+- Everyone else can ask questions and run the commands in [For everyone](#for-everyone).
 
-- An admin can run every command, in every chat.
-- Everyone else can run only the commands in [For everyone](#for-everyone).
+The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis.
 
-The role belongs to Jarvis. An admin of a WhatsApp group is not an admin of Jarvis.
-
-The `JARVIS_ADMINS` setting lists admins as phone numbers with their country code or as the ids `jarvis whoami` prints, separated by commas. These admins are fixed: nobody can remove them from chat. An admin can add others with `jarvis admin add`. Jarvis stores those in its database, where they survive a restart and `jarvis reset all`.
-
-The last admin cannot be removed, because with no admin left anyone could claim the role.
+The owner is the phone number in the `JARVIS_OWNER` setting. Without that setting, the first person who sends `jarvis admin claim` to the bot in a private chat becomes the owner. Setting `JARVIS_OWNER` later replaces that person.
 
 ## For everyone
 
@@ -21,7 +18,7 @@ The last admin cannot be removed, because with no admin left anyone could claim 
 | `jarvis ping` | Answers `pong`. |
 | `jarvis help` | Lists the commands you can run. |
 | `jarvis man <command>` | Explains one command. |
-| `jarvis whoami` | Shows your id and whether you are an admin. |
+| `jarvis whoami` | Shows your id and your role. |
 
 ## For admins
 
@@ -29,14 +26,14 @@ The last admin cannot be removed, because with no admin left anyone could claim 
 | --- | --- |
 | `jarvis anunt ...` | Records, changes, lists and undoes announcements. See [Knowledge base](Knowledge-base). |
 | `jarvis da`, `jarvis nu` | Saves or drops the announcement Jarvis has just shown you. |
-| `jarvis admin` | Lists the admins. |
-| `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. |
+| `jarvis admin` | Lists the owner and the admins. |
+| `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. Only for the owner. |
 | `jarvis schedule ...` | Posts a message later, once or repeatedly. `jarvis man schedule` lists the forms. |
 | `jarvis status` | Counts the announcements, the scheduled messages and the admins. |
 | `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |
 | `jarvis whoami forget <person>` | Deletes the stored pair of ids of a person whose number changed hands. |
 | `jarvis ai` | Shows whether an AI provider is configured and what it has used. |
-| `jarvis reset all` | Deletes everything except the WhatsApp session and the admins, then restarts. |
+| `jarvis reset all` | Deletes everything except the WhatsApp session, the owner and the admins, then restarts. |
 | `jarvis restart` | Restarts the bot. |
 | `jarvis shutdown` | Stops the bot until somebody starts it on the server. |
 | `jarvis logout` | Unlinks the WhatsApp device, then restarts and prints a new QR code. |

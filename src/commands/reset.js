@@ -12,7 +12,7 @@ export default {
   usage: 'jarvis reset all',
   man:
     `${code('jarvis reset all')} deletes the announcements and the scheduled messages, then restarts. It cannot be undone.\n` +
-    'The WhatsApp login and the admins survive it: this is not a logout.',
+    'The WhatsApp login, the owner and the admins survive it: this is not a logout.',
   scope: { admin: true },
   confirm: true, // destructive - never auto-run from an AI translation; the user must type it
   params: [{ name: 'scope', enum: ['all'], required: true, desc: 'always "all": it wipes everything' }],
@@ -22,6 +22,6 @@ export default {
     }
     if (typeof ctx.lifecycle?.wipe !== 'function') return 'Not available here.';
     ctx.lifecycle.wipe();
-    return `${b('Wiping all data and restarting.')} Your WhatsApp login and the admin list are kept.`;
+    return `${b('Wiping all data and restarting.')} The WhatsApp login, the owner and the admins are kept.`;
   },
 };

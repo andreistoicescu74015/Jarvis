@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../src/store/index.js';
+import { createAdmins } from '../src/core/admins.js';
 import { createScheduler } from '../src/core/scheduler.js';
 import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
@@ -10,7 +11,8 @@ import status from '../src/commands/status.js';
 test('status: counts what Jarvis holds, the same from every chat', async () => {
   const store = createStore();
   const scheduler = createScheduler(store);
-  const handle = createDispatcher(createRegistry([status]), { admins: ['boss', 'ana'], store, scheduler });
+  const handle = createDispatcher(createRegistry([status]), { owner: 'boss', store, scheduler });
+  createAdmins({ owner: 'boss', store }).add('ana', 'boss');
   for (const chatId of ['g@g.us', 'boss']) scheduler.add({ chatId, createdBy: 'boss', when: 'in 2h', text: 'x' });
   scheduler.setEnabled('s1', false);
   store.kb.batch({ by: 'boss', chatId: 'boss', source: '' }, (tx) => {
@@ -26,6 +28,6 @@ test('status: counts what Jarvis holds, the same from every chat', async () => {
 });
 
 test('status: without a store or a scheduler it reports only what it knows', async () => {
-  const handle = createDispatcher(createRegistry([status]), { admins: ['boss'] });
+  const handle = createDispatcher(createRegistry([status]), { owner: 'boss' });
   assert.equal(toPlain(await handle({ text: 'jarvis status', sender: 'boss' })), 'Status\n- Admins: 1');
 });

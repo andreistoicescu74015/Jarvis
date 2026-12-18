@@ -14,7 +14,7 @@ cp .env.example .env
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `JARVIS_ADMINS` | empty | The [admins](Commands#roles), as phone numbers with their country code, separated by commas. |
+| `JARVIS_OWNER` | empty | The phone number of the [owner](Commands#roles), with its country code. |
 | `TZ` | `Europe/Bucharest` | The time zone of scheduled messages. |
 | `JARVIS_PREFIX` | `jarvis` | The word that addresses the bot. |
 | `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
@@ -36,9 +36,9 @@ The first code is replaced after 60 seconds and each later one after 20 seconds.
 
 The session is stored in the `jarvis-data` volume, so later starts need no code. Open WhatsApp on the phone at least every 14 days, which is [what WhatsApp requires](https://faq.whatsapp.com/1317564962315842) to keep linked devices connected.
 
-## First admin
+## The owner
 
-Set `JARVIS_ADMINS` before the first pairing. If it is empty, the first person who sends `jarvis admin claim` to the bot in a private chat becomes its admin.
+Set `JARVIS_OWNER` before the first pairing. If it is empty, the first person who sends `jarvis admin claim` to the bot in a private chat becomes the owner. The owner then adds the admins with `jarvis admin add`.
 
 Then add the bot's account to a group from WhatsApp. It answers there at once; nothing has to be turned on.
 

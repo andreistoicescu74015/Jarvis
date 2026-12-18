@@ -15,7 +15,7 @@ export default {
   summary: 'Show who you are; admins can also look a person up.',
   usage: 'jarvis whoami | whoami <@user|number> | whoami forget <@user|number>',
   man:
-    `${code('jarvis whoami')} shows who you are here and the id Jarvis knows you by - the value to put in the ${code('JARVIS_ADMINS')} setting.\n` +
+    `${code('jarvis whoami')} shows who you are and the id Jarvis knows you by - the value for the ${code('JARVIS_OWNER')} setting.\n` +
     'Admins only:\n' +
     `${code('jarvis whoami @user')} (a phone number with its country code works too) resolves someone else to that id.\n` +
     `${code('jarvis whoami forget @user')} drops what Jarvis learned about them, for a number that changed hands; it is learned again from their next message.`,
@@ -42,9 +42,9 @@ export default {
       if (!id) return misuse(`Usage: ${code('jarvis whoami <@user|number>')}`);
       return `${b(friendlyId(id))} - id ${code(esc(id))}.`;
     }
-    const suffix = ctx.isAdmin ? ` ${i('(admin)')}` : '';
+    const suffix = ctx.isOwner ? ` ${i('(owner)')}` : ctx.isAdmin ? ` ${i('(admin)')}` : '';
     // Show the friendly form for readability AND the canonical id (the JID, copy-pasteable in inline
-    // code) - the value to list in JARVIS_ADMINS, mirroring the person-lookup line above.
+    // code) - the value for JARVIS_OWNER, mirroring the person-lookup line above.
     return `You are ${b(friendlyId(ctx.sender))}${suffix} - id ${code(esc(ctx.sender))}.`;
   },
 };

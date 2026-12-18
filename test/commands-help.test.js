@@ -11,7 +11,7 @@ import shutdown from '../src/commands/shutdown.js';
 import schedule from '../src/commands/schedule.js';
 import admin from '../src/commands/admin.js';
 
-const dispatch = createDispatcher(createRegistry([ping, help, shutdown, schedule]), { admins: ['boss'] });
+const dispatch = createDispatcher(createRegistry([ping, help, shutdown, schedule]), { owner: 'boss' });
 const handle = async (msg) => toPlain(await dispatch(msg));
 
 test('help: greets and explains how to address the bot', async () => {
@@ -38,17 +38,17 @@ test('help admin: lists only the admin commands, and only for an admin', async (
   assert.match(refused, /No admin commands available to you/);
 });
 
-test('help: says how the first admin is made, only while there is none', async () => {
+test('help: says how the owner is made, only while there is none', async () => {
   const fresh = createDispatcher(createRegistry([ping, help, admin]), {});
   const ask = { text: 'jarvis help', sender: 'rando', level: 'private', chatId: 'dm' };
-  assert.match(toPlain(await fresh(ask)), /no admin yet: send jarvis admin claim/);
-  const settled = createDispatcher(createRegistry([ping, help, admin]), { admins: ['boss'] });
+  assert.match(toPlain(await fresh(ask)), /no owner yet: send jarvis admin claim/);
+  const settled = createDispatcher(createRegistry([ping, help, admin]), { owner: 'boss' });
   assert.doesNotMatch(toPlain(await settled(ask)), /admin claim/);
 });
 
 test('help: the full list puts what anyone can use before the admin commands', async () => {
   const store = createStore({ path: ':memory:' });
-  const full = createDispatcher(createRegistry(commands), { admins: ['boss'], store });
+  const full = createDispatcher(createRegistry(commands), { owner: 'boss', store });
   const out = toPlain(await full({ text: 'jarvis help', sender: 'boss', chatId: 'g@g.us', level: 'group' }));
   const lines = out.split('\n');
   const at = (needle) => lines.findIndex((l) => l.includes(needle));

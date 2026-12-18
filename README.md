@@ -26,8 +26,9 @@ lists what you can run; `jarvis man <command>` explains one in detail.
 Jarvis answers in every chat it can read, and all chats share one set of data: an announcement recorded
 in one is the answer in all of them.
 
-There are two roles. **Admins** use every command, in every chat. **Everyone else** gets the read-only
-ones. Being an admin of a WhatsApp group grants nothing.
+**Admins** use every command, in every chat. The **owner** does too, and is the only one who adds or
+removes admins. **Everyone else** can ask questions and use the read-only commands. Being an admin of a
+WhatsApp group grants nothing.
 
 **Everyone**
 
@@ -39,18 +40,18 @@ ones. Being an admin of a WhatsApp group grants nothing.
 **Admins**
 
 - `jarvis anunt` with statements on the lines below, then `jarvis da` or `jarvis nu` - record or change an announcement. The syntax is in the [wiki](https://github.com/andreistoicescu74015/Jarvis/wiki/Knowledge-base).
-- `jarvis admin [list] | admin add <@user|number> | admin remove <@user|number>` - manage the admins.
+- `jarvis admin | admin add <@user|number> | admin remove <@user|number>` - see the admins; only the owner adds or removes them.
 - `jarvis schedule <call mom tomorrow 9am> | in <2h> <msg> | at <date> <time> <msg> | every <1d> <msg> | list | cancel <id|all> | disable|enable <id|all>` - post a message later; a one-off can be phrased in plain English or Romanian (`suna-l pe tata maine la 9`).
 - `jarvis status` - how many announcements, scheduled messages and admins there are.
 - `jarvis whoami <@user|number> | whoami forget <@user|number>` - look a person up, or drop a stale identity mapping.
 - `jarvis ai` - whether an AI provider is configured, and what it has used.
-- `jarvis reset all` - delete every announcement and scheduled message (the WhatsApp login and the admin list are kept).
+- `jarvis reset all` - delete every announcement and scheduled message (the WhatsApp login, the owner and the admins are kept).
 - `jarvis shutdown` / `jarvis restart` / `jarvis logout` - lifecycle (details under [Admin commands](#admin-commands-in-chat)).
 
-### The first admin
+### The owner
 
-List the admins in `JARVIS_ADMINS` (see `.env.example`). Without that, the first person to send
-`jarvis admin claim` in a private chat becomes the admin, so claim it right after pairing.
+Set `JARVIS_OWNER` to your phone number (see `.env.example`). Without it, the first person to send
+`jarvis admin claim` in a private chat becomes the owner, so claim it right after pairing.
 
 ### Natural language
 
@@ -84,7 +85,7 @@ First run - build, start, and pair (the QR is printed in the terminal; scan it w
 WhatsApp account):
 
 ```bash
-cp .env.example .env        # set JARVIS_ADMINS; the rest is optional
+cp .env.example .env        # set JARVIS_OWNER; the rest is optional
 docker compose up --build
 ```
 
