@@ -18,7 +18,7 @@ The maintainer answers in the advisory and agrees the disclosure with you once a
 
 ## Who controls the bot
 
-An admin can record, change and undo announcements, in every chat. The owner can do the same, and is the only
+An admin can add, change and undo information, in every chat. The owner can do the same, and is the only
 one who can add or remove admins, wipe the data, stop or restart the bot, or unlink the WhatsApp session.
 Everyone else can ask questions and use the read-only commands. Being an admin of a WhatsApp group grants
 nothing.
@@ -26,10 +26,10 @@ nothing.
 While Jarvis has no owner, the first person to send it `jarvis admin claim` in a private chat becomes the
 owner. Set `JARVIS_OWNER` before you pair the account to close that window.
 
-## Who can read the announcements
+## Who can read the information
 
 Anyone who can send Jarvis a message, in private or in a group it is in, gets answers from the same
-announcements. Do not record anything that should not reach all of them.
+information. Do not record anything that should not reach all of them.
 
 ## What leaves the server
 
@@ -44,7 +44,7 @@ Docker:
 - `wa-auth.db` is the WhatsApp session: the keys of the linked device. Whoever copies it can connect
   as the bot's number, receive its messages and send messages as it, until the linked device is
   removed in WhatsApp on the phone.
-- `jarvis.db` holds the app data: the announcements with their earlier versions and who wrote each one,
+- `jarvis.db` holds the app data: the information with its earlier versions and who wrote each one,
   the owner and the admins, and the WhatsApp ids and phone numbers of the people Jarvis has seen.
 
 Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, or an archive

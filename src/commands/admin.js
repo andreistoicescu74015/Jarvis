@@ -35,7 +35,7 @@ export default {
   man:
     'An admin records and changes the information, in every chat. The owner can too, and is the only one who can add or remove admins, ' +
     'delete all the data, or stop, restart and log out Jarvis. ' +
-    'Everyone else can ask about the announcements and use help, man, ping and whoami.\n' +
+    'Everyone else can ask questions and use help, man, ping and whoami.\n' +
     `${code('jarvis admin')} shows the owner and the admins.\n` +
     `${code('jarvis admin add @user')} makes someone an admin; a phone number with its country code works too.\n` +
     `${code('jarvis admin remove @user')} takes it away.\n` +

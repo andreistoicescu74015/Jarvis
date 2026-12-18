@@ -62,7 +62,7 @@ function list(ctx) {
  */
 export default {
   name: 'announce',
-  summary: 'Admin: add, change or retire announcements.',
+  summary: 'Admin: add, change or retire information.',
   usage: 'jarvis announce <statements> | announce list [<subject>|#<number>] | announce undo | announce weeks [...]',
   man:
     `Write the statements on the lines under the command. Jarvis shows what it understood and saves it only after you answer ${code('jarvis yes')}.\n` +
@@ -72,7 +72,7 @@ export default {
     `${code('text: ...')}, ${code('url: Calendar = https://...')}, ${code('certainty: tentative')}, ${code('until: 22.01')}, ${code('points: 10')}.\n` +
     `A time can also be ${code('week 13-14')}, ${code('every fri 16:00-18:00')} or ${code('tbd')}. With ${code('was:')} the change is refused when the old value is not the one you think.\n` +
     `${code('alias atlas')} with ${code('to: new office')} gives the subject one more name.\n` +
-    `${code('jarvis announce list atlas')} shows the announcements with their numbers, and ${code('update #12')} changes that one.\n` +
+    `${code('jarvis announce list atlas')} shows the entries with their numbers, and ${code('update #12')} changes that one.\n` +
     `${code('jarvis announce undo')} takes back the last save.\n` +
     `${code('jarvis announce weeks 05.10.2026 14 21.12-03.01')} numbers the weeks: the first Monday, how many, and the breaks.`,
   scope: { admin: true },

@@ -10,7 +10,7 @@ export default {
   name: 'status',
   summary: 'Admin: show what Jarvis holds.',
   usage: 'jarvis status',
-  man: 'Counts the announcements and the admins. It only reads; nothing changes.',
+  man: 'Counts the entries and the admins. It only reads; nothing changes.',
   scope: { admin: true },
   run: (ctx) => {
     const lines = [];
