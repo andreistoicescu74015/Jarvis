@@ -2,6 +2,45 @@ Jarvis runs as one Docker Compose service named `jarvis`. You need Docker with C
 
 Use a separate WhatsApp account. Jarvis connects as an unofficial app, and WhatsApp says that linking one can get the account banned, temporarily or permanently ([About linked devices](https://faq.whatsapp.com/378279804439436)).
 
+## On a server that updates itself
+
+On an Ubuntu machine, the installer sets up Docker, asks for the phone number of the owner, and starts Jarvis:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/andreistoicescu74015/Jarvis/main/deploy/install.sh
+sudo bash install.sh
+```
+
+Then show the log and scan the QR code, as in [First pairing](#first-pairing):
+
+```sh
+sudo docker compose -f /opt/jarvis/docker-compose.yml logs -f
+```
+
+Everything is in `/opt/jarvis`: the settings in `.env`, the Compose file, and the scripts. Run the installer again to update these files; it keeps the settings and the data.
+
+### How it updates
+
+When a change reaches `main` and all checks pass, GitHub builds an image and publishes it as `ghcr.io/andreistoicescu74015/jarvis:main`. The server looks for a new image every five minutes. It asks GitHub; GitHub cannot reach the server, so no port has to be open.
+
+When there is a new image, `/opt/jarvis/update.sh` stops the bot, copies the data to `/opt/jarvis/backups` and starts the new image. If the bot was connected before and the new image does not connect within four minutes, the script goes back to the old image and the old data, and does not try that image again. The last ten copies are kept.
+
+```sh
+systemctl list-timers jarvis-update.timer       # when it looks next
+journalctl -u jarvis-update.service -e          # what it did
+sudo systemctl disable --now jarvis-update.timer   # stop updating
+```
+
+A bot stopped with `jarvis shutdown` is not updated and stays stopped until the machine restarts or somebody starts it.
+
+Every image is signed with where it was built. To check one, with the GitHub CLI:
+
+```sh
+gh attestation verify oci://ghcr.io/andreistoicescu74015/jarvis:main --repo andreistoicescu74015/Jarvis
+```
+
+The rest of this page describes running it by hand from a clone of the repository. On a server, run the `docker compose` commands in `/opt/jarvis` with `sudo`, and use `--no-build` with `up`.
+
 ## Settings
 
 Copy the example file, then edit `.env`:

@@ -75,6 +75,9 @@ Every pull request into `main` runs:
 
 A red check blocks the merge. Fix the cause instead of bypassing the check.
 
+After a merge, the same checks run on `main`, and then the image is published to the GitHub container
+registry. Servers that follow `main` install it within minutes, so a merge is a release.
+
 Dependabot opens pull requests for npm, GitHub Actions and Docker base image updates every week.
 Patch updates merge on their own once the required checks pass, except the ones that touch baileys.
 Every other update waits for review.

@@ -1,0 +1,13 @@
+[Unit]
+Description=Start Jarvis after a boot
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/jarvis
+ExecStart=/usr/bin/docker compose up -d --no-build
+
+[Install]
+WantedBy=multi-user.target

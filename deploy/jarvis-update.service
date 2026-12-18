@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Jarvis to the newest published image
+Requires=docker.service
+After=docker.service network-online.target jarvis.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/jarvis/update.sh

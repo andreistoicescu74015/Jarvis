@@ -36,6 +36,9 @@ docker compose up -d --build
 docker compose logs -f          # scan the QR code with the WhatsApp account of the bot
 ```
 
+On a server, [an installer](https://github.com/andreistoicescu74015/Jarvis/wiki/Running-Jarvis#on-a-server-that-updates-itself)
+sets this up and keeps it up to date with `main`.
+
 ## Development
 
 ```bash
