@@ -17,6 +17,114 @@ export const MIGRATIONS = [
       );
     `);
   },
+  // v2 - knowledge base. A batch is one confirmed set of statements. An entry has one row per version;
+  // a change adds a row and never edits one.
+  (db) => {
+    db.exec(`
+      CREATE TABLE kb_batch (
+        id      INTEGER PRIMARY KEY,
+        by      TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        source  TEXT NOT NULL,
+        at      INTEGER NOT NULL,
+        undoes  INTEGER UNIQUE REFERENCES kb_batch (id)
+      ) STRICT;
+
+      CREATE TABLE kb_node (
+        key   TEXT PRIMARY KEY,
+        kind  TEXT NOT NULL CHECK (kind IN ('subject', 'activity', 'assessment', 'room', 'group', 'topic')),
+        label TEXT NOT NULL
+      ) STRICT;
+
+      CREATE TABLE kb_alias (
+        form  TEXT PRIMARY KEY CHECK (form <> ''),
+        key   TEXT NOT NULL REFERENCES kb_node (key),
+        exact INTEGER NOT NULL CHECK (exact IN (0, 1))
+      ) STRICT;
+
+      CREATE TABLE kb_edge (
+        src TEXT NOT NULL REFERENCES kb_node (key),
+        rel TEXT NOT NULL CHECK (rel IN ('part_of', 'related', 'held_in', 'for_group')),
+        dst TEXT NOT NULL REFERENCES kb_node (key),
+        PRIMARY KEY (src, rel, dst)
+      ) STRICT;
+      CREATE INDEX kb_edge_dst ON kb_edge (dst);
+
+      CREATE TABLE kb_week (
+        n      INTEGER PRIMARY KEY CHECK (n >= 1),
+        monday TEXT NOT NULL UNIQUE
+      ) STRICT;
+
+      -- key has no foreign key: the rows of a retired entry stay when undo removes its node.
+      CREATE TABLE kb_entry (
+        id        INTEGER PRIMARY KEY,
+        batch     INTEGER NOT NULL REFERENCES kb_batch (id),
+        lineage   INTEGER NOT NULL,
+        version   INTEGER NOT NULL,
+        key       TEXT NOT NULL,
+        kind      TEXT NOT NULL CHECK (kind IN ('event', 'deadline', 'rule', 'link', 'grades', 'info')),
+        place     TEXT,
+        certainty TEXT NOT NULL CHECK (certainty IN ('confirmed', 'tentative')),
+        until     TEXT,
+        points    REAL,
+        text      TEXT,
+        note      TEXT,
+        status    TEXT NOT NULL CHECK (status IN ('active', 'cancelled', 'retired')),
+        change    TEXT NOT NULL CHECK (change IN ('add', 'update', 'move', 'fix', 'cancel', 'retire', 'undo')),
+        UNIQUE (lineage, version)
+      ) STRICT;
+      CREATE INDEX kb_entry_key ON kb_entry (key);
+
+      CREATE TABLE kb_entry_time (
+        entry     INTEGER NOT NULL REFERENCES kb_entry (id),
+        pos       INTEGER NOT NULL,
+        type      TEXT NOT NULL CHECK (type IN ('at', 'week', 'weekly', 'tbd')),
+        date      TEXT,
+        week_from INTEGER,
+        week_to   INTEGER,
+        weekday   INTEGER CHECK (weekday BETWEEN 1 AND 7),
+        start     TEXT,
+        end       TEXT,
+        groups    TEXT, -- JSON array
+        PRIMARY KEY (entry, pos)
+      ) STRICT;
+
+      CREATE TABLE kb_entry_link (
+        entry INTEGER NOT NULL REFERENCES kb_entry (id),
+        pos   INTEGER NOT NULL,
+        label TEXT NOT NULL,
+        url   TEXT NOT NULL,
+        PRIMARY KEY (entry, pos)
+      ) STRICT;
+
+      CREATE TABLE kb_entry_group (
+        entry INTEGER NOT NULL REFERENCES kb_entry (id),
+        pos   INTEGER NOT NULL,
+        name  TEXT NOT NULL,
+        PRIMARY KEY (entry, pos)
+      ) STRICT;
+
+      -- before and after are the JSON of the object; NULL means it did not exist.
+      CREATE TABLE kb_audit (
+        id      INTEGER PRIMARY KEY,
+        batch   INTEGER NOT NULL REFERENCES kb_batch (id),
+        subject TEXT NOT NULL CHECK (subject IN ('node', 'alias', 'edge', 'entry')),
+        before  TEXT,
+        after   TEXT
+      ) STRICT;
+      CREATE INDEX kb_audit_batch ON kb_audit (batch);
+      CREATE TRIGGER kb_audit_no_update BEFORE UPDATE ON kb_audit
+        BEGIN SELECT RAISE(ABORT, 'the audit is append-only'); END;
+      CREATE TRIGGER kb_audit_no_delete BEFORE DELETE ON kb_audit
+        BEGIN SELECT RAISE(ABORT, 'the audit is append-only'); END;
+
+      -- One row per current, not retired entry; rowid is the lineage.
+      CREATE VIRTUAL TABLE kb_fts USING fts5 (
+        key, label, place, text, note, links,
+        tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3 4'
+      );
+    `);
+  },
 ];
 
 /**
