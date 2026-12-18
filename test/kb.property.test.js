@@ -21,7 +21,7 @@ const anyDay = days('0001-01-01', '9998-12-31');
 const today = days('2020-01-01', '2040-12-31');
 
 /** Text with what people and phones really type in it: diacritics, emoji, dashes, odd spaces. */
-const PIECES = ['a', 'curs', 'Pregătire', 'ȘTIINȚĂ', 'ţ', '7', '12', ' ', '  ', '\u00a0', '\t', '-', '\u2013', '.', ',', ':', '/', '#', '*', '_', '(', ')', '=', '\u{1f600}', '\u0306', 'İ', 'ß', '\u200b'];
+const PIECES = ['a', 'meeting', 'Ședință', 'ȘTIINȚĂ', 'ţ', '7', '12', ' ', '  ', '\u00a0', '\t', '-', '\u2013', '.', ',', ':', '/', '#', '*', '_', '(', ')', '=', '\u{1f600}', '\u0306', 'İ', 'ß', '\u200b'];
 const words = fc.string({ unit: fc.constantFrom(...PIECES), maxLength: 8 });
 
 /** The text, or the text with one slip: a character left out, added or replaced. */
@@ -165,7 +165,7 @@ test('parseSlot: a day without a year lands between 90 days back and 275 ahead',
 // --- statements ---
 
 const key = fc
-  .array(fc.constantFrom('mn', 'tais', 'Test 2', 'Colocviu', 'room', 'ED205', '321', 'Pregătire'), { minLength: 1, maxLength: 3 })
+  .array(fc.constantFrom('atlas', 'orion', 'Report 2', 'Review', 'room', 'B25', '101', 'Ședință'), { minLength: 1, maxLength: 3 })
   .map((parts) => parts.join('/'));
 const address = fc.constantFrom(
   'https://example.org',
@@ -177,9 +177,9 @@ const block = fc.array(fc.oneof(words, fc.constantFrom('when: 20.11', 'cancel #3
 const anySlot = typed.map((t) => t.text);
 
 const VALUES = {
-  kind: fc.constantFrom('event', 'Deadline', 'rule', 'link', 'grades', 'info'),
+  kind: fc.constantFrom('event', 'Deadline', 'rule', 'link', 'info'),
   when: anySlot,
-  where: fc.oneof(fc.constantFrom('A02 LEU', 'online'), words),
+  where: fc.oneof(fc.constantFrom('Room 2', 'online'), words),
   for: groups.map((list) => list.join(', ')),
   certainty: fc.constantFrom('confirmed', 'tentative'),
   until: fc.constantFrom('30.11', 'luni 30.11.2026', '2027-01-15'),
@@ -188,7 +188,7 @@ const VALUES = {
   note: block.map((lines) => lines.join('\n')),
   url: fc.oneof(address, fc.tuple(words, address).map(([label, url]) => `${label} = ${url}`)),
   to: fc.array(fc.oneof(key, words), { minLength: 1, maxLength: 3 }).map((items) => items.join(', ')),
-  was: fc.oneof(anySlot, fc.constantFrom('A02 LEU', '29.02', 'joi 20.11'), words),
+  was: fc.oneof(anySlot, fc.constantFrom('Room 2', '29.02', 'joi 20.11'), words),
 };
 const ENTRY = ['kind', 'when', 'when', 'where', 'for', 'certainty', 'until', 'points', 'text', 'note', 'url', 'url'];
 const TAKES = {
@@ -254,7 +254,7 @@ const entryFields = fc.record(
 );
 const was = fc.oneof(
   slotOf(anyDay).map((slot) => ({ when: [slot] })),
-  fc.constantFrom('A02 LEU', 'la curs').map((where) => ({ where })),
+  fc.constantFrom('Room 2', 'la meeting').map((where) => ({ where })),
 );
 const target = fc.oneof(folded.map((key) => ({ key })), fc.integer({ min: 1, max: 999_999_999 }).map((lineage) => ({ lineage })));
 const change = fc
@@ -317,7 +317,7 @@ test('toKey: gives a key that is its own key, or nothing', () =>
   }));
 
 test('toKey: case, diacritics and what separates the words do not change the key', () => {
-  const word = fc.constantFrom(['pregatire', 'Pregătire'], ['stiinta', 'ȘTIINȚĂ'], ['tinuta', 'ţinută'], ['mn', 'MN'], ['2', '2']);
+  const word = fc.constantFrom(['sedinta', 'Ședință'], ['stiinta', 'ȘTIINȚĂ'], ['tinuta', 'ţinută'], ['atlas', 'Atlas'], ['2', '2']);
   const between = fc.constantFrom(' ', '  ', '-', ' - ', '.', '_', '\u00a0');
   const part = fc
     .tuple(fc.array(word, { minLength: 1, maxLength: 3 }), between)

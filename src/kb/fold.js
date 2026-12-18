@@ -1,6 +1,6 @@
 /**
- * Fold text for matching: lowercase, without diacritics, single spaces. "Pregătire  MN" and
- * "pregatire mn" become the same string. Never use it on text that is shown back.
+ * Fold text for matching: lowercase, without diacritics, single spaces. "Ședință  Atlas" and
+ * "sedinta atlas" become the same string. Never use it on text that is shown back.
  *
  * @param {unknown} text
  * @returns {string}
@@ -21,7 +21,7 @@ const segment = (s) =>
     .replace(/^-+|-+$/g, '');
 
 /**
- * Turn a typed target ("TAIS/Test 2") into a key ("tais/test-2"), or '' when it cannot be one: an
+ * Turn a typed target ("Atlas/Report 2") into a key ("atlas/report-2"), or '' when it cannot be one: an
  * empty segment, or more than three of them.
  *
  * @param {unknown} text

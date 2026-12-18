@@ -18,7 +18,7 @@ Jarvis compares the words of the question with what is recorded. It looks for:
 - a subject, by its name or one of its other names
 - the kind of thing, such as a meeting or a report
 - a group number
-- a day or a week, such as "mâine", "joi" or "săptămâna 13"
+- a day or a week, such as "tomorrow", "Thursday" or "week 13"
 
 It then shows the announcements that fit, as they were written, with the day each one was announced. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing you asked, it says so before it shows anything else about the subject.
 

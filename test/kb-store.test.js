@@ -8,8 +8,8 @@ import { createStore } from '../src/store/index.js';
 import { MIGRATIONS } from '../src/store/migrations.js';
 
 const BY = 'admin-a';
-const META = { by: BY, chatId: 'chat-1', source: 'add mn/colocviu' };
-const COLOCVIU = { key: 'mn/colocviu', kind: 'assessment', label: 'Colocviu MN' };
+const META = { by: BY, chatId: 'chat-1', source: 'add atlas/review' };
+const REVIEW = { key: 'atlas/review', kind: 'activity', label: 'Review Atlas' };
 
 /** Run fn with a store kept in a file and a second connection to it, for what the store does not expose. */
 function withFile(fn) {
@@ -33,12 +33,12 @@ const auditOf = (raw, batch) =>
     .all(batch)
     .map((r) => [r.subject, JSON.parse(r.before), JSON.parse(r.after)]);
 
-/** A store whose first batch put entry #1 on mn/colocviu. */
+/** A store whose first batch put entry #1 on atlas/review. */
 function withEntry(fields = { kind: 'event', text: 'versiunea 1' }) {
   const store = createStore();
   store.kb.batch(META, (tx) => {
-    tx.ensureNode(COLOCVIU);
-    tx.add('mn/colocviu', fields);
+    tx.ensureNode(REVIEW);
+    tx.add('atlas/review', fields);
   });
   return store;
 }
@@ -61,11 +61,11 @@ test('kb migration: a v1 database keeps its kv rows and gets the knowledge base'
     const store = createStore({ path });
     assert.deepEqual(store.kv.list('admins'), [{ key: 'a1', value: { by: 'seed' } }]);
     assert.equal(store.kv.get('notes', 'n1'), 'text');
-    store.kb.batch(META, (tx) => tx.ensureNode(COLOCVIU));
+    store.kb.batch(META, (tx) => tx.ensureNode(REVIEW));
     store.close();
 
     const reopened = createStore({ path });
-    assert.deepEqual(reopened.kb.node('mn/colocviu'), COLOCVIU);
+    assert.deepEqual(reopened.kb.node('atlas/review'), REVIEW);
     assert.equal(reopened.kv.get('notes', 'n1'), 'text');
     reopened.close();
   } finally {
@@ -75,26 +75,26 @@ test('kb migration: a v1 database keeps its kv rows and gets the knowledge base'
 
 test('kb ensureNode: creates the missing parents and the part_of edges', () => {
   const { kb } = createStore();
-  const { result } = kb.batch(META, (tx) => tx.ensureNode({ key: 'mn/lab/tema-2', kind: 'assessment', label: 'Tema 2' }));
-  assert.deepEqual(result, { key: 'mn/lab/tema-2', kind: 'assessment', label: 'Tema 2' });
+  const { result } = kb.batch(META, (tx) => tx.ensureNode({ key: 'atlas/lab/invoice-2', kind: 'activity', label: 'Invoice 2' }));
+  assert.deepEqual(result, { key: 'atlas/lab/invoice-2', kind: 'activity', label: 'Invoice 2' });
   assert.deepEqual(kb.nodes(), [
-    { key: 'mn', kind: 'subject', label: 'mn' },
-    { key: 'mn/lab', kind: 'topic', label: 'mn/lab' },
-    { key: 'mn/lab/tema-2', kind: 'assessment', label: 'Tema 2' },
+    { key: 'atlas', kind: 'subject', label: 'atlas' },
+    { key: 'atlas/lab', kind: 'topic', label: 'atlas/lab' },
+    { key: 'atlas/lab/invoice-2', kind: 'activity', label: 'Invoice 2' },
   ]);
-  assert.deepEqual(kb.neighbours(['mn']), [
-    { key: 'mn', distance: 0 },
-    { key: 'mn/lab', distance: 1 },
-    { key: 'mn/lab/tema-2', distance: 2 },
+  assert.deepEqual(kb.neighbours(['atlas']), [
+    { key: 'atlas', distance: 0 },
+    { key: 'atlas/lab', distance: 1 },
+    { key: 'atlas/lab/invoice-2', distance: 2 },
   ]);
-  assert.equal(kb.node('tais'), undefined);
+  assert.equal(kb.node('orion'), undefined);
 });
 
 test('kb ensureNode: an existing node keeps its kind and label', () => {
   const { kb } = createStore();
-  kb.batch(META, (tx) => tx.ensureNode({ key: 'mn', kind: 'subject', label: 'Metode numerice' }));
-  const { result } = kb.batch(META, (tx) => tx.ensureNode({ key: 'mn', kind: 'topic', label: 'Altceva' }));
-  assert.deepEqual(result, { key: 'mn', kind: 'subject', label: 'Metode numerice' });
+  kb.batch(META, (tx) => tx.ensureNode({ key: 'atlas', kind: 'subject', label: 'New office' }));
+  const { result } = kb.batch(META, (tx) => tx.ensureNode({ key: 'atlas', kind: 'topic', label: 'Altceva' }));
+  assert.deepEqual(result, { key: 'atlas', kind: 'subject', label: 'New office' });
   assert.deepEqual(kb.nodes(), [result]);
 });
 
@@ -103,27 +103,27 @@ test('kb ensureNode: rooms and groups are not tied together through their prefix
   kb.batch(META, (tx) => {
     tx.ensureNode({ key: 'room/x101', kind: 'room', label: 'X101' });
     tx.ensureNode({ key: 'room/x102', kind: 'room', label: 'X102' });
-    tx.ensureNode({ key: 'group/901/2', kind: 'group', label: '901, semigrupa 2' });
+    tx.ensureNode({ key: 'group/101/2', kind: 'group', label: '101, part 2' });
   });
-  assert.deepEqual(kb.nodes().map((n) => n.key), ['group/901', 'group/901/2', 'room/x101', 'room/x102']);
-  assert.equal(kb.node('group/901').kind, 'group');
+  assert.deepEqual(kb.nodes().map((n) => n.key), ['group/101', 'group/101/2', 'room/x101', 'room/x102']);
+  assert.equal(kb.node('group/101').kind, 'group');
   assert.deepEqual(kb.neighbours(['room/x101']), [{ key: 'room/x101', distance: 0 }]);
 });
 
 test('kb addAlias: folds the form unless it is exact, and refuses a form that names another node', () => {
   const { kb } = createStore();
   kb.batch(META, (tx) => {
-    tx.ensureNode({ key: 'mn', kind: 'subject', label: 'Metode numerice' });
-    tx.ensureNode({ key: 'cel', kind: 'subject', label: 'Circuite' });
-    assert.equal(tx.addAlias('Metode  Numerice', 'mn'), true);
-    assert.equal(tx.addAlias('metode numerice', 'mn'), false);
-    assert.equal(tx.addAlias('CEL', 'cel', { exact: true }), true);
-    assert.throws(() => tx.addAlias('METODE NUMERICE', 'cel'), /"metode numerice" already names mn/);
-    assert.throws(() => tx.addAlias('tais', 'tais'), /FOREIGN KEY/);
+    tx.ensureNode({ key: 'atlas', kind: 'subject', label: 'New office' });
+    tx.ensureNode({ key: 'la', kind: 'subject', label: 'Los Angeles' });
+    assert.equal(tx.addAlias('New  Office', 'atlas'), true);
+    assert.equal(tx.addAlias('new office', 'atlas'), false);
+    assert.equal(tx.addAlias('LA', 'la', { exact: true }), true);
+    assert.throws(() => tx.addAlias('NEW OFFICE', 'la'), /"new office" already names atlas/);
+    assert.throws(() => tx.addAlias('orion', 'orion'), /FOREIGN KEY/);
   });
   assert.deepEqual(kb.aliases(), [
-    { form: 'CEL', key: 'cel', exact: true },
-    { form: 'metode numerice', key: 'mn', exact: false },
+    { form: 'LA', key: 'la', exact: true },
+    { form: 'new office', key: 'atlas', exact: false },
   ]);
 });
 
@@ -174,20 +174,20 @@ test('kb entries: every field comes back as it was given, in order', (t) => {
     certainty: 'tentative',
     until: '2030-11-16',
     points: 2.5,
-    text: 'Colocviu cu 5 subiecte',
+    text: 'Review cu 5 subiecte',
     note: 'fara "telefoane"',
     urls: [{ label: 'Subiecte', url: 'https://example.org/b' }, { label: 'Barem', url: 'https://example.org/a' }],
   };
   const { id, result } = kb.batch(META, (tx) => {
-    tx.ensureNode(COLOCVIU);
-    return tx.add('mn/colocviu', fields);
+    tx.ensureNode(REVIEW);
+    return tx.add('atlas/review', fields);
   });
   assert.equal(id, 1);
   assert.deepEqual(result, {
     ...fields,
     lineage: 1,
     version: 1,
-    key: 'mn/colocviu',
+    key: 'atlas/review',
     status: 'active',
     change: 'add',
     by: BY,
@@ -202,7 +202,7 @@ test('kb entries: what was not said is absent, kind and certainty have defaults'
   assert.deepEqual(kb.head(1), {
     lineage: 1,
     version: 1,
-    key: 'mn/colocviu',
+    key: 'atlas/review',
     kind: 'info',
     certainty: 'confirmed',
     status: 'active',
@@ -235,7 +235,7 @@ test('kb entries: revise writes the next version with exactly the given fields',
 test('kb entries: an unknown lineage, node or closed-set value is refused', () => {
   const { kb } = withEntry();
   assert.throws(() => revise(kb, 7, 'update', {}), /there is no entry #7/);
-  assert.throws(() => kb.batch(META, (tx) => tx.add('tais/test-2', {})), /there is no node tais\/test-2/);
+  assert.throws(() => kb.batch(META, (tx) => tx.add('orion/report-2', {})), /there is no node orion\/report-2/);
   assert.throws(() => revise(kb, 1, 'update', { kind: 'zvon' }), /CHECK/);
   assert.throws(() => revise(kb, 1, 'update', {}, 'lost'), /CHECK/);
   assert.equal(kb.history(1).length, 1);
@@ -244,16 +244,16 @@ test('kb entries: an unknown lineage, node or closed-set value is refused', () =
 test('kb heads: the current versions that are not retired, all or on some keys', () => {
   const { kb } = withEntry();
   kb.batch(META, (tx) => {
-    tx.ensureNode({ key: 'tais/test-2', kind: 'assessment', label: 'Test 2 TAIS' });
-    tx.add('tais/test-2', { text: 'doi' });
-    tx.add('tais/test-2', { text: 'trei' });
-    tx.add('tais', { text: 'patru' });
+    tx.ensureNode({ key: 'orion/report-2', kind: 'activity', label: 'Report 2 Orion' });
+    tx.add('orion/report-2', { text: 'doi' });
+    tx.add('orion/report-2', { text: 'trei' });
+    tx.add('orion', { text: 'patru' });
   });
   revise(kb, 2, 'retire', { text: 'doi' }, 'retired');
   revise(kb, 3, 'cancel', { text: 'trei' }, 'cancelled');
   const seen = (opts) => kb.heads(opts).map((e) => `${e.lineage}v${e.version}`).join(' ');
   assert.equal(seen(), '1v1 3v2 4v1');
-  assert.equal(seen({ keys: ['tais/test-2', 'mn/colocviu'] }), '1v1 3v2');
+  assert.equal(seen({ keys: ['orion/report-2', 'atlas/review'] }), '1v1 3v2');
   assert.equal(seen({ keys: [] }), '');
   assert.equal(kb.head(2).status, 'retired');
 });
@@ -261,35 +261,35 @@ test('kb heads: the current versions that are not retired, all or on some keys',
 test('kb search: finds a word with or without diacritics, on either side', () => {
   const { kb } = createStore();
   kb.batch(META, (tx) => {
-    tx.ensureNode({ key: 'mn', kind: 'subject', label: 'Metode numerice' });
-    tx.add('mn', { text: 'Ședință de pregătire', where: 'la curs' });
-    tx.add('mn', { text: 'Sedinta de pregatire', note: 'aduceți foi' });
-    tx.add('mn', { text: 'Ţinută lejeră', urls: [{ label: 'Formular', url: 'https://example.org/f' }] });
+    tx.ensureNode({ key: 'atlas', kind: 'subject', label: 'New office' });
+    tx.add('atlas', { text: 'Ședință de lucru', where: 'la birou' });
+    tx.add('atlas', { text: 'Sedinta de bilant', note: 'aduceți rapoartele' });
+    tx.add('atlas', { text: 'Ţinută oficială', urls: [{ label: 'Formular', url: 'https://example.org/f' }] });
   });
   assert.deepEqual(lineagesFor(kb, 'ședință'), [1, 2]);
   assert.deepEqual(lineagesFor(kb, 'SEDINTA'), [1, 2]);
   assert.deepEqual(lineagesFor(kb, 'şedinţă'), [1, 2]); // cedilla forms
   assert.deepEqual(lineagesFor(kb, 'ținută'), [3]);
-  assert.deepEqual(lineagesFor(kb, 'curs sau formular'), [1, 3]); // place, link label; any word counts
+  assert.deepEqual(lineagesFor(kb, 'birou sau formular'), [1, 3]); // place, link label; any word counts
   assert.deepEqual(lineagesFor(kb, 'aduceti'), [2]); // note
-  assert.deepEqual(lineagesFor(kb, 'numerice'), [1, 2, 3]); // label of the node
-  assert.deepEqual(lineagesFor(kb, 'mn'), [1, 2, 3]); // its key
+  assert.deepEqual(lineagesFor(kb, 'office'), [1, 2, 3]); // label of the node
+  assert.deepEqual(lineagesFor(kb, 'atlas'), [1, 2, 3]); // its key
 });
 
 test('kb search: words of three letters or more are prefixes, best match first, limited', () => {
   const { kb } = createStore();
   kb.batch(META, (tx) => {
-    tx.ensureNode({ key: 'tais', kind: 'subject', label: 'TAIS' });
-    tx.add('tais', { text: 'restanta si alte lucruri spuse la seminar despre prezenta' });
-    tx.add('tais', { text: 'restanta la laborator' });
-    tx.add('tais', { text: 'recuperare' });
+    tx.ensureNode({ key: 'orion', kind: 'subject', label: 'Orion' });
+    tx.add('orion', { text: 'invoice and other things said at the meeting about the budget' });
+    tx.add('orion', { text: 'invoice for the workshop' });
+    tx.add('orion', { text: 'receipt' });
   });
-  assert.deepEqual(lineagesFor(kb, 'res'), [1, 2]);
-  assert.deepEqual(lineagesFor(kb, 're'), []);
-  const ranked = kb.search('restanta laborator');
+  assert.deepEqual(lineagesFor(kb, 'inv'), [1, 2]);
+  assert.deepEqual(lineagesFor(kb, 'nv'), []);
+  const ranked = kb.search('invoice workshop');
   assert.deepEqual(ranked.map((m) => m.lineage), [2, 1]);
   assert.ok(ranked[0].rank < ranked[1].rank);
-  assert.equal(kb.search('restanta laborator', { limit: 1 }).length, 1);
+  assert.equal(kb.search('invoice workshop', { limit: 1 }).length, 1);
 });
 
 test('kb search: typed FTS5 syntax is text, never an error', () => {
@@ -316,13 +316,13 @@ test('kb search: typed FTS5 syntax is text, never an error', () => {
 
 test('kb search: follows the current version and forgets a retired entry', () => {
   const { kb } = withEntry({ text: 'amfiteatru' });
-  revise(kb, 1, 'update', { text: 'laborator' });
+  revise(kb, 1, 'update', { text: 'workshop' });
   assert.deepEqual(lineagesFor(kb, 'amfiteatru'), []);
-  assert.deepEqual(lineagesFor(kb, 'laborator'), [1]);
-  revise(kb, 1, 'retire', { text: 'laborator' }, 'retired');
-  assert.deepEqual(lineagesFor(kb, 'laborator'), []);
+  assert.deepEqual(lineagesFor(kb, 'workshop'), [1]);
+  revise(kb, 1, 'retire', { text: 'workshop' }, 'retired');
+  assert.deepEqual(lineagesFor(kb, 'workshop'), []);
   kb.undo(META);
-  assert.deepEqual(lineagesFor(kb, 'laborator'), [1]);
+  assert.deepEqual(lineagesFor(kb, 'workshop'), [1]);
 });
 
 test('kb batch: a throw half way leaves nothing behind', () =>
@@ -331,9 +331,9 @@ test('kb batch: a throw half way leaves nothing behind', () =>
     assert.throws(
       () =>
         kb.batch(META, (tx) => {
-          tx.ensureNode(COLOCVIU);
-          tx.addAlias('colocviu', 'mn/colocviu');
-          tx.add('mn/colocviu', { text: 'disparut', when: [{ type: 'tbd' }], groups: ['901'] });
+          tx.ensureNode(REVIEW);
+          tx.addAlias('review', 'atlas/review');
+          tx.add('atlas/review', { text: 'disparut', when: [{ type: 'tbd' }], groups: ['101'] });
           throw new Error('boom');
         }),
       /boom/,
@@ -342,8 +342,8 @@ test('kb batch: a throw half way leaves nothing behind', () =>
     for (const table of ['kb_batch', 'kb_audit', 'kb_edge', 'kb_entry_time', 'kb_entry_group'])
       assert.equal(raw.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0, table);
     const { result } = kb.batch(META, (tx) => {
-      tx.ensureNode(COLOCVIU);
-      return tx.add('mn/colocviu', {});
+      tx.ensureNode(REVIEW);
+      return tx.add('atlas/review', {});
     });
     assert.equal(result.lineage, 1);
   }));
@@ -353,23 +353,23 @@ test('kb batch: nothing else writes, and a tx kept past its batch is dead', () =
   for (const write of ['ensureNode', 'addAlias', 'addEdge', 'add', 'revise']) assert.equal(write in kb, false, write);
   let kept;
   kb.batch(META, (tx) => (kept = tx));
-  assert.throws(() => kept.ensureNode(COLOCVIU), TypeError);
+  assert.throws(() => kept.ensureNode(REVIEW), TypeError);
   assert.deepEqual(kb.nodes(), []);
 });
 
 test('kb audit: each write leaves what was there before and after, and the rows cannot change', () =>
   withFile(({ kb }, raw) => {
     const first = kb.batch(META, (tx) => {
-      tx.ensureNode(COLOCVIU);
-      tx.addAlias('Colocviul', 'mn/colocviu');
-      tx.addAlias('colocviul', 'mn/colocviu'); // changes nothing, so it leaves no row
-      return tx.add('mn/colocviu', { text: 'unu' });
+      tx.ensureNode(REVIEW);
+      tx.addAlias('Reviewul', 'atlas/review');
+      tx.addAlias('reviewul', 'atlas/review'); // changes nothing, so it leaves no row
+      return tx.add('atlas/review', { text: 'unu' });
     });
     assert.deepEqual(auditOf(raw, first.id), [
-      ['node', null, { key: 'mn', kind: 'subject', label: 'mn' }],
-      ['node', null, COLOCVIU],
-      ['edge', null, { src: 'mn/colocviu', rel: 'part_of', dst: 'mn' }],
-      ['alias', null, { form: 'colocviul', key: 'mn/colocviu', exact: false }],
+      ['node', null, { key: 'atlas', kind: 'subject', label: 'atlas' }],
+      ['node', null, REVIEW],
+      ['edge', null, { src: 'atlas/review', rel: 'part_of', dst: 'atlas' }],
+      ['alias', null, { form: 'reviewul', key: 'atlas/review', exact: false }],
       ['entry', null, first.result],
     ]);
     const second = revise(kb, 1, 'update', { text: 'doi' });
@@ -387,32 +387,32 @@ test('kb audit: each write leaves what was there before and after, and the rows 
 
 test('kb undo: a created entry is retired, and the names, edges and nodes of the batch go', () => {
   const { kb } = createStore();
-  kb.batch(META, (tx) => tx.ensureNode({ key: 'mn', kind: 'subject', label: 'Metode numerice' }));
+  kb.batch(META, (tx) => tx.ensureNode({ key: 'atlas', kind: 'subject', label: 'New office' }));
   const { id } = kb.batch(META, (tx) => {
-    tx.ensureNode(COLOCVIU);
+    tx.ensureNode(REVIEW);
     tx.ensureNode({ key: 'room/x101', kind: 'room', label: 'X101' });
-    tx.addAlias('colocviu', 'mn/colocviu');
-    tx.addAlias('metode', 'mn');
-    tx.addEdge('mn/colocviu', 'held_in', 'room/x101');
-    tx.add('mn/colocviu', { text: 'unu' });
-    tx.add('mn', { text: 'doi' });
+    tx.addAlias('review', 'atlas/review');
+    tx.addAlias('office', 'atlas');
+    tx.addEdge('atlas/review', 'held_in', 'room/x101');
+    tx.add('atlas/review', { text: 'unu' });
+    tx.add('atlas', { text: 'doi' });
   });
   assert.deepEqual(kb.undo(META), { id, source: META.source, lineages: [1, 2] });
-  assert.deepEqual(kb.nodes().map((n) => n.key), ['mn']);
+  assert.deepEqual(kb.nodes().map((n) => n.key), ['atlas']);
   assert.deepEqual(kb.aliases(), []);
-  assert.deepEqual(kb.neighbours(['mn']), [{ key: 'mn', distance: 0 }]);
+  assert.deepEqual(kb.neighbours(['atlas']), [{ key: 'atlas', distance: 0 }]);
   assert.deepEqual(kb.heads(), []);
   assert.deepEqual(
     kb.history(1).map((e) => [e.change, e.status, e.text]),
     [['add', 'active', 'unu'], ['undo', 'retired', 'unu']],
   );
   // The number of a retired entry is not given again, and the entry cannot return without its node.
-  assert.throws(() => revise(kb, 1, 'update', { text: 'unu' }), /there is no node mn\/colocviu/);
-  assert.equal(kb.batch(META, (tx) => tx.add('mn', {})).result.lineage, 3);
+  assert.throws(() => revise(kb, 1, 'update', { text: 'unu' }), /there is no node atlas\/review/);
+  assert.equal(kb.batch(META, (tx) => tx.add('atlas', {})).result.lineage, 3);
 });
 
 test('kb undo: a revised entry gets back the content and status it had before the batch', () => {
-  const fields = { kind: 'event', when: [{ type: 'at', date: '2030-11-15' }], groups: ['901'], text: 'unu' };
+  const fields = { kind: 'event', when: [{ type: 'at', date: '2030-11-15' }], groups: ['101'], text: 'unu' };
   const { kb } = withEntry(fields);
   revise(kb, 1, 'cancel', fields, 'cancelled');
   kb.batch(META, (tx) => {
@@ -470,12 +470,12 @@ test('store: clearAll empties the knowledge base and its audit', () =>
     const { kb } = store;
     const fill = () =>
       kb.batch(META, (tx) => {
-        tx.ensureNode(COLOCVIU);
-        tx.addAlias('colocviu', 'mn/colocviu');
-        return tx.add('mn/colocviu', {
+        tx.ensureNode(REVIEW);
+        tx.addAlias('review', 'atlas/review');
+        return tx.add('atlas/review', {
           text: 'unu',
           when: [{ type: 'tbd' }],
-          groups: ['901'],
+          groups: ['101'],
           urls: [{ label: 'Formular', url: 'https://example.org/f' }],
         });
       }).result;

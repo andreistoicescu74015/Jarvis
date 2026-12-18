@@ -42,7 +42,7 @@ test('parseSlot: the hours after a day', () => {
   for (const text of ['19.11 14:00-16:00', '19.11 14-16', '19.11, 14:00 - 16', '19 noiembrie 14-16']) {
     assert.deepEqual(slot(text), at('2026-11-19', { start: '14:00', end: '16:00' }), text);
   }
-  for (const text of ['19.11 14', '19.11 25:00', '19.11 14:60', '19.11 14-24', '19.11 24-25', '19.11 A02']) {
+  for (const text of ['19.11 14', '19.11 25:00', '19.11 14:60', '19.11 14-24', '19.11 24-25', '19.11 B12']) {
     assert.deepEqual(error(text), { code: 'bad-time' }, text);
   }
   for (const text of ['19.11 16:00-14:00', '19.11 14-14']) assert.deepEqual(error(text), { code: 'reversed-range' }, text);
@@ -70,11 +70,11 @@ test('parseSlot: every week, and not known yet', () => {
 });
 
 test('parseSlot: an audience at the end of any time', () => {
-  assert.deepEqual(slot('19.11 14:00 (321, 322/1)'), at('2026-11-19', { start: '14:00', groups: ['321', '322/1'] }));
-  assert.deepEqual(slot('week 7(323)'), { type: 'week', weekFrom: 7, weekTo: 7, groups: ['323'] });
-  assert.deepEqual(slot('tbd (321)'), { type: 'tbd', groups: ['321'] });
-  assert.deepEqual(error('19.11 (321 322)'), { code: 'bad-group', value: '321 322' });
-  assert.deepEqual(error('19.11 (321,)'), { code: 'bad-group', value: '' });
+  assert.deepEqual(slot('19.11 14:00 (101, 102/1)'), at('2026-11-19', { start: '14:00', groups: ['101', '102/1'] }));
+  assert.deepEqual(slot('week 7(103)'), { type: 'week', weekFrom: 7, weekTo: 7, groups: ['103'] });
+  assert.deepEqual(slot('tbd (101)'), { type: 'tbd', groups: ['101'] });
+  assert.deepEqual(error('19.11 (101 102)'), { code: 'bad-group', value: '101 102' });
+  assert.deepEqual(error('19.11 (101,)'), { code: 'bad-group', value: '' });
   assert.deepEqual(error('19.11 (Seria A)'), { code: 'bad-group', value: 'Seria A' });
 });
 
@@ -132,13 +132,13 @@ test('formatSlot: canonical English text, which reads back to the same slot on a
   const canonical = [
     'thu 19.11.2026',
     'fri 20.11.2026 14:00',
-    'fri 20.11.2026 14:00-16:00 (321, 322/1)',
+    'fri 20.11.2026 14:00-16:00 (101, 102/1)',
     'week 7',
-    'week 13-14 (323)',
+    'week 13-14 (103)',
     'every fri',
-    'every tue 08:00-10:00 (321)',
+    'every tue 08:00-10:00 (101)',
     'tbd',
-    'tbd (321)',
+    'tbd (101)',
   ];
   for (const text of canonical) {
     assert.equal(formatSlot(slot(text)), text);

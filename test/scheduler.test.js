@@ -258,7 +258,7 @@ test('parseNatural: reads a Romanian line, and leaves the message in Romanian', 
   assert.deepEqual(at('suna-l pe tata maine la 9'), { when: '2026-08-12 09:00', message: 'suna-l pe tata' });
   assert.deepEqual(at('sedinta poimaine la 14:30'), { when: '2026-08-13 14:30', message: 'sedinta' });
   assert.deepEqual(at('adu painea peste 2 ore'), { when: '2026-08-11 12:00', message: 'adu painea' });
-  assert.deepEqual(at('trimite tema peste 20 de minute'), { when: '2026-08-11 10:20', message: 'trimite tema' });
+  assert.deepEqual(at('trimite oferta peste 20 de minute'), { when: '2026-08-11 10:20', message: 'trimite oferta' });
   assert.deepEqual(at('examen vineri la 10'), { when: '2026-08-14 10:00', message: 'examen' });
   assert.deepEqual(at('film diseara la 20'), { when: '2026-08-11 20:00', message: 'film' });
   assert.deepEqual(at('trezeste-ma maine dimineata la 8'), { when: '2026-08-12 08:00', message: 'trezeste-ma' });

@@ -3,7 +3,7 @@
  * its canonical text. A statement is a `verb target` line and the `field: value` lines under it; a
  * blank line or the next verb line ends it.
  *
- *     move mn/colocviu
+ *     move atlas/meeting
  *     was: week 11-12
  *     when: week 13-14
  */
@@ -17,7 +17,7 @@ const REPEATABLE = ['when', 'url'];
 const MULTILINE = ['text', 'note'];
 
 const CLOSED = {
-  kind: ['event', 'deadline', 'rule', 'link', 'grades', 'info'],
+  kind: ['event', 'deadline', 'rule', 'link', 'info'],
   certainty: ['confirmed', 'tentative'],
 };
 

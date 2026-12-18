@@ -13,19 +13,14 @@ import { dayText, labeller, rangeText, slotText } from './present.js';
 const SHOWN = 5; // entries in one answer; more than that no longer reads as an answer
 const EXCERPT = 300; // characters of a text when the answer has more than one entry
 
-// Words people shorten, or use for the same thing.
-const SAME = { lab: 'laborator', labul: 'laborator', laburi: 'laborator', colocviile: 'colocviu', colocvii: 'colocviu', proiectele: 'proiect', bursa: 'burse' };
-
-/** The part of a word its endings do not change: "tema", "temei" and "temele" share "tem". */
+/** The part of a word its endings do not change: "factura" and "facturile" share "factur". */
 const stem = (w) => (w.length > 3 ? w.replace(/(i|e|a|u)+$/, '') : w);
 
 /** Whether `word` from a question is an inflected form of `name`. */
 function sameWord(word, name) {
-  const w = SAME[word] ?? word;
-  const n = SAME[name] ?? name;
-  if (w === n) return true;
-  const s = stem(n);
-  return s.length >= 3 && !/\d/.test(n) && w.startsWith(s) && w.length - s.length <= 5;
+  if (word === name) return true;
+  const s = stem(name);
+  return s.length >= 3 && !/\d/.test(name) && word.startsWith(s) && word.length - s.length <= 5;
 }
 
 const wordsOf = (text) => text.split(/[^\p{L}\p{N}/]+/u).filter(Boolean);
@@ -52,9 +47,12 @@ function namedKeys(question, words, kb) {
 }
 
 // What a question is made of besides its subject; searching for these would match every entry.
-const QUESTION_WORDS = new Set('este sunt era fi avem aveti aveam aveau vrea vreau stie stii stiti poate pot care cand unde cum cine cat cate cati cata despre pentru mai bun buna dar daca acum iar tot toate tu el ea noi voi asta acesta aceasta ala cumva te rog mersi salut buna'.split(' '));
+const QUESTION_WORDS = new Set(
+  ('este sunt era fi avem aveti aveam aveau vrea vreau stie stii stiti poate pot care cand unde cum cine cat cate cati cata despre pentru mai bun buna dar daca acum iar tot toate tu el ea noi voi asta acesta aceasta ala cumva te rog mersi salut buna ' +
+    'is are was were the an and or of to for when where what who how which please thanks hello hi').split(' '),
+);
 
-const DAY_WORDS = ['luni', 'marti', 'miercuri', 'joi', 'vineri', 'sambata', 'duminica'];
+const DAY_WORDS = [['luni', 'monday'], ['marti', 'tuesday'], ['miercuri', 'wednesday'], ['joi', 'thursday'], ['vineri', 'friday'], ['sambata', 'saturday'], ['duminica', 'sunday']];
 
 /** The days the question is about, as a range, or undefined when it names none. */
 function askedRange(text, words, { weeks, today }) {
@@ -62,13 +60,14 @@ function askedRange(text, words, { weeks, today }) {
   const numbered = text.match(/\b(?:saptamana|sapt|week)\s+(\d{1,2})\b/);
   if (numbered) return week(Number(numbered[1]));
   const monday = addDays(today, 1 - weekdayOf(today));
-  if (/\bsaptamana (viitoare|urmatoare)\b/.test(text)) return { from: addDays(monday, 7), to: addDays(monday, 13) };
-  if (/\bsaptamana (asta|aceasta|curenta)\b/.test(text)) return { from: today, to: addDays(monday, 6) };
+  if (/\b(saptamana (viitoare|urmatoare)|next week)\b/.test(text)) return { from: addDays(monday, 7), to: addDays(monday, 13) };
+  if (/\b(saptamana (asta|aceasta|curenta)|this week)\b/.test(text)) return { from: today, to: addDays(monday, 6) };
   const on = (date) => ({ from: date, to: date });
-  if (words.includes('azi') || words.includes('astazi')) return on(today);
-  if (words.includes('poimaine')) return on(addDays(today, 2));
-  if (words.includes('maine')) return on(addDays(today, 1));
-  const day = DAY_WORDS.findIndex((d) => words.includes(d));
+  const says = (...any) => any.some((w) => words.includes(w));
+  if (says('azi', 'astazi', 'today')) return on(today);
+  if (says('poimaine')) return on(addDays(today, 2));
+  if (says('maine', 'tomorrow')) return on(addDays(today, 1));
+  const day = DAY_WORDS.findIndex((names) => says(...names));
   return day < 0 ? undefined : on(addDays(today, (day + 1 - weekdayOf(today) + 7) % 7));
 }
 
@@ -90,7 +89,7 @@ function inRange(slot, range, weeks) {
   return !!s && s.from <= range.to && s.to >= range.from;
 }
 
-/** '321/1' concerns group 321, and the whole of 321 concerns '321/1'. */
+/** '101/1' concerns group 101, and the whole of 101 concerns '101/1'. */
 const concerns = (groups, asked) => !groups?.length || asked.some((a) => groups.some((g) => g === a || g.startsWith(`${a}/`) || a.startsWith(`${g}/`)));
 
 /** Whether every dated time of an entry is behind us. */
