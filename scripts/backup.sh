@@ -7,6 +7,9 @@
 # Volume:  override with JARVIS_VOLUME=... if your compose project name is not "jarvis".
 set -eu
 
+# Git Bash on Windows would rewrite the container paths below into Windows ones.
+export MSYS_NO_PATHCONV=1
+
 VOLUME="${JARVIS_VOLUME:-jarvis_jarvis-data}"
 OUT_DIR="${1:-./backups}"
 mkdir -p "$OUT_DIR"

@@ -138,25 +138,15 @@ The script writes `backups/jarvis-<date>-<time>.tar.gz`; pass another folder as 
 To restore:
 
 ```sh
-tar tzf backups/jarvis-20261218-180000.tar.gz    # check that the archive is readable
 docker compose down
 scripts/restore.sh backups/jarvis-20261218-180000.tar.gz
 docker compose up -d
 ```
 
-`restore.sh` empties the volume before it opens the archive. If the archive cannot be read, the old content is already gone.
+`restore.sh` replaces everything in the volume. It reads the whole archive first, so a damaged one leaves the volume as it was.
 
 Both scripts use the volume `jarvis_jarvis-data`. The first part is the Compose project name, which comes from the folder name. If your folder is not named `Jarvis`, find the volume with `docker volume ls` and set it: `JARVIS_VOLUME=<name> scripts/backup.sh`.
 
 To move the bot to another machine, restore the archive there. Compose warns that it did not create the volume, and uses it. Do not start both copies: the second one takes over the session and the first one stops.
 
-### Git Bash on Windows
-
-Git Bash rewrites the container paths in both scripts. `backup.sh` then fails, and `restore.sh` empties the volume and fails. Turn the rewriting off for the command:
-
-```sh
-MSYS_NO_PATHCONV=1 scripts/backup.sh
-MSYS_NO_PATHCONV=1 scripts/restore.sh backups/jarvis-20261218-180000.tar.gz
-```
-
-Keep the archive folder on a drive, such as `/d/backups`. An archive written to `/tmp` this way stays inside the Docker virtual machine.
+On Windows, run the scripts from Git Bash and keep the archive folder on a drive, such as `/d/backups`. An archive written to `/tmp` stays inside the Docker virtual machine.
