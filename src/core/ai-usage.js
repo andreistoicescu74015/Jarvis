@@ -24,11 +24,10 @@ export function createAiUsage(store, { now = () => Date.now() } = {}) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   };
   // Today's bucket; a stale one (its date is not today) reads as empty - the day rolled over.
-  const todayBucket = () => {
+  const todayTotal = () => {
     const cur = usage.get(TODAY);
-    return cur && cur.date === dayStr(now()) ? { total: num(cur.total), calls: num(cur.calls) } : { total: 0, calls: 0 };
+    return cur?.date === dayStr(now()) ? num(cur.total) : 0;
   };
-  const todayTotal = () => todayBucket().total;
 
   function read() {
     const v = usage.get(TOTAL);
@@ -66,21 +65,8 @@ export function createAiUsage(store, { now = () => Date.now() } = {}) {
       const u = { prompt, completion, total };
       store.transaction(() => {
         add(u);
-        // Bump the daily bucket's TOKENS (the budget `allows` gates). The daily request count is
-        // `noteCall`'s job - counted per ATTEMPT, before the response - so 429s/timeouts/failures
-        // (real provider requests that carry no usage payload) are never missing from it.
-        const t = todayBucket();
-        usage.set(TODAY, { date: dayStr(now()), total: t.total + total, calls: t.calls });
+        usage.set(TODAY, { date: dayStr(now()), total: todayTotal() + total });
       });
-    },
-    /**
-     * Count one model REQUEST against today's requests/day view. Called at the chokepoint right
-     * before the provider call, so throttled (429) and failed requests count too - the display
-     * exists precisely to explain the days the provider starts rejecting.
-     */
-    noteCall() {
-      const t = todayBucket();
-      usage.set(TODAY, { date: dayStr(now()), total: t.total, calls: t.calls + 1 });
     },
     /**
      * Remember a provider throttle (a 429): what tripped (`type`, e.g. `UserByModelByDay`) and the
@@ -94,8 +80,6 @@ export function createAiUsage(store, { now = () => Date.now() } = {}) {
       const v = usage.get(LIMIT);
       return v ? { at: num(v.at), type: String(v.type ?? ''), retryAfterSec: num(v.retryAfterSec) } : undefined;
     },
-    /** Model calls made so far in the current server-local day (vs the provider's requests/day cap). */
-    todayCalls: () => todayBucket().calls,
     /** The running total, for display. */
     summary: read,
     /** Total tokens spent so far in the current server-local day (the daily-budget window). */

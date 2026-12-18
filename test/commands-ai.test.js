@@ -61,26 +61,6 @@ test('ai command: with a daily cap set, the status shows the budget and flags wh
   store.close();
 });
 
-test('ai command: the status shows the provider documented limits with today request count', async () => {
-  const ai = {
-    translate: async () => ({
-      commands: [{ command: 'ping', args: {} }],
-      usage: { prompt_tokens: 40, completion_tokens: 20, total_tokens: 60 },
-    }),
-  };
-  const provider = { tier: 'low', plan: 'free', rpm: 15, rpd: 150, tokensIn: 8000, tokensOut: 4000, concurrent: 5, docDate: '2026-07-04' };
-  const { store, handle } = setup({ ai, aiProvider: provider });
-  const chat = { sender: 'boss', level: 'group', chatId: 'g@g.us' };
-  await handle({ ...chat, text: 'jarvis fa un ping' }); // one model call today
-  const out = toPlain(await handle({ ...chat, text: 'jarvis ai' }));
-  assert.match(out, /Provider \(GitHub Models, low-tier model, Copilot free\)/);
-  assert.match(out, /today 1 \/ 150 requests/);
-  assert.match(out, /15\/min/);
-  assert.match(out, /8,000 in \/ 4,000 out tokens per request/);
-  assert.match(out, /documented 2026-07-04/);
-  store.close();
-});
-
 test('ai command: the status surfaces the last provider throttle (a 429)', async () => {
   const ai = { translate: async () => ({ commands: [], limit: { type: 'UserByModelByDay', retryAfterSec: 120 } }) };
   const { store, handle } = setup({ ai });

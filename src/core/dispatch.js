@@ -57,11 +57,11 @@ const REPEAT_MS = 60_000;
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, scheduler?: ReturnType<import('./scheduler.js').createScheduler>, ai?: { translate: (input: { text: string, tools: object[] }) => Promise<{ commands: Array<{ command: string, args: object }> } | null> }, aiDailyCap?: number, aiProvider?: object }} [opts]
+ * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, scheduler?: ReturnType<import('./scheduler.js').createScheduler>, ai?: { translate: (input: { text: string, tools: object[] }) => Promise<{ commands: Array<{ command: string, args: object }> } | null> }, aiDailyCap?: number }} [opts]
  *   `owner` is the one from the environment; without it the first `admin claim` takes the role.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, scheduler, ai, aiDailyCap = 0, aiProvider } = {}) {
+export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, scheduler, ai, aiDailyCap = 0 } = {}) {
   const admins = createAdmins({ owner, match: match ?? sameUser, store });
   if (!admins.hasOwner()) log.warn('no owner yet: the first person to send `admin claim` in a private chat becomes the owner');
   // Token accounting for every model call, so an admin can see what the AI layer costs. Storage-only; a
@@ -84,9 +84,6 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
       log.info('ai: daily token cap reached - skipping the model call', { cap: aiDailyCap });
       return [];
     }
-    // Count the ATTEMPT before the call: throttled (429) and failed requests are real provider
-    // requests too, and the requests/day view in `jarvis ai` exists for the days the provider rejects.
-    if (aiUsage) aiUsage.noteCall();
     let result;
     try {
       // The translator is best-effort and must never crash the deterministic bot: the production
@@ -218,17 +215,14 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
               labelOf: labeller(kb),
             }
           : undefined,
-        // AI accounting (read-only, for the `ai` command): the cumulative summary, today's spend
-        // (tokens + requests) vs the configured daily cap, the provider's documented limits (static,
-        // from the composition root), and the last provider throttle seen.
+        // AI accounting (read-only, for the `ai` command): the cumulative summary, today's
+        // spend vs the configured daily cap, and the last provider throttle seen.
         aiUsage: aiUsage
           ? {
               summary: () => aiUsage.summary(),
               today: () => aiUsage.today(),
-              todayCalls: () => aiUsage.todayCalls(),
               lastLimit: () => aiUsage.lastLimit(),
               cap: aiDailyCap,
-              provider: aiProvider,
               available: !!ai,
             }
           : undefined,

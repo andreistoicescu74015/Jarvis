@@ -271,9 +271,8 @@ export function createWhatsAppAdapter({
       return;
     }
     if (action === 'stop') {
-      // Terminal: another session took over (440), the account is blocked (403), or the session is
-      // unrecoverable (500). Reconnecting would fight the takeover or hammer a banned account, so we
-      // stay down and let the operator step in (the composition root keeps the process down).
+      // Terminal: another session took over (440) or the account is blocked (403). Reconnecting would
+      // fight the takeover or hammer a banned account, so we stay down and let the operator step in (the composition root keeps the process down).
       stopped = true;
       const reason = stopReason(statusCode);
       log.error('wa: fatal disconnect - not reconnecting', { statusCode, reason });

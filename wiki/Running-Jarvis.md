@@ -82,7 +82,7 @@ The service uses `restart: on-failure`: Docker starts the container again only w
 
 Keep this policy. With `always` or `unless-stopped`, Docker also restarts the container after the exits in the last row, and the bot would reconnect over and over to a session it has lost.
 
-Docker does not start an `on-failure` container when the host or the Docker daemon restarts. Have the host run `docker compose up -d` at startup. On Windows, `scripts/start.ps1` waits up to five minutes for Docker and then runs that command; register it in Task Scheduler with a logon trigger. Run it with PowerShell 7 (`pwsh`), because in Windows PowerShell 5.1 the script ends at the first check that finds Docker not ready.
+Docker does not start an `on-failure` container when the host or the Docker daemon restarts. Have the host run `docker compose up -d` at startup.
 
 ## Troubleshooting
 

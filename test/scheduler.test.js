@@ -45,7 +45,7 @@ test('scheduler: add rejects an over-long message and an over-full chat (bounded
 });
 
 test('scheduler: a one-time job fires once at its time, then is gone', async () => {
-  let now = 0;
+  const now = 0;
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   s.add({ chatId: 'A', when: 'in 1h', text: 'ping' });
   const sent = [];
@@ -58,7 +58,7 @@ test('scheduler: a one-time job fires once at its time, then is gone', async () 
 });
 
 test('scheduler: a repeating job reschedules to its next future slot (no storm for missed)', async () => {
-  let now = 0;
+  const now = 0;
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   s.add({ chatId: 'A', when: 'every 1h', text: 'tick' }); // first at 1h
   const sent = [];
@@ -71,7 +71,7 @@ test('scheduler: a repeating job reschedules to its next future slot (no storm f
 });
 
 test('scheduler: schedules persist; a job missed while down fires on the next tick', async () => {
-  let now = 0;
+  const now = 0;
   const store = createStore({ path: ':memory:' });
   createScheduler(store, { now: () => now }).add({ chatId: 'A', when: 'in 1h', text: 'missed' });
   // "Restart": a fresh scheduler over the same store still sees the persisted job.
@@ -82,7 +82,7 @@ test('scheduler: schedules persist; a job missed while down fires on the next ti
 });
 
 test('scheduler: cancel drops one job; a failed delivery still clears a one-time job', async () => {
-  let now = 0;
+  const now = 0;
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   const a = s.add({ chatId: 'A', when: 'in 1h', text: 'x' });
   assert.equal(s.cancel('#seq').ok, false); // the internal id counter is not a cancellable job
@@ -98,7 +98,7 @@ test('scheduler: cancel drops one job; a failed delivery still clears a one-time
 });
 
 test('scheduler: a failing repeating job advances instead of re-firing forever', async () => {
-  let now = 0;
+  const now = 0;
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   s.add({ chatId: 'A', when: 'every 1h', text: 'r' }); // first at 1h
   const boom = () => {
@@ -110,7 +110,7 @@ test('scheduler: a failing repeating job advances instead of re-firing forever',
 });
 
 test('scheduler: a job cancelled during its own delivery is not resurrected', async () => {
-  let now = 0;
+  const now = 0;
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   const a = s.add({ chatId: 'A', when: 'every 1h', text: 'r' }); // repeating -> would normally reschedule
   // deliver cancels the job mid-flight, as an inbound `schedule cancel` would (shared store).
@@ -120,7 +120,7 @@ test('scheduler: a job cancelled during its own delivery is not resurrected', as
 });
 
 test('scheduler: every due job fires in one tick (pacing is downstream, not here)', async () => {
-  let now = 0;
+  const now = 0;
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   s.add({ chatId: 'A', when: 'in 1h', text: '1' });
   s.add({ chatId: 'A', when: 'in 1h', text: '2' }); // both due at 1h
