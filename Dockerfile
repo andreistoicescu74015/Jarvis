@@ -4,15 +4,21 @@ FROM node:26-slim@sha256:733cc443cf6497f7bbaa3e522c0367f36a806b53713eae68cbc28bf
 ENV NODE_ENV=production
 WORKDIR /app
 
-# Production dependencies only - no dev deps, and no optional media deps (we send text).
+# Node has its own root certificates; the engine of the Copilot SDK reads the ones of the system.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+# Production dependencies only. The optional ones are the engine of the Copilot SDK for this platform.
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --omit=optional && npm cache clean --force
+RUN npm ci --omit=dev \
+  && rm -rf node_modules/@microsoft/copilot-sdk-linuxmusl-* \
+  && npm cache clean --force
 
 # Application source.
 COPY src ./src
 
 # Runtime data (auth session + sqlite) lives on a mounted volume, owned by `node`.
-RUN mkdir -p /app/data && chown -R node:node /app
+RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 VOLUME /app/data
 

@@ -6,6 +6,7 @@ import { createLogger } from './core/log.js';
 import { commands } from './commands/index.js';
 import { createStore } from './store/index.js';
 import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
+import { copilotFromEnv } from './ai/copilot.js';
 
 // No preset owner (mirrors production): claim the role in-session with `jarvis admin claim`, or set
 // JARVIS_OWNER=cli-user. The CLI sender is `cli-user`.
@@ -20,7 +21,7 @@ const lifecycle = {
 };
 const adapter = createCliAdapter();
 const app = createApp(adapter, {
-  handle: createDispatcher(registry, { owner: ownerFromEnv(process.env, { log }), store, log, lifecycle }),
+  handle: createDispatcher(registry, { owner: ownerFromEnv(process.env, { log }), store, log, lifecycle, ask: copilotFromEnv(process.env, log) }),
 });
 
 await app.start();
