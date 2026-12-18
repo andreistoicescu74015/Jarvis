@@ -295,7 +295,7 @@ export function createKb(db, { transaction, now }) {
       return walk.all(JSON.stringify(keys), depth).map(plain);
     },
 
-    /** Replace the teaching calendar. @param {Week[]} weeks */
+    /** Replace the numbered weeks. @param {Week[]} weeks */
     setWeeks(weeks) {
       transaction(() => {
         delWeeks.run();

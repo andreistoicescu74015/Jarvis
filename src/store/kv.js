@@ -1,7 +1,7 @@
 /**
  * Namespaced key-value repository over the sqlite engine. Keys live under a
  * namespace (`ns`), one for each module that stores something; values are stored as JSON.
- * No SQL leaves `src/store` (ADR-0002).
+ * No SQL leaves `src/store`.
  *
  * @param {import('node:sqlite').DatabaseSync} db
  */

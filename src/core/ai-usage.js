@@ -1,7 +1,7 @@
 /**
  * AI token accounting: record the token usage the model API reports for each `translate` call -
  * so an admin can SEE what the AI layer costs. Storage-only and best-effort: a missing or token-less usage payload records nothing and
- * never throws. Lives behind the KV store like the scheduler (ADR-0002).
+ * never throws. Lives behind the KV store like the scheduler.
  *
  * The running total is `{ calls, prompt, completion, total, since }`, stored under `*` in the
  * `ai-usage` namespace. A separate self-resetting `#today` bucket holds the current local day's total,

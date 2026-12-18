@@ -1,5 +1,5 @@
 /**
- * Calendar arithmetic on 'YYYY-MM-DD' strings, and the numbering of the teaching weeks.
+ * Calendar arithmetic on 'YYYY-MM-DD' strings, and the numbering of weeks.
  *
  * A date is computed as its midnight in UTC, where every day has 24 hours. In local time the two
  * daylight-saving days have 23 and 25, and adding days across them can land on the wrong date.
@@ -40,11 +40,11 @@ export function weekdayOf(date) {
 }
 
 /**
- * Number the teaching weeks. A week whose Monday to Friday all fall in breaks gets no number and the
- * count goes on after it; a week with at least one day outside the breaks is a teaching week.
+ * Number the weeks. A week whose Monday to Friday all fall in breaks gets no number and the
+ * count goes on after it; a week with at least one day outside the breaks counts.
  *
  * @param {string} firstMonday
- * @param {number} count  How many teaching weeks to number.
+ * @param {number} count  How many weeks to number.
  * @param {{ from: string, to: string }[]} breaks  Both ends included; breaks may touch or overlap.
  * @returns {import('./types.js').Week[]}
  */
@@ -62,7 +62,7 @@ export function buildWeeks(firstMonday, count, breaks) {
 /**
  * @param {string} date
  * @param {import('./types.js').Week[]} weeks
- * @returns {number | undefined} The teaching week the date is in, Saturday and Sunday included.
+ * @returns {number | undefined} The number of the week the date is in, Saturday and Sunday included.
  */
 export function weekOf(date, weeks) {
   return weeks.find((w) => w.monday <= date && date <= addDays(w.monday, 6))?.n;
@@ -71,7 +71,7 @@ export function weekOf(date, weeks) {
 /**
  * @param {number} n
  * @param {import('./types.js').Week[]} weeks
- * @returns {{ from: string, to: string } | undefined} Monday to Sunday of teaching week `n`.
+ * @returns {{ from: string, to: string } | undefined} Monday to Sunday of week `n`.
  */
 export function weekDates(n, weeks) {
   const week = weeks.find((w) => w.n === n);

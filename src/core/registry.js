@@ -1,5 +1,5 @@
 /**
- * One declared parameter of a command - the bridge to AI tool-use (ADR-0005). Order matters:
+ * One declared parameter of a command - the bridge to AI tool-use. Order matters:
  * rebuilding a command line appends each value in declaration order, so optional and variadic
  * params come last. From this we both generate the tool's JSON-Schema (for the model to fill) and
  * reconstruct the canonical command the deterministic dispatcher then runs - so AI never bypasses
@@ -22,7 +22,7 @@
  * @property {string} summary                    One line, shown by `help`.
  * @property {string} [usage]                    Optional usage hint.
  * @property {string} [man]                      Optional long-form help, shown by `man`.
- * @property {Param[]} [params]                  Ordered parameter schema - the AI-tools bridge (ADR-0005); see Param above.
+ * @property {Param[]} [params]                  Ordered parameter schema - the AI-tools bridge; see Param above.
  * @property {string[]} [requires]               ctx capabilities the command needs (e.g. ['store']); the dispatcher reports it unavailable when one is missing.
  * @property {boolean | ((args: string[]) => boolean)} [confirm]  Destructive: the AI translator never auto-runs it - the user must type it (typing is the confirmation). `true` marks the whole command destructive; a predicate `(args) => boolean` marks only certain subcommands (e.g. only `schedule clear`, not `schedule list`).
  * @property {import('./scope.js').Scope} [scope] Optional permission requirements.

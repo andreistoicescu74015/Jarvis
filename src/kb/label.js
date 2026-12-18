@@ -6,13 +6,13 @@ import { fold } from './fold.js';
  */
 
 const ASSESSMENT = new Set(['test', 'tema', 'colocviu', 'examen', 'proiect', 'quiz', 'partial', 'restanta', 'referat']);
-const ACTIVITY = new Set(['curs', 'lab', 'laborator', 'seminar', 'consultatii', 'pregatire', 'recuperare', 'prezentare']);
+const ACTIVITY = new Set(['sedinta', 'intalnire', 'raport', 'eveniment', 'inscriere', 'plata', 'formular', 'curs', 'lab', 'laborator', 'seminar', 'consultatii', 'pregatire', 'recuperare', 'prezentare']);
 
 /** The kinds of thing a subject usually has, whether or not anything was announced about them. */
 export const TYPES = [...ASSESSMENT, ...ACTIVITY];
 
 // Keys have no diacritics; these are the usual words that need them back.
-const SPELLED = { partial: 'parțial', restanta: 'restanță', consultatii: 'consultații', pregatire: 'pregătire', marire: 'mărire', contestatii: 'contestații', informatii: 'informații' };
+const SPELLED = { sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', partial: 'parțial', restanta: 'restanță', consultatii: 'consultații', pregatire: 'pregătire', marire: 'mărire', contestatii: 'contestații', informatii: 'informații' };
 
 // Subject names are acronyms (MN, TAIS, POO) up to this length; a longer one is a word.
 const ACRONYM_MAX = 4;

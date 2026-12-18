@@ -3,7 +3,7 @@
  * bot's first proactive output - a chat's authority schedules a message and the bot
  * posts it with no inbound trigger (the opt-in proactive posting the design allows).
  *
- * Pure over the KV store (ADR-0002): a job is one KV entry, so
+ * Pure over the KV store: a job is one KV entry, so
  * schedules survive restarts and no SQL table is needed. The clock (`now`) is injected
  * and delivery is an injected callback (`deliver(chatId, text)`), so the core never
  * imports an adapter and the whole thing is unit-testable without a live connection.

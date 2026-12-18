@@ -75,9 +75,9 @@ test('anunt lista: a long list shows the newest', async () => {
   store.close();
 });
 
-test('anunt saptamani: sets the teaching weeks, and refuses what cannot be a calendar', async () => {
+test('anunt saptamani: sets the numbered weeks, and refuses what cannot be a calendar', async () => {
   const { store, say } = setup();
-  assert.match(await say('jarvis anunt saptamani'), /Nu știu săptămânile/);
+  assert.match(await say('jarvis anunt saptamani'), /Nu am încă un calendar al săptămânilor/);
   assert.match(await say('jarvis anunt saptamani 28.09.2026 14 21.12.2026-10.01.2027'), /săptămâna 13 \(11-17 ianuarie/);
   assert.equal(store.kb.weeks().length, 14);
   for (const bad of ['29.09.2026 14', '28.09.2026', '28.09.2026 99', '28.09.2026 14 10.01.2027-21.12.2026', 'x 14']) {

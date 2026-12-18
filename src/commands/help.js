@@ -26,7 +26,7 @@ export default {
     // The full list is grouped by who a command is for, not alphabetical: someone reading `help` for
     // the first time should meet what anyone can use before the admin switches.
     const out = [`I'm Jarvis. In a group, start with ${code('jarvis')} or @mention me; in a private chat, just write.`];
-    if (ctx.kb?.kb.heads().length) out.push(`Întreabă-mă despre anunțuri, de exemplu ${code('jarvis când e testul la mn?')}`);
+    if (ctx.kb?.kb.heads().length) out.push(`Întreabă-mă despre anunțuri, de exemplu ${code('jarvis când e ședința la atlas?')}`);
     const open = cmds.filter((c) => !c.scope?.admin);
     const admin = cmds.filter((c) => c.scope?.admin);
     if (open.length) out.push(b('Commands'), bullet(open.map(line)));

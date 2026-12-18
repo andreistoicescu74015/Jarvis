@@ -1,7 +1,7 @@
 /**
- * Ordered, idempotent schema migrations, tracked with SQLite's `PRAGMA user_version`
- * (ADR-0004). Each entry is one forward step; the runner applies only the steps the
- * database has not seen yet, so calling `migrate` again is a no-op.
+ * Ordered, idempotent schema migrations, tracked with SQLite's `PRAGMA user_version`.
+ * Each entry is one forward step; the runner applies only the steps the database has not seen yet, so
+ * calling `migrate` again is a no-op.
  */
 
 /** @type {Array<(db: import('node:sqlite').DatabaseSync) => void>} */

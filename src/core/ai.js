@@ -5,7 +5,7 @@ import { nullLogger } from './log.js';
  * available command tools (a chain of one or more, in order). It is the ONLY non-deterministic part
  * of the system and is deliberately thin and best-effort: any failure - no token, network error,
  * timeout, an unexpected shape - resolves to no commands, so the deterministic bot is
- * never blocked by the AI (ADR-0003). The model only PROPOSES commands; the dispatcher still
+ * never blocked by the AI. The model only PROPOSES commands; the dispatcher still
  * authorizes and runs each one. `fetchImpl` is injectable so tests stay offline.
  *
  * The provider is a config triple (baseUrl / token / model): GitHub Models today, swappable
