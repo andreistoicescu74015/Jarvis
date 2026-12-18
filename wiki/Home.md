@@ -6,7 +6,7 @@ It is in development as the administrative assistant of one university student s
 
 - [Running Jarvis](Running-Jarvis): settings, first pairing, health check, restarts, troubleshooting, backup and restore.
 - [Commands](Commands): the two roles, what each can do, and how a group is activated.
-- [Knowledge base](Knowledge-base): how admins record announcements.
+- [Knowledge base](Knowledge-base): how to ask about announcements, and how admins record them.
 - [WhatsApp adapter](WhatsApp-adapter): how a message enters and leaves the bot.
 - [WhatsApp text formatting](WhatsApp-text-formatting): the formatting WhatsApp renders and how replies produce it.
 - [Baileys notes](Baileys-notes): identities, the Baileys behavior Jarvis depends on, and the stored WhatsApp session.

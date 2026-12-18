@@ -15,9 +15,8 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the branch / commit / PR flow.
 ## Status
 
 Jarvis connects to a dedicated WhatsApp account, answers `jarvis <command>` and @mentions, posts
-scheduled messages, and runs unattended in Docker. It is being rebuilt as the administrative assistant
-of a university student series: admins record the organizational information, and anyone asks for it.
-Admins can record announcements; answering questions from them comes next.
+scheduled messages, and runs unattended in Docker. It is the administrative assistant of a
+university student series: admins record the announcements, and anyone asks about them.
 
 ## Commands
 
@@ -29,6 +28,7 @@ ones. Being an admin of a WhatsApp group grants nothing.
 
 **Everyone**
 
+- `jarvis când e testul la mn?` - ask about an announcement, in plain Romanian.
 - `jarvis ping` - check the bot is alive.
 - `jarvis help` / `jarvis man <command>` - list the commands / explain one.
 - `jarvis whoami` - show who you are and the id Jarvis knows you by.

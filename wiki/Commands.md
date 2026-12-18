@@ -17,6 +17,7 @@ The last admin cannot be removed, because with no admin left anyone could claim 
 
 | Command | What it does |
 | --- | --- |
+| `jarvis <question>` | Answers from the announcements. See [Knowledge base](Knowledge-base#asking). |
 | `jarvis ping` | Answers `pong`. |
 | `jarvis help` | Lists the commands you can run. |
 | `jarvis man <command>` | Explains one command. |

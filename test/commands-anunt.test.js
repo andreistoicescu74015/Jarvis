@@ -13,12 +13,12 @@ function setup(opts = {}) {
   return { store, say };
 }
 
-test('anunt: preview, confirmation, undo', async () => {
+test('anunt: preview, confirmation, question, undo', async () => {
   const { store, say } = setup();
   assert.match(await say('jarvis anunț\nadd mn/tema\nkind: deadline\ntext: Se trimite pe Moodle.'), /1\. Adaug la Tema MN[\s\S]*jarvis da/);
-  assert.equal(store.kb.heads().length, 0);
+  assert.doesNotMatch(await say('jarvis tema mn', 'student'), /Moodle/);
   assert.match(await say('jarvis da!'), /Am salvat\./);
-  assert.equal(store.kb.heads()[0].text, 'Se trimite pe Moodle.');
+  assert.match(await say('jarvis ce tema e la mn?', 'student'), /Se trimite pe Moodle/);
   assert.match(await say('jarvis anunt undo'), /Am anulat ultima salvare:\nadd mn\/tema/);
   assert.equal(store.kb.heads().length, 0);
   store.close();
@@ -84,5 +84,37 @@ test('anunt saptamani: sets the teaching weeks, and refuses what cannot be a cal
     assert.match(await say(`jarvis anunt saptamani ${bad}`), /Prima zi trebuie să fie luni/, bad);
   }
   assert.equal(store.kb.weeks().length, 14);
+  store.close();
+});
+
+test('questions: a Romanian sentence that starts like a command is a question', async () => {
+  const { store, say } = setup();
+  await say('jarvis anunt\nadd drive\nurl: Drive = https://example.org/d');
+  await say('jarvis da');
+  for (const who of ['student', 'boss']) {
+    assert.match(await say('jarvis ai linkul de la drive?', who), /example\.org\/d/, who);
+    assert.match(await say('jarvis da-mi linkul de drive', who), /example\.org\/d/, who);
+  }
+  assert.match(await say('jarvis help', 'student'), /Întreabă-mă despre anunțuri/);
+  assert.match(await say('jarvis nu stiu ce sa fac', 'student'), /Nu am găsit nimic despre asta în anunțuri/);
+  assert.match(await say('jarvis ai'), /No AI provider|Natural-language|AI/i); // alone it is still the command
+  store.close();
+});
+
+test('questions: the knowledge base answers before the AI is asked, and an inactive group stays silent', async () => {
+  const calls = [];
+  const ai = { translate: async ({ text }) => { calls.push(text); return { commands: [] }; } };
+  const { store, say } = setup({ ai, requireActivation: true });
+  await say('jarvis anunt\nadd mn/tema\ntext: Pe Moodle.');
+  await say('jarvis da');
+  assert.match(await say('jarvis tema la mn', 'student'), /Pe Moodle/);
+  assert.deepEqual(calls, []);
+  assert.equal(await say('jarvis tema la mn', 'student', { level: 'group', chatId: 'g@g.us' }), '');
+  store.close();
+});
+
+test('questions: without anything recorded the bot answers as before', async () => {
+  const { store, say } = setup();
+  assert.match(await say('jarvis cand e testul la mn', 'student'), /didn't catch a command/);
   store.close();
 });

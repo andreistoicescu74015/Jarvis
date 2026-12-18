@@ -9,8 +9,10 @@ import { toolCatalog, toCommandLine } from './tools.js';
 import { isMisuse } from './reply.js';
 import { closest } from './closest.js';
 import { dayOf } from '../kb/calendar.js';
+import { answer } from '../kb/answer.js';
 import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
+import { isEverydayWord } from '../kb/label.js';
 import { labeller } from '../kb/present.js';
 
 // Upper bound on how many commands one natural-language prompt may run. The model is the only
@@ -338,7 +340,15 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
 
     // As typed on a phone: `anunț` is `anunt` and `da!` is `da`.
     const known = registry.get(command) ?? registry.get(fold(command).replace(/[.,!?]+$/, ''));
-    if (known) return runOne(known, command, args, rest); // a known command: run it directly
+    const question = rest ? `${command} ${rest}` : command;
+    // `ai`, `da` and `nu` take no arguments, and they are also how a Romanian sentence starts ("ai linkul
+    // de drive?"): with more words after them they are not the command.
+    const sentence = rest && isEverydayWord(command);
+    if (known && !sentence) return runOne(known, command, args, rest); // a known command: run it directly
+
+    // Not a command: a question for the knowledge base, before any guess at a mistyped command.
+    const reply = kb ? answer(question, kb, { today: today() }) : undefined;
+    if (reply) return reply;
 
     // A near-miss of a real command (a typo): suggest the correction deterministically - no LLM, and it
     // pre-empts the AI translation branch below (so a typo never costs a model call). Suggest, never
@@ -371,6 +381,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
     // Only a lone word reads as an attempted command. Anything longer is a sentence, and calling its
     // first word an unknown command ("Unknown command `cat`" for "cat e ceasul") is nonsense to the
     // reader - so a sentence gets the same friendly nudge the AI path gives when nothing maps.
+    if (rest && kb?.heads().length) return `Nu am găsit nimic despre asta în anunțuri. ${code(`${prefix} help`)} arată ce știu să fac.`;
     if (rest) return `I didn't catch a command in that. Try ${code(`${prefix} help`)} to see what I can do.`;
     return `Unknown command ${code(esc(command))}. Try ${code(`${prefix} help`)}.`;
   }

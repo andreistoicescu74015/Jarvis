@@ -26,6 +26,7 @@ export default {
     // The full list is grouped by who a command is for, not alphabetical: someone reading `help` for
     // the first time should meet what anyone can use before the admin switches.
     const out = [`I'm Jarvis. Address me with ${code('jarvis <command>')} or by @mentioning me.`];
+    if (ctx.kb?.kb.heads().length) out.push(`Întreabă-mă despre anunțuri, de exemplu ${code('jarvis când e testul la mn?')}`);
     const open = cmds.filter((c) => !c.scope?.admin);
     const admin = cmds.filter((c) => c.scope?.admin);
     if (open.length) out.push(b('Commands'), bullet(open.map(line)));
