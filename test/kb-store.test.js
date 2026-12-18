@@ -46,7 +46,6 @@ function withEntry(fields = { kind: 'event', text: 'versiunea 1' }) {
 const revise = (kb, lineage, change, fields, status = 'active') =>
   kb.batch({ ...META, source: `${change} #${lineage}` }, (tx) => tx.revise(lineage, change, fields, status));
 
-const lineagesFor = (kb, text) => kb.search(text).map((m) => m.lineage).sort();
 
 test('kb migration: a v1 database keeps its kv rows and gets the knowledge base', () => {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-kb-'));
@@ -258,73 +257,6 @@ test('kb heads: the current versions that are not retired, all or on some keys',
   assert.equal(kb.head(2).status, 'retired');
 });
 
-test('kb search: finds a word with or without diacritics, on either side', () => {
-  const { kb } = createStore();
-  kb.batch(META, (tx) => {
-    tx.ensureNode({ key: 'atlas', kind: 'subject', label: 'New office' });
-    tx.add('atlas', { text: 'Ședință de lucru', where: 'la birou' });
-    tx.add('atlas', { text: 'Sedinta de bilant', note: 'aduceți rapoartele' });
-    tx.add('atlas', { text: 'Ţinută oficială', urls: [{ label: 'Formular', url: 'https://example.org/f' }] });
-  });
-  assert.deepEqual(lineagesFor(kb, 'ședință'), [1, 2]);
-  assert.deepEqual(lineagesFor(kb, 'SEDINTA'), [1, 2]);
-  assert.deepEqual(lineagesFor(kb, 'şedinţă'), [1, 2]); // cedilla forms
-  assert.deepEqual(lineagesFor(kb, 'ținută'), [3]);
-  assert.deepEqual(lineagesFor(kb, 'birou sau formular'), [1, 3]); // place, link label; any word counts
-  assert.deepEqual(lineagesFor(kb, 'aduceti'), [2]); // note
-  assert.deepEqual(lineagesFor(kb, 'office'), [1, 2, 3]); // label of the node
-  assert.deepEqual(lineagesFor(kb, 'atlas'), [1, 2, 3]); // its key
-});
-
-test('kb search: words of three letters or more are prefixes, best match first, limited', () => {
-  const { kb } = createStore();
-  kb.batch(META, (tx) => {
-    tx.ensureNode({ key: 'orion', kind: 'subject', label: 'Orion' });
-    tx.add('orion', { text: 'invoice and other things said at the meeting about the budget' });
-    tx.add('orion', { text: 'invoice for the workshop' });
-    tx.add('orion', { text: 'receipt' });
-  });
-  assert.deepEqual(lineagesFor(kb, 'inv'), [1, 2]);
-  assert.deepEqual(lineagesFor(kb, 'nv'), []);
-  const ranked = kb.search('invoice workshop');
-  assert.deepEqual(ranked.map((m) => m.lineage), [2, 1]);
-  assert.ok(ranked[0].rank < ranked[1].rank);
-  assert.equal(kb.search('invoice workshop', { limit: 1 }).length, 1);
-});
-
-test('kb search: typed FTS5 syntax is text, never an error', () => {
-  const { kb } = withEntry({ text: 'sala X101' });
-  for (const hostile of [
-    '"sala',
-    '"sala" NEAR("x101" 3',
-    'sala* AND (((',
-    '(sala OR) NOT',
-    '^sala',
-    'text: sala',
-    '{text note} : sala',
-    '-sala + x101',
-    "sala'; DROP TABLE kb_entry; --",
-    'sala\u0000',
-    'sala \u{1E900} \u{1F600}', // a letter newer than the tokenizer, an emoji
-  ]) {
-    assert.deepEqual(lineagesFor(kb, hostile), [1], hostile);
-  }
-  for (const empty of ['', '   ', '?!... "" * ( ) :', undefined]) assert.deepEqual(kb.search(empty), []);
-  const long = Array.from({ length: 20_000 }, (_, i) => `w${i}`).join(' ');
-  assert.deepEqual(lineagesFor(kb, `${long} sala`), [1]);
-});
-
-test('kb search: follows the current version and forgets a retired entry', () => {
-  const { kb } = withEntry({ text: 'amfiteatru' });
-  revise(kb, 1, 'update', { text: 'workshop' });
-  assert.deepEqual(lineagesFor(kb, 'amfiteatru'), []);
-  assert.deepEqual(lineagesFor(kb, 'workshop'), [1]);
-  revise(kb, 1, 'retire', { text: 'workshop' }, 'retired');
-  assert.deepEqual(lineagesFor(kb, 'workshop'), []);
-  kb.undo(META);
-  assert.deepEqual(lineagesFor(kb, 'workshop'), [1]);
-});
-
 test('kb batch: a throw half way leaves nothing behind', () =>
   withFile((store, raw) => {
     const { kb } = store;
@@ -338,7 +270,7 @@ test('kb batch: a throw half way leaves nothing behind', () =>
         }),
       /boom/,
     );
-    assert.deepEqual([kb.nodes(), kb.aliases(), kb.heads(), kb.search('disparut')], [[], [], [], []]);
+    assert.deepEqual([kb.nodes(), kb.aliases(), kb.heads()], [[], [], []]);
     for (const table of ['kb_batch', 'kb_audit', 'kb_edge', 'kb_entry_time', 'kb_entry_group'])
       assert.equal(raw.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0, table);
     const { result } = kb.batch(META, (tx) => {
@@ -487,9 +419,8 @@ test('store: clearAll empties the knowledge base and its audit', () =>
 
     assert.equal(store.clearAll(), 4); // one kv row and three entry versions
     const tables = raw.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'kb!_%' ESCAPE '!'").all();
-    for (const { name } of tables.filter((t) => !t.name.startsWith('kb_fts')))
+    for (const { name } of tables)
       assert.equal(raw.prepare(`SELECT count(*) AS n FROM ${name}`).get().n, 0, name);
-    assert.deepEqual(kb.search('unu'), []);
 
     assert.equal(fill().lineage, 1);
     assert.throws(() => raw.exec('DELETE FROM kb_audit'), /append-only/); // the guard is back

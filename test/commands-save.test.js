@@ -125,9 +125,9 @@ test('questions: the answer is the same in every chat', async () => {
   store.close();
 });
 
-test('questions: without anything recorded the bot answers as before', async () => {
+test('questions: with nothing saved, the bot says so', async () => {
   const { store, say } = setup();
-  assert.match(await say('jarvis when is the atlas review', 'guest'), /didn't catch a command/);
+  assert.equal(await say('jarvis when is the atlas review', 'guest'), 'Nothing is saved about review.');
   store.close();
 });
 

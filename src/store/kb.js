@@ -108,14 +108,6 @@ export function createKb(db, { transaction, now }) {
   const insGroup = db.prepare('INSERT INTO kb_entry_group (entry, pos, name) VALUES (?, ?, ?)');
   const insLink = db.prepare('INSERT INTO kb_entry_link (entry, pos, label, url) VALUES (?, ?, ?, ?)');
 
-  const selMatches = db.prepare(
-    'SELECT rowid AS lineage, rank FROM kb_fts WHERE kb_fts MATCH ? ORDER BY rank LIMIT ?',
-  );
-  const delMatch = db.prepare('DELETE FROM kb_fts WHERE rowid = ?');
-  const insMatch = db.prepare(
-    'INSERT INTO kb_fts (rowid, key, label, place, text, note, links) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  );
-
   const insBatch = db.prepare('INSERT INTO kb_batch (by, chat_id, source, at, undoes) VALUES (?, ?, ?, ?, ?)');
   const selUndoable = db.prepare(`
     SELECT id, source FROM kb_batch b
@@ -146,8 +138,7 @@ export function createKb(db, { transaction, now }) {
 
   /** Write the version that follows `current`, or the first one of a new entry on `key`. */
   function writeVersion(batchId, current, key, change, fields, status) {
-    const on = node(key);
-    if (!on && status !== 'retired') throw new Error(`there is no node ${key}`);
+    if (status !== 'retired' && !node(key)) throw new Error(`there is no node ${key}`);
     const lineage = current?.lineage ?? selNextLineage.get().lineage;
     const { lastInsertRowid: id } = insEntry.run(
       batchId,
@@ -181,11 +172,6 @@ export function createKb(db, { transaction, now }) {
     for (const [pos, name] of (fields.groups ?? []).entries()) insGroup.run(id, pos, name);
     for (const [pos, { label, url }] of (fields.urls ?? []).entries()) insLink.run(id, pos, label, url);
 
-    delMatch.run(lineage);
-    if (status !== 'retired') {
-      const links = (fields.urls ?? []).map((u) => u.label).join(' ');
-      insMatch.run(lineage, key, on.label, fields.where ?? null, fields.text ?? null, fields.note ?? null, links);
-    }
     const written = head(lineage);
     audit(batchId, 'entry', current, written);
     return written;
@@ -326,22 +312,6 @@ export function createKb(db, { transaction, now }) {
     },
 
     /**
-     * Find the entries that hold any word of a text someone typed. A word of three letters or more also
-     * finds the words it begins.
-     *
-     * @param {string} text
-     * @param {{ limit?: number }} [opts]
-     * @returns {{ lineage: number, rank: number }[]} best first; the lower the rank, the better.
-     */
-    search(text, { limit = 10 } = {}) {
-      // Only quoted letters and digits reach MATCH, so nothing typed is read as FTS5 syntax.
-      const words = new Set(fold(text).match(/[\p{L}\p{N}]+/gu));
-      if (!words.size) return [];
-      const query = [...words].map((w) => (w.length > 2 ? `"${w}"*` : `"${w}"`)).join(' OR ');
-      return selMatches.all(query, limit).map(plain);
-    },
-
-    /**
      * Run `fn` as one atomic, undoable change. `fn` is synchronous, and the only place that can write.
      *
      * @template T
@@ -413,7 +383,6 @@ export function wipeKb(db) {
   db.exec('DROP TRIGGER kb_audit_no_delete; DELETE FROM kb_audit;');
   db.exec(guard);
   db.exec(`
-    DELETE FROM kb_fts;
     DELETE FROM kb_entry_time;
     DELETE FROM kb_entry_link;
     DELETE FROM kb_entry_group;

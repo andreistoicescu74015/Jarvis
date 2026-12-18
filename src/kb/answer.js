@@ -1,69 +1,58 @@
 import { b, esc, i } from '../core/format.js';
+import { means, readQuestion, sameWord } from './asked.js';
 import { addDays, dayOf, weekDates, weekOf, weekdayOf } from './calendar.js';
 import { fold } from './fold.js';
-import { isEverydayWord, spelled, TYPES } from './label.js';
+import { isEverydayWord, KINDS, spelled } from './label.js';
 import { dayText, labeller, rangeText, slotText } from './present.js';
-import { isQuestionWord, languageOf, WORDS } from './words.js';
+import { languageOf, WORDS } from './words.js';
 
 /**
  * Answer a question from the knowledge base, in the language it was asked in and without a language model:
- * find what it names (a subject, a kind of activity, a group, a time), keep the entries that fit, and
- * print them as the admins recorded them. Nothing is inferred, so an answer is never more certain than its source.
+ * keep the entries that fit what it names, and print them as the admins recorded them. Nothing is inferred,
+ * so an answer is never more certain than its source. What the base does not have is said first, before
+ * anything that is only close.
  */
 
 const SHOWN = 5; // entries in one answer; more than that no longer reads as an answer
+const SHOWN_OF_A_DAY = 10; // but a day or a week is asked about to see all of it
+const ASKED = 500; // characters of a question that are read
 const EXCERPT = 300; // characters of a text when the answer has more than one entry
 
-/** The part of a word its endings do not change: "factura" and "facturile" share "factur". */
-const stem = (w) => (w.length > 3 ? w.replace(/(i|e|a|u)+$/, '') : w);
+const wordsOf = (text) => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
-/** Whether `word` from a question is an inflected form of `name`. */
-function sameWord(word, name) {
-  if (word === name) return true;
-  const s = stem(name);
-  return s.length >= 3 && !/\d/.test(name) && word.startsWith(s) && word.length - s.length <= 5;
-}
-
-const wordsOf = (text) => text.split(/[^\p{L}\p{N}/]+/u).filter(Boolean);
-
-/** Where `name` (one or more words) starts in the question, or -1. */
-function find(words, name) {
-  const parts = name.split(/[\s-]+/);
-  return words.findIndex((_, at) => parts.every((p, n) => words[at + n] !== undefined && sameWord(words[at + n], p)));
-}
-
-/** The nodes the question names, by key, alias or label. The longest name wins over a part of it. */
-function namedKeys(question, words, kb) {
-  const asTyped = wordsOf(question);
-  const forms = kb.aliases().map((a) => ({ form: a.form, key: a.key, exact: a.exact }));
+/** What subjects are called: their key, their label and their other names. */
+function namesOf(kb) {
+  const names = kb.aliases();
   for (const n of kb.nodes()) {
     if (n.key.includes('/')) continue;
-    for (const form of new Set([n.key.replace(/-/g, ' '), fold(n.label)])) forms.push({ form, key: n.key, exact: isEverydayWord(form) });
+    for (const form of new Set([n.key.replace(/-/g, ' '), fold(n.label)])) names.push({ form, key: n.key, exact: isEverydayWord(form) });
   }
-  const hits = forms
-    .map((f) => ({ ...f, size: f.form.split(' ').length, at: f.exact ? asTyped.indexOf(f.form.toUpperCase()) : find(words, fold(f.form)) }))
-    .filter((f) => f.at >= 0);
-  const longest = Math.max(0, ...hits.map((h) => h.size));
-  return [...new Set(hits.filter((h) => h.size === longest || longest === 1).map((h) => h.key))];
+  return names;
 }
 
-const DAY_WORDS = [['luni', 'monday'], ['marti', 'tuesday'], ['miercuri', 'wednesday'], ['joi', 'thursday'], ['vineri', 'friday'], ['sambata', 'saturday'], ['duminica', 'sunday']];
+/** 'report-2' is the report number 2. */
+function kindOf(entry) {
+  const [, name = '', number] = /^(.*?)(?:-(\d+))?$/.exec(entry.key.split('/')[1] ?? '');
+  return { name, number };
+}
 
-/** The days the question is about, as a range, or undefined when it names none. */
-function askedRange(text, words, { weeks, today }) {
-  const week = (n) => weekDates(n, weeks);
-  const numbered = text.match(/\b(?:saptamana|sapt|week)\s+(\d{1,2})\b/);
-  if (numbered) return week(Number(numbered[1]));
-  const monday = addDays(today, 1 - weekdayOf(today));
-  if (/\b(saptamana (viitoare|urmatoare)|next week)\b/.test(text)) return { from: addDays(monday, 7), to: addDays(monday, 13) };
-  if (/\b(saptamana (asta|aceasta|curenta)|this week)\b/.test(text)) return { from: today, to: addDays(monday, 6) };
-  const on = (date) => ({ from: date, to: date });
-  const says = (...any) => any.some((w) => words.includes(w));
-  if (says('azi', 'astazi', 'today')) return on(today);
-  if (says('poimaine')) return on(addDays(today, 2));
-  if (says('maine', 'tomorrow')) return on(addDays(today, 1));
-  const day = DAY_WORDS.findIndex((names) => says(...names));
-  return day < 0 ? undefined : on(addDays(today, (day + 1 - weekdayOf(today) + 7) % 7));
+/** The kinds of thing to look for in a question: the usual ones, and the others that entries are about. */
+function kindsOf(entries) {
+  const inUse = entries.map((e) => kindOf(e).name).filter((name) => name && !KINDS.some((names) => names.some((n) => means(name, n))));
+  return [...KINDS.map((names) => names[0]), ...new Set(inUse)];
+}
+
+/** "exam" is any exam, "report 2" only that one, and "training" also a safety-training. */
+const isKind = (entry, { name, number }) => {
+  const kind = kindOf(entry);
+  return (!number || kind.number === number) && (kind.name === name || kind.name.split('-').some((part) => part && means(part, name)));
+};
+
+/** The name of a kind as the reader would say it. */
+function kindText({ name, typed, number }, lang) {
+  const names = KINDS.find((n) => n[0] === name);
+  const said = names?.find((n) => sameWord(fold(typed), n)) ?? names?.[lang === 'en' ? 0 : 1] ?? name;
+  return `${spelled(said)}${number ? ` ${number}` : ''}`;
 }
 
 /** The first and last day a time covers; undefined when it has no date yet. */
@@ -75,17 +64,33 @@ function span(slot, weeks) {
   return from && to ? { from: from.from, to: to.to } : undefined;
 }
 
-function inRange(slot, range, weeks) {
-  if (slot.type === 'weekly') {
-    for (let d = range.from; d <= range.to; d = addDays(d, 1)) if (weekdayOf(d) === slot.weekday && weekOf(d, weeks)) return true;
-    return false;
-  }
+/** Whether a day falls between two numbered weeks, where what happens every week does not. */
+const isBreak = (day, weeks) => weeks.length > 0 && weeks[0].monday <= day && day <= weeks.at(-1).monday && !weekOf(day, weeks);
+
+/** The first day from `from` on that a weekly time takes place, at the latest on `to`. */
+function nextWeekly(slot, from, to, weeks) {
+  for (let d = addDays(from, (slot.weekday - weekdayOf(from) + 7) % 7); d <= to; d = addDays(d, 7)) if (!isBreak(d, weeks)) return d;
+  return undefined;
+}
+
+/** Whether a time of an entry is in the asked one. */
+function isIn(slot, time, entry, weeks) {
+  if (time.week && slot.type === 'week' && slot.weekFrom <= time.week && time.week <= slot.weekTo) return true;
+  if (!time.from) return false;
+  if (slot.type === 'weekly') return !!nextWeekly(slot, time.from, entry.until && entry.until < time.to ? entry.until : time.to, weeks);
   const s = span(slot, weeks);
-  return !!s && s.from <= range.to && s.to >= range.from;
+  return !!s && s.from <= time.to && s.to >= time.from;
 }
 
 /** '101/1' concerns group 101, and the whole of 101 concerns '101/1'. */
 const concerns = (groups, asked) => !groups?.length || asked.some((a) => groups.some((g) => g === a || g.startsWith(`${a}/`) || a.startsWith(`${g}/`)));
+
+/** The entries meant for the groups, each with only the times that are for them. */
+const forGroups = (entries, groups) =>
+  entries
+    .filter((e) => concerns(e.groups, groups))
+    .map((e) => (e.when ? { ...e, when: e.when.filter((s) => concerns(s.groups, groups)) } : e))
+    .filter((e) => !e.when || e.when.length);
 
 /** Whether every dated time of an entry is behind us. */
 function isPast(entry, { weeks, today }) {
@@ -93,16 +98,37 @@ function isPast(entry, { weeks, today }) {
   return spans.length > 0 && spans.every((s) => s && s.to < today);
 }
 
-function firstDay(entry, weeks) {
-  return (entry.when ?? []).map((s) => span(s, weeks)?.from).filter(Boolean).sort()[0] ?? '9999';
+/** Sorts by day, then by hour. What lasts a whole week comes after what has an hour on the same day. */
+function order(entry, from, weeks) {
+  const starts = (entry.when ?? []).map((s) => {
+    const day = s.type === 'weekly' ? nextWeekly(s, from, addDays(from, 60), weeks) : span(s, weeks)?.from;
+    return day && `${day < from && s.type === 'week' ? from : day} ${s.type === 'week' ? '~' : (s.start ?? '')}`;
+  });
+  return starts.filter(Boolean).sort()[0] ?? '~';
+}
+
+/**
+ * The entries that mention the words of a question. One that has them all is a match; failing that, one that
+ * has a word in its name. A word that is only somewhere in a text proves little on its own.
+ */
+function mentioning(entries, words, labelOf) {
+  if (!words.length) return [];
+  const has = (tokens, word) => tokens.some((t) => sameWord(word, t) || sameWord(t, word));
+  const scored = entries.map((entry) => {
+    const name = wordsOf([entry.key, labelOf(entry.key), ...(entry.urls ?? []).map((u) => u.label)].join(' '));
+    const text = wordsOf([entry.text, entry.note, entry.where].filter(Boolean).join(' '));
+    const inName = words.filter((w) => has(name, w) || (w.length > 2 && name.some((t) => t.startsWith(w)))).length;
+    return { entry, inName, all: words.every((w) => has(name, w) || has(text, w) || (w.length > 2 && name.some((t) => t.startsWith(w)))) };
+  });
+  const full = scored.filter((s) => s.all);
+  return (full.length ? full : scored.filter((s) => s.inName)).sort((x, y) => y.inName - x.inName).map((s) => s.entry);
 }
 
 const excerpt = (text) => (text.length > EXCERPT ? `${text.slice(0, EXCERPT).replace(/\s+\S*$/, '')} [...]` : text);
 
 function entryText(entry, cal, labelOf, alone) {
-  const past = isPast(entry, cal);
   const w = WORDS[cal.lang];
-  const state = entry.status === 'cancelled' ? ` - ${w.cancelled}` : past ? ` (${w.past})` : '';
+  const state = entry.status === 'cancelled' ? ` - ${w.cancelled}` : isPast(entry, cal) ? ` (${w.past})` : '';
   const out = [`${b(esc(labelOf(entry.key)))}${state}`];
   if (entry.when) out.push(`${w.when}: ${entry.when.map((s) => slotText(s, cal)).join('; ')}`);
   if (entry.where) out.push(`${w.where}: ${esc(entry.where)}`);
@@ -116,88 +142,93 @@ function entryText(entry, cal, labelOf, alone) {
 }
 
 /**
- * What kinds of thing a question asks for: "testul" is any test, "testul 2" only test-2.
- *
- * @returns {{ name: string, fits: (type: string | undefined) => boolean }[]}
- */
-function askedTypes(words, entries) {
-  const inUse = entries.map((e) => e.key.split('/')[1]?.replace(/-\d+$/, '')).filter(Boolean);
-  return [...new Set([...TYPES, ...inUse])].flatMap((base) => {
-    const at = find(words, base);
-    if (at < 0) return [];
-    const number = /^\d{1,2}$/.exec(words[at + base.split('-').length] ?? '')?.[0];
-    const name = number ? `${base}-${number}` : base;
-    return [{ name, fits: (type) => type === name || (!number && type?.replace(/-\d+$/, '') === base) }];
-  });
-}
-
-/** Entries on the nodes linked to the ones asked about, for a subject with nothing of its own. */
-function nearby(about, entries, kb) {
-  const near = new Set(kb.neighbours(about).map((n) => n.key));
-  return entries.filter((e) => near.has(e.key));
-}
-
-/**
  * @param {string} question   The message without the bot's name.
  * @param {ReturnType<import('../store/kb.js').createKb>} kb
  * @param {{ today: string }} opts
  * @returns {string | undefined}  undefined when the question names nothing the base knows.
  */
 export function answer(question, kb, { today }) {
-  const cal = { weeks: kb.weeks(), today, lang: languageOf(question) };
+  const weeks = kb.weeks();
+  const said = question.slice(0, ASKED);
+  const cal = { weeks, today, lang: languageOf(said) };
   const w = WORDS[cal.lang];
   const labelOf = labeller(kb);
-  const text = fold(question);
-  const words = wordsOf(text);
-  const range = askedRange(text, words, cal);
-  const groups = [...text.matchAll(/\b(\d{3})(?:\s?\/\s?(\d))?\b/g)].map((m) => (m[2] ? `${m[1]}/${m[2]}` : m[1]));
-  const deadlines = words.some((w) => w.startsWith('deadline') || w.startsWith('termen'));
+  const entries = kb.heads().filter((e) => !e.until || e.until >= today);
+  const groupsInUse = new Set(entries.flatMap((e) => [...(e.groups ?? []), ...(e.when ?? []).flatMap((s) => s.groups ?? [])]));
+  const asked = readQuestion(said, { today, names: namesOf(kb), kinds: kindsOf(entries), groups: groupsInUse });
+  const { about, kinds, groups, deadlines } = asked;
+  const time = asked.time?.week ? { ...asked.time, ...weekDates(asked.time.week, weeks) } : asked.time;
+  const others = asked.others.map((o) => o.word);
 
-  let entries = kb.heads().filter((e) => !e.until || e.until >= today);
-  if (groups.length) {
-    entries = entries
-      .filter((e) => concerns(e.groups, groups))
-      .map((e) => (e.when ? { ...e, when: e.when.filter((s) => concerns(s.groups, groups)) } : e))
-      .filter((e) => !e.when || e.when.length);
-  }
-
-  const about = namedKeys(question, words, kb);
-  const named = about.length ? entries.filter((e) => about.some((k) => e.key === k || e.key.startsWith(`${k}/`))) : entries;
-  const types = askedTypes(words, entries);
-  const aboutText = about.map((k) => esc(labelOf(k))).join(', ');
-  const mentioning = (query) => {
-    const hits = kb.search(query, { limit: 50 }).map((h) => h.lineage);
-    return hits.map((l) => named.find((e) => e.lineage === l)).filter(Boolean);
+  const subject = about.map((k) => esc(labelOf(k))).join(', ');
+  const kindNames = kinds.map((k) => kindText(k, cal.lang)).join(` ${w.or} `);
+  const nothing = (what) => {
+    const when = time && (time.from ? rangeText(time.from, time.to, cal) : `${w.week[0]} ${time.week}`);
+    const whose = groups.length ? ` ${w.during} ${w.group[groups.length > 1 ? 1 : 0]} ${groups.join(', ')}` : '';
+    return `${w.nothing}${what ? ` ${w.about} ${what}` : ''}${whose}${when ? ` ${w.during} ${when}` : ''}.`;
   };
+  const onSubject = (list) => (about.length ? list.filter((e) => about.some((k) => e.key === k || e.key.startsWith(`${k}/`))) : list);
+  const ofKind = (list) => (kinds.length ? list.filter((e) => kinds.some((k) => isKind(e, k))) : list);
 
+  const mine = groups.length ? forGroups(entries, groups) : entries;
+  const named = about.length > 0 || kinds.length > 0;
   let found;
   let intro = '';
   let byDate = true;
-  if (types.length) {
-    found = named.filter((e) => types.some((t) => t.fits(e.key.split('/')[1])));
-    if (!found.length) found = mentioning(types.filter((t) => !/\d$/.test(t.name)).map((t) => t.name).join(' '));
-    if (!found.length && about.length && named.length) {
-      found = named;
-      intro = `${w.nothing} ${w.about} ${types.map((t) => spelled(t.name)).join(` ${w.or} `)}. ${w.known} ${aboutText}:`;
+  if (named) {
+    found = ofKind(onSubject(mine));
+    if (!found.length && ofKind(onSubject(entries)).length) return nothing(subject || kindNames);
+    if (found.length && kinds.length) {
+      // "the safety training": a word that is in the name of some of them. "the chemistry exam": in none.
+      const closer = mentioning(found, others, labelOf).filter((e) => others.some((o) => wordsOf(`${e.key} ${labelOf(e.key)}`).some((t) => sameWord(o, t) || sameWord(t, o))));
+      const unknown = asked.others.find((o) => o.named);
+      if (closer.length) found = closer;
+      else if (unknown && !about.length && !mentioning(found, [unknown.word], labelOf).length) intro = `${w.nothing} ${w.about} ${esc(unknown.typed)}. ${w.known} ${kindNames}:`;
     }
-  } else if (about.length) found = named.length ? named : nearby(about, entries, kb);
-  else if (range || groups.length || deadlines) found = entries;
-  else {
-    found = mentioning(words.filter((word) => !isQuestionWord(word) && !isEverydayWord(word)).join(' '));
-    byDate = false; // by relevance
+    if (!found.length && kinds.length) {
+      found = mentioning(onSubject(mine), kinds.filter((k) => !k.number).flatMap((k) => wordsOf(k.typed)), labelOf);
+      if (!found.length) {
+        found = about.length ? onSubject(mine) : [];
+        intro = `${w.nothing} ${w.about} ${kindNames}.${found.length ? ` ${w.known} ${subject}:` : ''}`;
+        if (!found.length) return intro;
+      }
+    }
+    if (!found.length) {
+      const near = new Set(kb.neighbours(about).map((n) => n.key));
+      found = mine.filter((e) => near.has(e.key));
+    }
+  } else {
+    found = mentioning(mine, others, labelOf);
+    byDate = false; // by how well they fit
+    if (!found.length && (time || groups.length || deadlines)) {
+      found = mine;
+      byDate = true;
+    }
   }
 
-  if (deadlines && (!about.length || found.some((e) => e.kind === 'deadline'))) found = found.filter((e) => e.kind === 'deadline');
-  if (range) found = found.filter((e) => e.when?.some((s) => inRange(s, range, cal.weeks)));
-  else if (found.some((e) => !isPast(e, cal))) found = found.filter((e) => !isPast(e, cal));
-  if (!found.length) {
-    if (!about.length && !range) return undefined;
-    const when = range ? ` ${w.during} ${rangeText(range.from, range.to, cal)}` : '';
-    return `${w.nothing}${about.length ? ` ${w.about} ${aboutText}` : ''}${when}.`;
-  }
+  if (deadlines && (!named || found.some((e) => e.kind === 'deadline'))) found = found.filter((e) => e.kind === 'deadline');
+  if (time) {
+    const then = found.map((e) => ({ ...e, when: e.when?.filter((s) => isIn(s, time, e, weeks)) })).filter((e) => e.when?.length);
+    if (then.length) {
+      found = then;
+      byDate = true;
+    } else {
+      // Nothing at that time. What is known about the subject may still be the answer, such as opening hours.
+      const known = found.filter((e) => !isPast(e, cal));
+      if (!about.length || !known.length) return nothing(subject || kindNames);
+      if (!intro) intro = `${nothing(subject)} ${w.known} ${subject}:`;
+      found = known;
+    }
+  } else if (found.some((e) => !isPast(e, cal))) found = found.filter((e) => !isPast(e, cal));
+  if (!found.length) return named ? nothing(subject || kindNames) : undefined;
 
-  if (byDate) found = [...found].sort((x, y) => firstDay(x, cal.weeks).localeCompare(firstDay(y, cal.weeks)) || x.lineage - y.lineage);
-  const out = found.slice(0, SHOWN).map((e) => entryText(e, cal, labelOf, found.length === 1));
-  if (found.length > SHOWN) out.push(i(w.some(SHOWN, found.length)));
+  if (byDate) {
+    const from = time?.from ?? today;
+    const keys = new Map(found.map((e) => [e, order(e, from, weeks)]));
+    found = [...found].sort((x, y) => (keys.get(x) < keys.get(y) ? -1 : keys.get(x) > keys.get(y) ? 1 : x.lineage - y.lineage));
+  }
+  const shown = time ? SHOWN_OF_A_DAY : SHOWN;
+  const out = found.slice(0, shown).map((e) => entryText(e, cal, labelOf, found.length === 1));
+  if (found.length > shown) out.push(i(w.some(shown, found.length)));
   return [intro, ...out].filter(Boolean).join('\n\n');
 }

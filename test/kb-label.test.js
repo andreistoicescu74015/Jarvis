@@ -8,7 +8,7 @@ test('describeKey: names a node from the key an admin typed', () => {
     ['atlas', 'subject', 'Atlas'],
     ['atlas/report-2', 'activity', 'Report 2 Atlas'],
     ['atlas/sedinta', 'activity', 'Ședință Atlas'],
-    ['hr/parking', 'topic', 'Parking HR'],
+    ['hr/cleaning', 'topic', 'Cleaning HR'],
     ['atlas/plan/draft', 'activity', 'Plan draft Atlas'],
     ['room/b12', 'room', 'B12'],
     ['group/101/2', 'group', 'Group 101/2'],
