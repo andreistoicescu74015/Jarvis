@@ -26,7 +26,7 @@ test('announce: preview, confirmation, question, undo', async () => {
 
 test('announce: a message that starts with a mention keeps its lines', async () => {
   const { store, say } = setup();
-  assert.match(await say('announce\nadd atlas/invoice\ntext: unu\n doi', 'boss', { addressed: true }), /text: unu\n {3}doi/);
+  assert.match(await say('@jarvis announce\nadd atlas/invoice\ntext: unu\n doi'), /text: unu\n {3}doi/);
   store.close();
 });
 
@@ -119,32 +119,13 @@ test('questions: without anything recorded the bot answers as before', async () 
   store.close();
 });
 
-test('questions: a private chat needs no "jarvis", and small talk gets no answer', async () => {
+test('questions: small talk is answered only when it calls the bot', async () => {
   const { store, say } = setup();
-  const write = (text, sender = 'guest') => say(text, sender, { addressed: true, named: false });
-  assert.match(await write('announce\nadd atlas/invoice\ntext: By email.', 'boss'), /Add to Invoice Atlas/);
-  assert.match(await write('da', 'boss'), /Saved/); // the confirmation is accepted in Romanian too
-  assert.match(await write('how do I send the atlas invoice?'), /By email/);
-  for (const text of ['ok', 'mersi mult', 'da', 'nu', 'salut']) assert.equal(await write(text), '', text);
-  assert.match(await write('who waters the plants'), /I found nothing about that/);
-  assert.match(await write('cine uda florile de la intrare'), /Nu am găsit nimic despre asta/);
-  assert.match(await write('plants?'), /\S/); // a question mark asks for an answer
-  assert.match(await say('jarvis salut', 'guest'), /\S/); // and so does the name
-  store.close();
-});
-
-test('questions: an automatic reply on the other phone does not start an endless conversation', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
-  const { store, say } = setup();
-  await say('jarvis announce\nadd atlas/meeting\ntext: Room 2');
-  await say('jarvis yes');
-  const away = 'I am in a meeting about atlas, back later.';
-  const auto = () => say(away, 'guest', { addressed: true, named: false });
-  assert.match(await auto(), /Room 2/);
-  assert.equal(await auto(), '');
-  t.mock.timers.tick(30_000);
-  assert.equal(await auto(), ''); // the minute starts again with every repetition
-  t.mock.timers.tick(61_000);
-  assert.match(await auto(), /Room 2/);
+  await say('jarvis announce\nadd atlas/invoice\ntext: By email.');
+  assert.match(await say('jarvis da'), /Saved/); // the confirmation is accepted in Romanian too
+  for (const text of ['how do I send the atlas invoice?', 'ok', 'da']) assert.equal(await say(text, 'guest'), '', text);
+  assert.match(await say('Jarvis, how do I send the atlas invoice?', 'guest'), /By email/);
+  assert.match(await say('jarvis who waters the plants', 'guest'), /I found nothing about that/);
+  assert.match(await say('jarvis cine uda florile de la intrare', 'guest'), /Nu am găsit nimic despre asta/);
   store.close();
 });

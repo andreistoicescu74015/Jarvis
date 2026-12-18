@@ -2,10 +2,10 @@ Jarvis is a program that is logged in to WhatsApp as a linked device, the way Wh
 
 ## From a message to an answer
 
-1. A message arrives. In a private chat every message is for Jarvis. In a group it reads only the messages that start with `jarvis` or mention it.
+1. A message arrives. Jarvis reads only the messages that start with `jarvis` or `@jarvis`, in groups and in private chats.
 2. If the message is a command, Jarvis checks that the sender may use it and runs it.
 3. Otherwise Jarvis treats it as a question and looks in the announcements.
-4. If nothing fits, it says so. In a private chat, short messages such as "ok" get no answer.
+4. If nothing fits, it says so.
 
 Jarvis waits a moment, marks the message as read and shows that it is typing before it answers. Answers leave one at a time, with a pause between them.
 

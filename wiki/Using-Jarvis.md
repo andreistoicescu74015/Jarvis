@@ -1,4 +1,4 @@
-In a group, start the message with `jarvis` or mention the bot. In a private chat, just write. The examples below have the name in front; in a private chat you can leave it out.
+Start the message with `jarvis` or `@jarvis`, in a group and in a private chat. Jarvis ignores everything else.
 
 ## Asking
 

@@ -19,10 +19,6 @@ import { languageOf, WORDS } from '../kb/words.js';
 // of state-changing commands (each still passes every guard, but the count itself is bounded).
 const AI_MAX_CHAIN = 8;
 
-// A private message that repeats the one before it within this time is an automatic reply on the other
-// phone, and answering it would go on forever.
-const REPEAT_MS = 60_000;
-
 /**
  * The capabilities a command receives.
  *
@@ -104,7 +100,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
       } catch {
         continue; // skip an incomplete proposal (a missing required argument)
       }
-      const reparsed = parse(line, prefix, { addressed: true });
+      const reparsed = parse(`${prefix} ${line}`, prefix);
       const cmd = reparsed?.command ? registry.get(reparsed.command) : undefined;
       if (cmd) chain.push({ cmd, command: reparsed.command, args: reparsed.args, rest: reparsed.rest, line });
     }
@@ -125,11 +121,9 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     return `Did you mean: ${lines}? Type it to run.`;
   }
 
-  const lastSaid = new Map(); // private chat -> the last sentence that did not name the bot, and when
-
   async function handle(msg) {
-    const parsed = parse(msg.text, prefix, { addressed: msg.addressed });
-    if (!parsed) return undefined; // not addressed to the bot
+    const parsed = parse(msg.text, prefix);
+    if (!parsed) return undefined; // not for the bot
 
     const { command, args, rest } = parsed;
     const level = msg.level ?? 'private';
@@ -186,7 +180,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
         chatId,
         // The bot's own id forms are dropped: when the bot is addressed by @mention, its own jid
         // is among `mentionedJid` (often first), and a command naming a person (e.g. `admin add`)
-        // must take the named person, not the bot. Mirrors `stripBotMention` on the text.
+        // must take the named person, not the bot.
         mentions: (msg.mentionedJid ?? []).filter((id) => !isSelf(id)),
         isAdmin,
         isOwner,
@@ -265,22 +259,13 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
       return replies.length ? replies.join('\n') : undefined;
     }
 
-    const named = msg.named !== false;
-    const short = !rest.includes(' ') && !msg.text.includes('?');
-    if (!named && !short) {
-      const last = lastSaid.get(chatId);
-      const at = Date.now();
-      lastSaid.set(chatId, { text: msg.text, at });
-      if (last?.text === msg.text && at - last.at < REPEAT_MS) return undefined;
-    }
-
     // As typed on a phone: `Yes!` is `yes`. The confirmation is accepted in Romanian too.
     const typed = fold(command).replace(/[.,!?]+$/, '');
     const known = registry.get(command) ?? registry.get({ da: 'yes', nu: 'no' }[typed] ?? typed);
     const question = rest ? `${command} ${rest}` : command;
     // These take no arguments, and they are also how a sentence starts ("no idea when the meeting is", or in
     // Romanian "ai linkul?"): with more words after them they are not the command.
-    const sentence = ['yes', 'no', 'da', 'nu', 'ai'].includes(typed) && (rest || (!named && !isAdmin));
+    const sentence = rest && ['yes', 'no', 'da', 'nu', 'ai'].includes(typed);
     if (known && !sentence) return runOne(known, command, args, rest); // a known command: run it directly
 
     // Not a command: a question for the knowledge base, before any guess at a mistyped command.
@@ -291,11 +276,8 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     // pre-empts the AI translation branch below (so a typo never costs a model call). Suggest, never
     // auto-run: a mistyped sensitive command (e.g. `logout`) must not fire, and the line is rebuilt with
     // the corrected name plus the original args, so it is ready to send.
-    const guess = named || isAdmin ? closest(command, registry.all().map((c) => c.name)) : null;
+    const guess = closest(command, registry.all().map((c) => c.name));
     if (guess) return `Did you mean ${code(`${prefix} ${guess}${rest ? ` ${rest}` : ''}`)}? Type it to run.`;
-
-    // Nothing fits. Whoever called the bot by name is told so; "ok" and "mersi" in a private chat are not.
-    if (!named && short) return undefined;
 
     // Not a known command, but the user addressed Jarvis. With an AI client, map the natural-language
     // request onto one or more commands (a chain) and run each through runOne - the model only

@@ -2,8 +2,9 @@ import makeWASocket, { Browsers, jidNormalizedUser, isJidGroup } from 'baileys';
 import qrcode from 'qrcode-terminal';
 import { nullLogger } from '../core/log.js';
 import { socketLogger } from './socket-logger.js';
+import { parse } from '../core/parse.js';
 import { toInbound } from './normalize.js';
-import { resolveAddressing } from './trigger.js';
+import { mentionToPrefix } from './trigger.js';
 import { toContent } from './render.js';
 import { createRateLimiter, typingDelayMs } from './pacing.js';
 import { disconnectAction, stopReason, backoffMs } from './connection.js';
@@ -18,7 +19,7 @@ function timestampMs(wa) {
 
 /**
  * WhatsApp adapter (Baileys v7). Realizes the platform Adapter contract over a
- * live socket: normalize inbound, enforce the prefix-or-@mention trigger, pace
+ * live socket: normalize inbound, drop what does not start with the bot's name, pace
  * outbound. The socket is recreated on every reconnect and never held outside
  * this module (commands must not cache it). Auth state persists via the injected
  * `authState`.
@@ -317,8 +318,8 @@ export function createWhatsAppAdapter({
 
         const inbound = toInbound(wa);
         if (!inbound) continue;
-        const { handle, named, bare, text } = resolveAddressing(inbound, { selfId: selfIds, prefix });
-        if (!handle) continue;
+        const text = mentionToPrefix(inbound.text, { selfIds, prefix });
+        if (!parse(text, prefix)) continue;
 
         // Drop a command we've already processed: Baileys/WhatsApp can redeliver the same key.id, and a
         // redelivered command must never run twice. Deduped HERE - only on ADDRESSED commands, not all
@@ -326,7 +327,7 @@ export function createWhatsAppAdapter({
         if (!firstSeen(wa?.key?.id)) continue;
 
         await markRead(wa.key); // read-before-reply: a person reads what they answer
-        await onMessage({ ...inbound, text, addressed: bare, named, self: selfIds });
+        await onMessage({ ...inbound, text, self: selfIds });
       } catch (err) {
         log.error('wa: failed to handle an inbound message', { error: err?.message ?? String(err) });
       }

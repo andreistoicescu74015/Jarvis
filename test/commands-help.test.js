@@ -16,7 +16,7 @@ const handle = async (msg) => toPlain(await dispatch(msg));
 
 test('help: greets and explains how to address the bot', async () => {
   const out = await handle({ text: 'jarvis help', sender: 'rando', level: 'group' });
-  assert.match(out, /In a group, start with jarvis or @mention me; in a private chat, just write/);
+  assert.match(out, /Start your message with jarvis or @jarvis, in a group or in private/);
   assert.match(out, /ping: /); // a public command is listed
 });
 
