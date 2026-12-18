@@ -32,6 +32,28 @@ test('auth-store: signal keys round-trip (Buffers survive) and delete works', as
   store.close();
 });
 
+test('auth-store: listIds enumerates one key type, through the cache wrapper too', async () => {
+  const store = createStore({ path: ':memory:' });
+  const a = createSqliteAuthState(store);
+  await a.state.keys.set({
+    'message-secret': { m1: { secret: Buffer.from([1]) }, m2: { secret: Buffer.from([2]) } },
+    'sender-key': { 'g1::u1::0': { k: 1 } },
+    'sender-key-memory': { g1: { u1: true } },
+    session: { 'u1.0': { s: 1 } },
+  });
+
+  const ids = async (type) => {
+    const out = [];
+    for await (const id of a.state.keys.listIds(type)) out.push(id);
+    return out.sort();
+  };
+  assert.deepEqual(await ids('message-secret'), ['m1', 'm2']);
+  assert.deepEqual(await ids('sender-key'), ['g1::u1::0']); // not the sender-key-memory record
+  assert.deepEqual(await ids('sender-key-memory'), ['g1']);
+  assert.deepEqual(await ids('pre-key'), []);
+  store.close();
+});
+
 test('auth-store: clear() wipes the persisted namespace', () => {
   const store = createStore({ path: ':memory:' });
   const a = createSqliteAuthState(store);
