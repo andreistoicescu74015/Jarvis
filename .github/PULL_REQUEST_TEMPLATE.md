@@ -1,18 +1,10 @@
-## Summary
+## What and why
 
-What this PR does, in one or two sentences. Closes #
-
-## Changes
-
--
-
-## Test plan
-
-- [ ] `npm test` passes locally
-- [ ] Tests added or updated
+<!-- What this pull request changes and why. If it closes an issue: Closes #<number> -->
 
 ## Checklist
 
-- [ ] Self-reviewed the diff
-- [ ] PR title follows Conventional Commits (it becomes the squash commit)
-- [ ] No secrets or real `.env` values in the diff
+- [ ] `npm test` passes
+- [ ] `npm run lint` passes
+- [ ] The pages in `wiki/` are updated, or behavior does not change
+- [ ] A breaking change is marked with `!` in the title, or there is none
