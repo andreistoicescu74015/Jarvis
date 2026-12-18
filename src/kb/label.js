@@ -8,6 +8,9 @@ import { fold } from './fold.js';
 const ASSESSMENT = new Set(['test', 'tema', 'colocviu', 'examen', 'proiect', 'quiz', 'partial', 'restanta', 'referat']);
 const ACTIVITY = new Set(['curs', 'lab', 'laborator', 'seminar', 'consultatii', 'pregatire', 'recuperare', 'prezentare']);
 
+/** The kinds of thing a subject usually has, whether or not anything was announced about them. */
+export const TYPES = [...ASSESSMENT, ...ACTIVITY];
+
 // Keys have no diacritics; these are the usual words that need them back.
 const SPELLED = { partial: 'parțial', restanta: 'restanță', consultatii: 'consultații', pregatire: 'pregătire', marire: 'mărire', contestatii: 'contestații', informatii: 'informații' };
 
@@ -15,7 +18,7 @@ const SPELLED = { partial: 'parțial', restanta: 'restanță', consultatii: 'con
 const ACRONYM_MAX = 4;
 
 /** A key segment as it is read: 'pregatire-mn' is 'pregătire mn'. */
-const spelled = (segment) => segment.split('-').map((w) => SPELLED[w] ?? w).join(' ');
+export const spelled = (segment) => segment.split('-').map((w) => SPELLED[w] ?? w).join(' ');
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const top = (segment) => (segment.length <= ACRONYM_MAX ? segment.toUpperCase() : capital(spelled(segment)));
 

@@ -34,8 +34,8 @@ No LLM provider is configured by default, and without one Jarvis connects to not
 When a provider is configured, Jarvis sends it:
 
 - the text of a message addressed to Jarvis that is not an exact command or a near-miss of a command
-  name, together with the list of commands the sender may run, so the model can map the text to a
-  command
+  name, and that the announcements do not answer, together with the list of commands the sender may
+  run, so the model can map the text to a command
 - the text of a command whose arguments Jarvis could not read, so the model can suggest the
   intended command
 

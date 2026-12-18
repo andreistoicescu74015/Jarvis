@@ -6,6 +6,25 @@ Every entry is kept under a key, such as `mn/colocviu` or `tais/test-2`: first t
 
 An entry has a number, such as `#12`, and keeps all its versions. A subject can have more names: with `alias mn` and `to: metode numerice`, both work everywhere.
 
+## Asking
+
+Anyone can ask, in plain Romanian, in a private chat with the bot or in an active group:
+
+- `jarvis când e colocviul la mn?`
+- `jarvis testul 2 la tais`
+- `jarvis când am test la poo? sunt la 322`
+- `jarvis ce avem săptămâna 13`, `jarvis ce avem mâine`
+- `jarvis ce deadline-uri am`
+- `jarvis linkul de la drive`
+
+No language model is involved. Jarvis looks for a subject, a kind of activity, a group and a day or a week in the question, and shows the entries that fit, each with the day it was announced. For a question that names none of these it searches the texts of the entries.
+
+- With a group in the question, it leaves out the times and the entries meant for other groups.
+- It shows past entries, marked `(a trecut)`, only when there is nothing newer.
+- It shows at most five entries. A text longer than 300 characters is cut when there is more than one entry.
+- When it has nothing about the thing you asked, it says so before it shows what else it knows about the subject.
+- A subject that is also a common word, such as CEL, has to be written in capitals.
+
 ## Writing an announcement
 
 Send the statements on the lines under the command, in a private chat with the bot or in an active group:
