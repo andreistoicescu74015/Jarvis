@@ -15,7 +15,6 @@ import { nullLogger } from './log.js';
  */
 
 const NS = 'admins';
-const LEGACY_NS = 'owner-meta'; // the old single-owner slot; its `claimed` key is moved into NS once
 
 /**
  * Split a comma-separated admin setting into ids. Each entry goes through `normalize` (the platform
@@ -99,17 +98,6 @@ export function createAdmins({ seeds = [], match = sameUser, store, now = () => 
 
   /** Whether `id` is an admin, fixed or added. */
   const isAdmin = (id) => !!id && (isFixed(id) || added().some((s) => match(s, id)));
-
-  // An owner claimed before Jarvis had an admin list becomes an added admin, so a running deployment
-  // keeps its manager and `admin remove` works on them.
-  const legacy = store?.scoped(LEGACY_NS);
-  const claimed = legacy?.get('claimed');
-  if (typeof claimed === 'string' && claimed) {
-    store.transaction(() => {
-      add(claimed);
-      legacy.delete('claimed');
-    });
-  }
 
   /** Whether Jarvis has any admin at all (the bootstrap `admin claim` works only while it has none). */
   const exists = () => fixed.length > 0 || added().length > 0;

@@ -156,12 +156,3 @@ test('schedule: "list all" is capped the same way, counting every chat', async (
   assert.match(out, /Scheduled everywhere \(30 in 2 chats\)/); // the totals are over everything...
   assert.match(out, /Showing the 20 soonest/); // ...even though only a slice is printed
 });
-
-test('schedule: an AI job left over from an older version is listed as one that never runs', async () => {
-  const { store, scheduler, handle } = setup();
-  const { id } = scheduler.add({ chatId: 'A', when: 'in 1h', text: 'summarize' });
-  const jobs = store.scoped('schedules');
-  jobs.set(id, { ...jobs.get(id), kind: 'ai' });
-  assert.match(await handle(msg('jarvis schedule list')), /old AI job, never runs/);
-  assert.match(await handle(msg('jarvis schedule cancel s1')), /Cancelled s1/);
-});
