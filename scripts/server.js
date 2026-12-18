@@ -24,7 +24,7 @@ const USAGE = `npm run server <action>
   log *              follow the log, which also shows the QR code for the first pairing
   status             is it connected, what it runs, and what the last updates did
   update *           look for a new image now instead of within five minutes
-  settings *         edit the settings of the bot, then restart it with them
+  set <name> *       change one setting of the bot, such as COPILOT_GITHUB_TOKEN, and restart it
   backup *           copy the data of the server to backups/ on this computer
   restore <file> *   replace the data of the server with a backup`;
 
@@ -51,7 +51,7 @@ function runHere(program, args, { capture = false, check = true } = {}) {
  * @param {string[]} argv  The action and its argument.
  * @param {{ host?: string, run?: typeof runHere, say?: (text: string) => void, backups?: string }} opts
  */
-export function server([action, file], { host, run = runHere, say = console.log, backups = join(ROOT, 'backups') }) {
+export function server([action, argument], { host, run = runHere, say = console.log, backups = join(ROOT, 'backups') }) {
   const here = (command, opts) => run('ssh', [host, command], opts);
   const inTerminal = (command, opts) => run('ssh', ['-t', host, command], opts);
 
@@ -74,7 +74,16 @@ export function server([action, file], { host, run = runHere, say = console.log,
     // Without sudo: the update service writes the state of the bot to the journal each time it runs.
     status: () => here(`export ${zone}; systemctl list-timers jarvis-update.timer --no-pager | head -2; journalctl -u ${UPDATE} -t update.sh -n 10 --no-pager -o short-iso`),
     update: () => inTerminal(`sudo systemctl start ${UPDATE}; sudo journalctl -u ${UPDATE} -t update.sh -n 5 --no-pager -o cat`),
-    settings: () => inTerminal('sudo nano /opt/jarvis/.env && cd /opt/jarvis && sudo docker compose up -d --no-build'),
+    // The value is typed on the server and not shown: it can be a token, and a command line can be read by others.
+    set: () =>
+      inTerminal(asRoot(`read -rsp "Value of ${argument} (not shown; empty removes it): " value
+echo
+umask 077
+grep -v "^${argument}=" .env >.env.new || true
+if [ -n "$value" ]; then printf "%s\\n" "${argument}=$value" >>.env.new; fi
+mv .env.new .env
+echo "Stored \${#value} characters. Restarting the bot."
+docker compose up -d --no-build`)),
     backup: () =>
       withFolder((dir) => {
         // A copy made during a write can be corrupt, so the bot is stopped, unless it already was.
@@ -90,7 +99,7 @@ chown "$SUDO_UID" ${dir}/*`));
       }),
     restore: () =>
       withFolder((dir) => {
-        run('scp', ['-q', file, `${host}:${dir}/restore.tar.gz`]);
+        run('scp', ['-q', argument, `${host}:${dir}/restore.tar.gz`]);
         inTerminal(asRoot(`docker compose down
 trap "docker compose up -d --no-build" EXIT
 ./restore.sh ${dir}/restore.tar.gz`));
@@ -99,7 +108,8 @@ trap "docker compose up -d --no-build" EXIT
 
   if (!Object.hasOwn(actions, action ?? '')) throw new Error(USAGE);
   if (!host) throw new Error('Name the server in .env.server, in the folder of the repository: JARVIS_SERVER=user@host');
-  if (action === 'restore' && !existsSync(file ?? '')) throw new Error(`There is no file ${file ?? ''}. Usage: npm run server restore <file>`);
+  if (action === 'restore' && !existsSync(argument ?? '')) throw new Error(`There is no file ${argument ?? ''}. Usage: npm run server restore <file>`);
+  if (action === 'set' && !/^[A-Z][A-Z0-9_]*$/.test(argument ?? '')) throw new Error('Usage: npm run server set <name>, such as COPILOT_GITHUB_TOKEN');
   actions[action]();
 }
 
