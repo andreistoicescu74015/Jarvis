@@ -17,9 +17,10 @@ test('socketLogger: a real warning surfaces; harmless app-state-sync noise is de
   const { log, lines } = capture();
   const wa = socketLogger(log);
   wa.warn('something actually wrong');
-  wa.warn('critical_block blocked on missing key from v0, parking after 2 attempts');
-  wa.warn('no name present, ignoring presence update request');
-  assert.deepEqual(lines.warn, ['wa: something actually wrong']); // genuine warning kept
+  wa.warn({ err: new Error('server error'), name: 'regular' }, 'app-state page failed');
+  wa.warn({ err: Object.assign(new Error('no key'), { data: { isMissingKey: true } }), name: 'regular' }, 'app-state page failed');
+  wa.warn('no name present, ignoring presence update request...');
+  assert.deepEqual(lines.warn, ['wa: something actually wrong', 'wa: app-state page failed']); // genuine warnings kept
   assert.equal(lines.debug.length, 2); // the two known-harmless ones demoted
 });
 

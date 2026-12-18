@@ -8,8 +8,8 @@ import { DisconnectReason } from 'baileys';
  * - 515 restartRequired    -> 'restart'   (recreate the socket; the post-pairing handshake).
  * - 440 connectionReplaced -> 'stop'      (another session took over; reconnecting would fight it).
  * - 403 forbidden          -> 'stop'      (the account is blocked/banned; do not hammer it).
- * - 500 badSession         -> 'stop'      (unrecoverable session; reconnecting will not fix it).
- * - anything else          -> 'reconnect' (after a backoff delay).
+ * - anything else          -> 'reconnect' (after a backoff delay). This includes 500, an internal error of
+ *   the server: Baileys names it badSession, but WhatsApp Web reconnects with the same credentials.
  *
  * 'restart' and 'reconnect' both recreate the socket and differ only in intent; the adapter
  * paces and caps them. 'stop' is terminal: keep the process down rather than auto-fight a
@@ -26,7 +26,6 @@ export function disconnectAction(statusCode) {
       return 'restart';
     case DisconnectReason.connectionReplaced:
     case DisconnectReason.forbidden:
-    case DisconnectReason.badSession:
       return 'stop';
     default:
       return 'reconnect';
@@ -38,7 +37,7 @@ export function disconnectAction(statusCode) {
  * exit-code decision at the composition root.
  *
  * @param {number | undefined} statusCode
- * @returns {'replaced'|'forbidden'|'badSession'|'stopped'}
+ * @returns {'replaced'|'forbidden'|'stopped'}
  */
 export function stopReason(statusCode) {
   switch (statusCode) {
@@ -46,8 +45,6 @@ export function stopReason(statusCode) {
       return 'replaced';
     case DisconnectReason.forbidden:
       return 'forbidden';
-    case DisconnectReason.badSession:
-      return 'badSession';
     default:
       return 'stopped';
   }

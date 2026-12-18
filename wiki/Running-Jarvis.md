@@ -78,7 +78,7 @@ The service uses `restart: on-failure`: Docker starts the container again only w
 | The device was unlinked on the phone, or WhatsApp rejected the pairing | 1 | Deletes the session, restarts and prints a new QR code. |
 | An unexpected error | 1 | Restarts. |
 | The process went over the 512 MB memory limit | 137 | Restarts. |
-| Another client took over the session, the account was refused, or the server reported an internal error | 0 | Stays down. See [The container has stopped](#the-container-has-stopped). |
+| Another client took over the session, or the account was refused | 0 | Stays down. See [The container has stopped](#the-container-has-stopped). |
 
 Keep this policy. With `always` or `unless-stopped`, Docker also restarts the container after the exits in the last row, and the bot would reconnect over and over to a session it has lost.
 
@@ -92,7 +92,6 @@ Docker does not start an `on-failure` container when the host or the Docker daem
 
 - `replaced`: another client opened the same session, for example a second bot that runs on a copy of the volume. Stop that client, then run `docker compose up -d`.
 - `forbidden`: WhatsApp refused the account with status 403. Check the account on the phone before you start the bot again.
-- `badSession`: the server reported an internal error with status 500. This does not mean that the stored session is broken, so run `docker compose up -d`. If the error comes back, [pair again](#pair-again-and-keep-the-data).
 
 ### WhatsApp rejects the pairing
 
