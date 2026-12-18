@@ -166,14 +166,14 @@ test('present: the preview shows old and new values, new subjects and possible d
   const cal = { weeks: [{ n: 13, monday: '2027-01-11' }, { n: 14, monday: '2027-01-18' }], today: TODAY };
   const preview = (text) => toPlain(previewText(editor.propose(ANA, text).steps, cal, labeller(kb)));
   const first = preview('add orion/report-3\nwhen: week 13-14 (101)\ncertainty: tentative');
-  assert.match(first, /1\. Adaug la Report 3 Orion \(orion\/report-3\)/);
-  assert.match(first, /când: săptămânile 13-14 \(11-24 ianuarie 2027\) \(grupa 101\)/);
-  assert.match(first, /siguranță: neconfirmat/);
-  assert.match(first, /subiect nou: orion, orion\/report-3/);
+  assert.match(first, /1\. Add to Report 3 Orion \(orion\/report-3\)/);
+  assert.match(first, /when: weeks 13-14 \(11-24 January 2027\) \(group 101\)/);
+  assert.match(first, /certainty: tentative/);
+  assert.match(first, /new: orion, orion\/report-3/);
   editor.confirm(ANA);
-  assert.match(preview('add orion/report-3\nwhen: 20.11'), /există deja #1 \(eveniment\)/);
-  assert.match(preview('move #1\nwhen: 27.11 14:00'), /când: vineri, 27 noiembrie, ora 14:00 \(era: săptămânile 13-14/);
-  assert.match(preview('fix #1\ncertainty: tentative'), /nu se schimbă nimic/);
+  assert.match(preview('add orion/report-3\nwhen: 20.11'), /#1 \(event\) is already there/);
+  assert.match(preview('move #1\nwhen: 27.11 14:00'), /when: Friday, 27 November, 14:00 \(was: weeks 13-14/);
+  assert.match(preview('fix #1\ncertainty: tentative'), /nothing changes/);
   save('retire #1');
 });
 
@@ -201,5 +201,5 @@ test('present: every problem the parser and the planner can report has a text', 
     assert.match(toPlain(problemsText([{ code }], cal)), /^\p{Lu}.+\.$/u);
   }
   const many = Array.from({ length: 10 }, (_, n) => ({ code: 'bad-week', line: n + 1 }));
-  assert.match(toPlain(problemsText(many, cal)), /și încă 2/);
+  assert.match(toPlain(problemsText(many, cal)), /and 2 more/);
 });

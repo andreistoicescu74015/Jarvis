@@ -13,7 +13,7 @@ test('commands manifest: everyone gets the read-only commands, admins get the re
   const open = commands.filter((c) => !c.scope?.admin).map((c) => c.name);
   const admin = commands.filter((c) => c.scope?.admin).map((c) => c.name);
   assert.deepEqual(open, ['ping', 'help', 'man', 'whoami']);
-  assert.deepEqual(admin, ['anunt', 'da', 'nu', 'status', 'admin', 'ai', 'schedule', 'reset', 'shutdown', 'restart', 'logout']);
+  assert.deepEqual(admin, ['announce', 'yes', 'no', 'status', 'admin', 'ai', 'schedule', 'reset', 'shutdown', 'restart', 'logout']);
 });
 
 test('commands manifest: every command documents itself (summary, usage, and a man page)', () => {

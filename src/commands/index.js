@@ -3,9 +3,9 @@ import help from './help.js';
 import man from './man.js';
 import whoami from './whoami.js';
 import status from './status.js';
-import anunt from './anunt.js';
-import da from './da.js';
-import nu from './nu.js';
+import announce from './announce.js';
+import yes from './yes.js';
+import no from './no.js';
 import admin from './admin.js';
 import ai from './ai.js';
 import schedule from './schedule.js';
@@ -24,9 +24,9 @@ export const commands = [
   help,
   man,
   whoami,
-  anunt,
-  da,
-  nu,
+  announce,
+  yes,
+  no,
   status,
   admin,
   ai,

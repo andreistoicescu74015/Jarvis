@@ -1,95 +1,91 @@
 import { b, code, esc, i } from '../core/format.js';
 import { dayOf, weekDates, weekdayOf } from './calendar.js';
 import { describeKey } from './label.js';
+import { WORDS } from './words.js';
 
 /**
- * Romanian text for the knowledge base: what an admin confirms and what everyone reads. Everything
- * an admin wrote goes through `esc`.
+ * Text for the knowledge base: times in the language of the reader, and in English everything an admin
+ * confirms. What an admin wrote goes through `esc`.
+ *
+ * @typedef {{ weeks: import('./types.js').Week[], today: string, lang?: import('./words.js').Lang }} Cal
+ *   `lang` is English unless it is given.
  */
 
-const DAYS = ['luni', 'marți', 'miercuri', 'joi', 'vineri', 'sâmbătă', 'duminică'];
-const MONTHS = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
-const KINDS = { event: 'eveniment', deadline: 'termen', rule: 'regulă', link: 'link', info: 'informație' };
-
-/** '2026-11-19' as '19 noiembrie', with the year only when it is not the current one. */
-export function dayText(date, today) {
+/** '2026-11-19' as '19 November', with the year only when it is not the current one. */
+export function dayText(date, { today, lang = 'en' }) {
   const [y, m, d] = date.split('-').map(Number);
-  return `${d} ${MONTHS[m - 1]}${today && today.slice(0, 4) !== date.slice(0, 4) ? ` ${y}` : ''}`;
+  return `${d} ${WORDS[lang].months[m - 1]}${today.slice(0, 4) !== date.slice(0, 4) ? ` ${y}` : ''}`;
 }
 
-/** Two days as '7-20 decembrie' or '30 noiembrie - 6 decembrie': what they share is said once. */
-export function rangeText(from, to, today) {
-  if (from === to) return dayText(from, today);
-  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))}-${dayText(to, today)}`;
-  return `${dayText(from, from.slice(0, 4) === to.slice(0, 4) ? from : today)} - ${dayText(to, today)}`;
-}
-
-const weekdayText = (date) => DAYS[weekdayOf(date) - 1];
-const groupsText = (groups) => (groups.length === 1 ? `grupa ${groups[0]}` : `grupele ${groups.join(', ')}`);
-
-function hours(slot) {
-  if (!slot.start) return '';
-  return slot.end ? `, ${slot.start}-${slot.end}` : `, ora ${slot.start}`;
+/** Two days as '7-20 December' or '30 November - 6 December': what they share is said once. */
+export function rangeText(from, to, cal) {
+  if (from === to) return dayText(from, cal);
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))}-${dayText(to, cal)}`;
+  const start = from.slice(0, 4) === to.slice(0, 4) ? { ...cal, today: from } : cal; // the year is said at the end
+  return `${dayText(from, start)} - ${dayText(to, cal)}`;
 }
 
 /**
  * One time of an entry, with the dates of a numbered week when the calendar knows them.
  *
  * @param {import('./types.js').Slot} slot
- * @param {{ weeks: import('./types.js').Week[], today: string }} cal
+ * @param {Cal} cal
  */
-export function slotText(slot, { weeks, today }) {
+export function slotText(slot, cal) {
+  const w = WORDS[cal.lang ?? 'en'];
+  const one = (names, many, what) => `${names[many ? 1 : 0]} ${what}`;
+  const hours = !slot.start ? '' : slot.end ? `, ${slot.start}-${slot.end}` : `${w.hour}${slot.start}`;
   let text;
-  if (slot.type === 'at') text = `${weekdayText(slot.date)}, ${dayText(slot.date, today)}${hours(slot)}`;
-  else if (slot.type === 'weekly') text = `în fiecare ${DAYS[slot.weekday - 1]}${hours(slot)}`;
-  else if (slot.type === 'tbd') text = 'data nu este stabilită';
+  if (slot.type === 'at') text = `${w.days[weekdayOf(slot.date) - 1]}, ${dayText(slot.date, cal)}${hours}`;
+  else if (slot.type === 'weekly') text = `${w.every} ${w.days[slot.weekday - 1]}${hours}`;
+  else if (slot.type === 'tbd') text = w.tbd;
   else {
-    const from = weekDates(slot.weekFrom, weeks);
-    const to = weekDates(slot.weekTo, weeks);
-    const range = slot.weekFrom === slot.weekTo ? `săptămâna ${slot.weekFrom}` : `săptămânile ${slot.weekFrom}-${slot.weekTo}`;
-    text = from && to ? `${range} (${rangeText(from.from, to.to, today)})` : range;
+    const many = slot.weekFrom !== slot.weekTo;
+    const from = weekDates(slot.weekFrom, cal.weeks);
+    const to = weekDates(slot.weekTo, cal.weeks);
+    text = one(w.week, many, many ? `${slot.weekFrom}-${slot.weekTo}` : slot.weekFrom);
+    if (from && to) text += ` (${rangeText(from.from, to.to, cal)})`;
   }
-  return slot.groups?.length ? `${text} (${groupsText(slot.groups)})` : text;
+  return slot.groups?.length ? `${text} (${one(w.group, slot.groups.length > 1, slot.groups.join(', '))})` : text;
 }
 
 /** The value of one field as a reader sees it. */
 function fieldText(field, value, cal) {
   if (field === 'when') return value.map((s) => slotText(s, cal)).join('; ');
-  if (field === 'kind') return KINDS[value];
-  if (field === 'certainty') return value === 'tentative' ? 'neconfirmat' : 'confirmat';
-  if (field === 'until') return dayText(value, cal.today);
+  if (field === 'until') return dayText(value, cal);
   if (field === 'groups') return value.join(', ');
   if (field === 'urls') return value.map((u) => (u.label ? `${esc(u.label)}: ${u.url}` : u.url)).join('; ');
   return esc(String(value)).replaceAll('\n', '\n   ');
 }
 
-const FIELD_NAMES = { kind: 'tip', when: 'când', where: 'unde', groups: 'pentru', certainty: 'siguranță', until: 'valabil până la', points: 'puncte', text: 'text', note: 'mențiune', urls: 'linkuri' };
+// The fields in the order they are shown, under the names the syntax gives them.
+const FIELD_NAMES = { kind: 'kind', when: 'when', where: 'where', groups: 'for', certainty: 'certainty', until: 'until', points: 'points', text: 'text', note: 'note', urls: 'url' };
 
-const CHANGES = { update: 'Actualizez', move: 'Mut', fix: 'Corectez', cancel: 'Anulez', retire: 'Retrag' };
+const CHANGES = { update: 'Update', move: 'Move', fix: 'Fix', cancel: 'Cancel', retire: 'Retire' };
 
 /** One planned step, in full: the author confirms exactly this. */
 function stepText(step, cal, labelOf) {
   const name = b(esc(labelOf(step.key)));
   const line = (f, text) => `   ${FIELD_NAMES[f]}: ${text}`;
-  if (step.verb === 'alias') return `${name} se mai numește: ${step.to.map(esc).join(', ')}`;
-  if (step.verb === 'link') return `Leg ${name} de: ${step.to.map((k) => esc(labelOf(k))).join(', ')}`;
+  if (step.verb === 'alias') return `${name} is also called: ${step.to.map(esc).join(', ')}`;
+  if (step.verb === 'link') return `Link ${name} to: ${step.to.map((k) => esc(labelOf(k))).join(', ')}`;
   if (step.verb === 'add') {
-    const out = [`Adaug la ${name} (${code(step.key)})`];
+    const out = [`Add to ${name} (${code(step.key)})`];
     for (const f of Object.keys(FIELD_NAMES)) {
       const assumed = f === 'certainty' && step.after[f] === 'confirmed';
       if (step.after[f] !== undefined && !assumed) out.push(line(f, fieldText(f, step.after[f], cal)));
     }
-    if (step.newKeys.length) out.push(`   ${i(`subiect nou: ${step.newKeys.join(', ')}`)}`);
-    for (const e of step.similar) out.push(`   ${i(`există deja #${e.lineage} (${KINDS[e.kind]}); dacă se schimbă aceea, folosește update #${e.lineage}`)}`);
+    if (step.newKeys.length) out.push(`   ${i(`new: ${step.newKeys.join(', ')}`)}`);
+    for (const e of step.similar) out.push(`   ${i(`#${e.lineage} (${e.kind}) is already there; to change it, use update #${e.lineage}`)}`);
     return out.join('\n');
   }
   const out = [`${CHANGES[step.verb]} #${step.before.lineage}, ${name}`];
   for (const f of Object.keys(FIELD_NAMES)) {
     const was = step.before[f] === undefined ? '' : fieldText(f, step.before[f], cal);
     const is = step.after[f] === undefined ? '' : fieldText(f, step.after[f], cal);
-    if (was !== is) out.push(line(f, was ? `${is} ${i(`(era: ${was})`)}` : is));
+    if (was !== is) out.push(line(f, was ? `${is} ${i(`(was: ${was})`)}` : is));
   }
-  if (out.length === 1 && step.verb !== 'cancel' && step.verb !== 'retire') out.push(`   ${i('nu se schimbă nimic')}`);
+  if (out.length === 1 && step.verb !== 'cancel' && step.verb !== 'retire') out.push(`   ${i('nothing changes')}`);
   return out.join('\n');
 }
 
@@ -98,60 +94,60 @@ export const labeller = (kb) => (key) => kb.node(key)?.label ?? describeKey(key)
 
 export function previewText(steps, cal, labelOf) {
   const body = steps.map((s, n) => `${n + 1}. ${stepText(s, cal, labelOf)}`).join('\n');
-  return `${body}\n\nScrie ${code('jarvis da')} în 15 minute ca să salvez sau ${code('jarvis nu')} ca să renunț.`;
+  return `${body}\n\nSend ${code('jarvis yes')} within 15 minutes to save, or ${code('jarvis no')} to drop it.`;
 }
 
 const list = (items) => items.map((x) => code(esc(x))).join(', ');
-const WHEN_HELP = `exemple: ${list(['vin 20.11 14:00-16:00', '19.11 23:59', 'week 13-14', 'every fri 16:00', 'tbd'])}`;
+const WHEN_HELP = `examples: ${list(['fri 20.11 14:00-16:00', '19.11 23:59', 'week 13-14', 'every fri 16:00', 'tbd'])}`;
 
 /** What each problem means, for the admin who has to correct it. */
 const PROBLEMS = {
   // how a statement is written
-  'unknown-verb': (p) => `${code(esc(p.value))} nu este o comandă. Începe cu ${list(['add', 'update', 'move', 'fix', 'cancel', 'retire', 'link', 'alias'])}. Dacă rândul ține de textul de deasupra, șterge rândul gol dintre ele`,
-  'unexpected-line': (p) => `nu știu de ce ține rândul "${esc(p.value)}"`,
-  'bad-target': (p) => `după ${code(p.verb)} scrie despre ce este vorba, de exemplu ${code('atlas/sedinta')}${p.verb === 'add' || p.verb === 'alias' || p.verb === 'link' ? '' : ` sau ${code('#12')}`}`,
-  'unknown-field': (p) => `nu există câmpul ${code(esc(p.value))}`,
-  'field-not-allowed': (p) => `${code(p.verb)} nu are câmpul ${code(p.value)}`,
-  'duplicate-field': (p) => `câmpul ${code(p.value)} apare de două ori`,
-  'missing-field': (p) => `${code(p.value)} are nevoie de cel puțin unul dintre câmpurile ${list(p.anyOf)}`,
-  'empty-value': (p) => `câmpul ${code(p.field)} este gol`,
-  'bad-value': (p) => `${code(p.field)} poate fi ${list(p.allowed)}`,
-  'bad-points': () => 'punctajul trebuie să fie un număr',
-  'bad-url': () => `un link se scrie ${code('url: Nume = https://...')}`,
-  'bad-key': (p) => `"${esc(p.value)}" nu poate fi un nume`,
-  'bad-group': (p) => `"${esc(p.value)}" nu este o grupă; scrie ${code('101')} sau ${code('101/2')}`,
-  'bad-when': (p) => `nu înțeleg data "${esc(p.value)}"; ${WHEN_HELP}`,
-  'bad-date': (p) => `ziua "${esc(p.value)}" nu există`,
-  'weekday-mismatch': (p, cal) => `${dayText(p.date, cal.today)} este ${DAYS[p.expected - 1]}, dar ai scris "${esc(p.value)}"`,
-  'bad-time': (p) => `nu înțeleg ora din "${esc(p.value)}"; scrie ${code('14:00')} sau ${code('14:00-16:00')}`,
-  'reversed-range': (p) => `în "${esc(p.value)}" sfârșitul nu este după început`,
-  'bad-week': () => 'săptămânile se numără de la 1',
+  'unknown-verb': (p) => `${code(esc(p.value))} is not a statement. Start with ${list(['add', 'update', 'move', 'fix', 'cancel', 'retire', 'link', 'alias'])}. If the line belongs to the text above it, remove the empty line between them`,
+  'unexpected-line': (p) => `I do not know what "${esc(p.value)}" belongs to`,
+  'bad-target': (p) => `after ${code(p.verb)} write what it is about, such as ${code('atlas/meeting')}${p.verb === 'add' || p.verb === 'alias' || p.verb === 'link' ? '' : ` or ${code('#12')}`}`,
+  'unknown-field': (p) => `there is no field ${code(esc(p.value))}`,
+  'field-not-allowed': (p) => `${code(p.verb)} has no field ${code(p.value)}`,
+  'duplicate-field': (p) => `the field ${code(p.value)} is there twice`,
+  'missing-field': (p) => `${code(p.value)} needs at least one of the fields ${list(p.anyOf)}`,
+  'empty-value': (p) => `the field ${code(p.field)} is empty`,
+  'bad-value': (p) => `${code(p.field)} can be ${list(p.allowed)}`,
+  'bad-points': () => 'the points have to be a number',
+  'bad-url': () => `write a link as ${code('url: Name = https://...')}`,
+  'bad-key': (p) => `"${esc(p.value)}" cannot be a name`,
+  'bad-group': (p) => `"${esc(p.value)}" is not a group; write ${code('101')} or ${code('101/2')}`,
+  'bad-when': (p) => `I do not understand the date "${esc(p.value)}"; ${WHEN_HELP}`,
+  'bad-date': (p) => `the day "${esc(p.value)}" does not exist`,
+  'weekday-mismatch': (p, cal) => `${dayText(p.date, cal)} is a ${WORDS.en.days[p.expected - 1]}, but you wrote "${esc(p.value)}"`,
+  'bad-time': (p) => `I do not understand the time in "${esc(p.value)}"; write ${code('14:00')} or ${code('14:00-16:00')}`,
+  'reversed-range': (p) => `in "${esc(p.value)}" the end is not after the start`,
+  'bad-week': () => 'weeks are counted from 1',
   // what a statement refers to
-  'unknown-node': (p) => `nu știu ce este ${code(p.key)}; adaugă întâi ceva despre el`,
-  'alias-taken': (p) => `"${esc(p.form)}" înseamnă deja ${code(p.key)}`,
-  'unknown-entry': (p) => `nu există #${p.lineage}`,
-  'no-entry': (p) => `nu am nimic la ${code(p.key)}`,
-  'ambiguous-entry': (p) => `la ${code(p.key)} sunt mai multe: ${p.entries.map((e) => `#${e.lineage} (${KINDS[e.kind]})`).join(', ')}. Scrie numărul, de exemplu ${code(`update #${p.entries[0].lineage}`)}`,
-  'entry-twice': (p) => `#${p.lineage} apare de două ori; pune toate schimbările la un loc`,
-  'was-mismatch': (p, cal) => `la #${p.entry.lineage} nu este "${p.was.when ? slotText(p.was.when[0], cal) : esc(p.was.where)}", ci ${p.was.when ? fieldText('when', p.entry.when ?? [], cal) || 'fără dată' : esc(p.entry.where ?? 'fără loc')}`,
+  'unknown-node': (p) => `I do not know ${code(p.key)}; add something about it first`,
+  'alias-taken': (p) => `"${esc(p.form)}" already means ${code(p.key)}`,
+  'unknown-entry': (p) => `there is no #${p.lineage}`,
+  'no-entry': (p) => `there is nothing under ${code(p.key)}`,
+  'ambiguous-entry': (p) => `there is more than one under ${code(p.key)}: ${p.entries.map((e) => `#${e.lineage} (${e.kind})`).join(', ')}. Write the number, such as ${code(`update #${p.entries[0].lineage}`)}`,
+  'entry-twice': (p) => `#${p.lineage} is there twice; put its changes together`,
+  'was-mismatch': (p, cal) => `#${p.entry.lineage} is not "${p.was.when ? slotText(p.was.when[0], cal) : esc(p.was.where)}" but ${p.was.when ? fieldText('when', p.entry.when ?? [], cal) || 'without a date' : esc(p.entry.where ?? 'without a place')}`,
   // the confirmation
-  'not-admin': () => 'doar adminii pot schimba anunțurile',
-  empty: () => 'nu ai scris nimic de salvat',
-  expired: () => 'au trecut 15 minute; trimite anunțul din nou',
-  'nothing-pending': () => 'nu ai niciun anunț de confirmat aici',
-  'changed-meanwhile': () => 'anunțurile s-au schimbat între timp; trimite-l din nou ca să vezi ce se salvează',
-  'nothing-to-undo': () => 'nu am ce anula',
+  'not-admin': () => 'only admins can change the announcements',
+  empty: () => 'there is nothing to save in that',
+  expired: () => 'the 15 minutes have passed; send the announcement again',
+  'nothing-pending': () => 'you have no announcement to confirm here',
+  'changed-meanwhile': () => 'the announcements have changed since; send yours again to see what it would save',
+  'nothing-to-undo': () => 'there is nothing to undo',
 };
 
 const SHOWN_PROBLEMS = 8;
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function problemsText(problems, cal) {
-  const text = (p) => `${p.line ? `rândul ${p.line}: ` : ''}${PROBLEMS[p.code](p, cal)}.`;
+  const text = (p) => `${p.line ? `line ${p.line}: ` : ''}${PROBLEMS[p.code](p, cal)}.`;
   if (problems.length === 1 && !problems[0].line) return capital(text(problems[0]));
   const lines = problems.slice(0, SHOWN_PROBLEMS).map((p) => `- ${text(p)}`);
-  if (problems.length > SHOWN_PROBLEMS) lines.push(i(`și încă ${problems.length - SHOWN_PROBLEMS}`));
-  return `${b('Nu am salvat nimic')}\n${lines.join('\n')}`;
+  if (problems.length > SHOWN_PROBLEMS) lines.push(i(`and ${problems.length - SHOWN_PROBLEMS} more`));
+  return `${b('Nothing was saved')}\n${lines.join('\n')}`;
 }
 
 /** The content of an entry on one line. */
@@ -162,12 +158,12 @@ function summary(e, cal) {
 
 /** Entries as an admin manages them: with the number and the key to type. */
 export function entriesText(entries, cal) {
-  return entries.map((e) => `- #${e.lineage} ${code(e.key)} ${i(KINDS[e.kind] + (e.status === 'cancelled' ? ', anulat' : ''))}: ${summary(e, cal)}`).join('\n');
+  return entries.map((e) => `- #${e.lineage} ${code(e.key)} ${i(e.kind + (e.status === 'cancelled' ? ', cancelled' : ''))}: ${summary(e, cal)}`).join('\n');
 }
 
-const DONE = { add: 'adăugat', update: 'actualizat', move: 'mutat', fix: 'corectat', cancel: 'anulat', retire: 'retras', undo: 'readus la ce era' };
+const DONE = { add: 'added', update: 'updated', move: 'moved', fix: 'fixed', cancel: 'cancelled', retire: 'retired', undo: 'put back' };
 
 /** Every version of one entry, oldest first. */
 export function historyText(versions, cal) {
-  return versions.map((e) => `- ${DONE[e.change]} pe ${dayText(dayOf(e.at), cal.today)}: ${summary(e, cal)}`).join('\n');
+  return versions.map((e) => `- ${DONE[e.change]} on ${dayText(dayOf(e.at), cal)}: ${summary(e, cal)}`).join('\n');
 }

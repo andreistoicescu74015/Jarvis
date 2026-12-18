@@ -1,13 +1,14 @@
-import { b, code, esc, i } from '../core/format.js';
+import { b, esc, i } from '../core/format.js';
 import { addDays, dayOf, weekDates, weekOf, weekdayOf } from './calendar.js';
 import { fold } from './fold.js';
 import { isEverydayWord, spelled, TYPES } from './label.js';
 import { dayText, labeller, rangeText, slotText } from './present.js';
+import { isQuestionWord, languageOf, WORDS } from './words.js';
 
 /**
- * Answer a question from the knowledge base, without a language model: find what the question names
- * (a subject, a kind of activity, a group, a time), keep the entries that fit, and print them as the
- * admins recorded them. Nothing is inferred, so an answer is never more certain than its source.
+ * Answer a question from the knowledge base, in the language it was asked in and without a language model:
+ * find what it names (a subject, a kind of activity, a group, a time), keep the entries that fit, and
+ * print them as the admins recorded them. Nothing is inferred, so an answer is never more certain than its source.
  */
 
 const SHOWN = 5; // entries in one answer; more than that no longer reads as an answer
@@ -45,12 +46,6 @@ function namedKeys(question, words, kb) {
   const longest = Math.max(0, ...hits.map((h) => h.size));
   return [...new Set(hits.filter((h) => h.size === longest || longest === 1).map((h) => h.key))];
 }
-
-// What a question is made of besides its subject; searching for these would match every entry.
-const QUESTION_WORDS = new Set(
-  ('este sunt era fi avem aveti aveam aveau vrea vreau stie stii stiti poate pot care cand unde cum cine cat cate cati cata despre pentru mai bun buna dar daca acum iar tot toate tu el ea noi voi asta acesta aceasta ala cumva te rog mersi salut buna ' +
-    'is are was were the an and or of to for when where what who how which please thanks hello hi').split(' '),
-);
 
 const DAY_WORDS = [['luni', 'monday'], ['marti', 'tuesday'], ['miercuri', 'wednesday'], ['joi', 'thursday'], ['vineri', 'friday'], ['sambata', 'saturday'], ['duminica', 'sunday']];
 
@@ -106,16 +101,17 @@ const excerpt = (text) => (text.length > EXCERPT ? `${text.slice(0, EXCERPT).rep
 
 function entryText(entry, cal, labelOf, alone) {
   const past = isPast(entry, cal);
-  const state = entry.status === 'cancelled' ? ' - ANULAT' : past ? ' (a trecut)' : '';
+  const w = WORDS[cal.lang];
+  const state = entry.status === 'cancelled' ? ` - ${w.cancelled}` : past ? ` (${w.past})` : '';
   const out = [`${b(esc(labelOf(entry.key)))}${state}`];
-  if (entry.when) out.push(`Când: ${entry.when.map((s) => slotText(s, cal)).join('; ')}`);
-  if (entry.where) out.push(`Unde: ${esc(entry.where)}`);
-  if (entry.groups?.length) out.push(`Pentru: ${entry.groups.join(', ')}`);
-  if (entry.points !== undefined) out.push(`Punctaj: ${entry.points}`);
+  if (entry.when) out.push(`${w.when}: ${entry.when.map((s) => slotText(s, cal)).join('; ')}`);
+  if (entry.where) out.push(`${w.where}: ${esc(entry.where)}`);
+  if (entry.groups?.length) out.push(`${w.for}: ${entry.groups.join(', ')}`);
+  if (entry.points !== undefined) out.push(`${w.points}: ${entry.points}`);
   if (entry.text) out.push(esc(alone ? entry.text : excerpt(entry.text)));
   if (entry.note) out.push(i(esc(entry.note)));
   for (const u of entry.urls ?? []) out.push(u.label ? `${esc(u.label)}: ${u.url}` : u.url);
-  out.push(i(`${entry.certainty === 'tentative' ? 'neconfirmat, ' : ''}anunțat pe ${dayText(dayOf(entry.at), cal.today)}`));
+  out.push(i(`${entry.certainty === 'tentative' ? w.tentative : ''}${w.announced} ${dayText(dayOf(entry.at), cal)}`));
   return out.join('\n');
 }
 
@@ -148,7 +144,8 @@ function nearby(about, entries, kb) {
  * @returns {string | undefined}  undefined when the question names nothing the base knows.
  */
 export function answer(question, kb, { today }) {
-  const cal = { weeks: kb.weeks(), today };
+  const cal = { weeks: kb.weeks(), today, lang: languageOf(question) };
+  const w = WORDS[cal.lang];
   const labelOf = labeller(kb);
   const text = fold(question);
   const words = wordsOf(text);
@@ -181,12 +178,12 @@ export function answer(question, kb, { today }) {
     if (!found.length) found = mentioning(types.filter((t) => !/\d$/.test(t.name)).map((t) => t.name).join(' '));
     if (!found.length && about.length && named.length) {
       found = named;
-      intro = `Nu am nimic anunțat despre ${types.map((t) => spelled(t.name)).join(' sau ')}. Ce știu despre ${aboutText}:`;
+      intro = `${w.nothing} ${w.about} ${types.map((t) => spelled(t.name)).join(` ${w.or} `)}. ${w.known} ${aboutText}:`;
     }
   } else if (about.length) found = named.length ? named : nearby(about, entries, kb);
   else if (range || groups.length || deadlines) found = entries;
   else {
-    found = mentioning(words.filter((w) => !QUESTION_WORDS.has(w) && !isEverydayWord(w)).join(' '));
+    found = mentioning(words.filter((word) => !isQuestionWord(word) && !isEverydayWord(word)).join(' '));
     byDate = false; // by relevance
   }
 
@@ -195,12 +192,12 @@ export function answer(question, kb, { today }) {
   else if (found.some((e) => !isPast(e, cal))) found = found.filter((e) => !isPast(e, cal));
   if (!found.length) {
     if (!about.length && !range) return undefined;
-    const when = range ? ` pentru ${rangeText(range.from, range.to, today)}` : '';
-    return `Nu am nimic anunțat${about.length ? ` despre ${aboutText}` : ''}${when}.`;
+    const when = range ? ` ${w.during} ${rangeText(range.from, range.to, cal)}` : '';
+    return `${w.nothing}${about.length ? ` ${w.about} ${aboutText}` : ''}${when}.`;
   }
 
   if (byDate) found = [...found].sort((x, y) => firstDay(x, cal.weeks).localeCompare(firstDay(y, cal.weeks)) || x.lineage - y.lineage);
   const out = found.slice(0, SHOWN).map((e) => entryText(e, cal, labelOf, found.length === 1));
-  if (found.length > SHOWN) out.push(i(`Am arătat ${SHOWN} din ${found.length}. Întreabă mai precis, de exemplu ${code('jarvis când e ședința la atlas')}.`));
+  if (found.length > SHOWN) out.push(i(w.some(SHOWN, found.length)));
   return [intro, ...out].filter(Boolean).join('\n\n');
 }

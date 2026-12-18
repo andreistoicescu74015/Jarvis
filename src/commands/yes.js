@@ -7,16 +7,16 @@ import { problemsText } from '../kb/present.js';
  * @type {import('../core/registry.js').Command}
  */
 export default {
-  name: 'da',
-  summary: 'Admin: salvează anunțul arătat.',
-  usage: 'jarvis da',
-  man: `Salvează ce ți-a arătat Jarvis după ${code('jarvis anunt')}, în cel mult 15 minute și doar în chatul în care ai scris.`,
+  name: 'yes',
+  summary: 'Admin: save the announcement just shown.',
+  usage: 'jarvis yes',
+  man: `Saves what Jarvis has shown you after ${code('jarvis announce')}, within 15 minutes and only in the chat you wrote in. ${code('jarvis da')} does the same.`,
   scope: { admin: true },
   requires: ['kb'],
   confirm: true, // a confirmation only counts when a person types it
   run: (ctx) => {
     const { steps, problems } = ctx.kb.editor.confirm();
     if (problems) return problemsText(problems, ctx.kb.cal());
-    return `Am salvat${steps.length > 1 ? ` (${steps.length} schimbări)` : ''}. ${code('jarvis anunt undo')} anulează.`;
+    return `Saved${steps.length > 1 ? ` (${steps.length} changes)` : ''}. ${code('jarvis announce undo')} takes it back.`;
   },
 };

@@ -2,18 +2,19 @@ In a group, start the message with `jarvis` or mention the bot. In a private cha
 
 ## Asking
 
-Ask in plain words, in English or in Romanian:
+Ask in plain words, in English or in Romanian. The answer comes in the language of the question; the texts stay as the admins wrote them.
 
 - `jarvis when is the atlas meeting?`
 - `jarvis where is the meeting?`
 - `jarvis what is on tomorrow`, `jarvis what is on in week 13`
 - `jarvis what deadlines are there`
 - `jarvis link to the invoice form`
+- `jarvis când e ședința?`
 
 How Jarvis chooses what to show:
 
 - With a group number in the question, such as 102, it leaves out what is meant for other groups.
-- It shows past announcements, marked `(a trecut)`, only when there is nothing newer.
+- It shows past announcements, marked as past, only when there is nothing newer.
 - It shows at most five announcements. A text longer than 300 characters is cut when there is more than one.
 - A name that is also a common Romanian word, such as LA, has to be written in capitals.
 
@@ -38,8 +39,8 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 
 | Command | What it does |
 | --- | --- |
-| `jarvis anunt ...` | Records, changes, lists and undoes [announcements](Announcements). |
-| `jarvis da`, `jarvis nu` | Saves or drops the announcement Jarvis has just shown you. |
+| `jarvis announce ...` | Records, changes, lists and undoes [announcements](Announcements). |
+| `jarvis yes`, `jarvis no` | Saves or drops the announcement Jarvis has just shown you. |
 | `jarvis schedule ...` | Posts a message later in the same chat, once or repeatedly. `jarvis man schedule` lists the forms. |
 | `jarvis status` | Counts the announcements, the scheduled messages and the admins. |
 | `jarvis admin` | Lists the owner and the admins. |
