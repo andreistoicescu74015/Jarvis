@@ -11,11 +11,16 @@
     "start": "node --disable-warning=ExperimentalWarning src/whatsapp-main.js",
     "cli": "node --disable-warning=ExperimentalWarning src/cli.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
-    "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-lines=85 test/*.test.js"
+    "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-lines=85 test/*.test.js",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write ."
   },
   "dependencies": {
     "baileys": "7.2.4",
     "chrono-node": "^2.10.3",
     "qrcode-terminal": "^0.12.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11"
   }
 }
