@@ -14,7 +14,6 @@ import { createIdentityStore } from './whatsapp/identity-store.js';
 import { socketLogger } from './whatsapp/socket-logger.js';
 import { commands } from './commands/index.js';
 import { num } from './core/env.js';
-import { createAiClient } from './core/ai.js';
 import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
 
 /**
@@ -30,17 +29,6 @@ const store = createStore({ path: process.env.JARVIS_DB || 'data/jarvis.db' });
 const authDb = createStore({ path: process.env.JARVIS_AUTH_DB || 'data/wa-auth.db' });
 const identity = createIdentityStore(store, { log });
 const scheduler = createScheduler(store);
-// AI (an OpenAI-compatible endpoint). With GITHUB_MODELS_TOKEN set, an addressed message that is not an
-// exact command is mapped to one or more commands, each still re-checked by the dispatcher's guards. No
-// token -> the client is null and AI is simply off. The provider is a config triple, swappable to any
-// OpenAI-compatible endpoint with no code change.
-const ai = createAiClient({
-  token: process.env.GITHUB_MODELS_TOKEN ?? '',
-  baseUrl: process.env.JARVIS_AI_BASE_URL || 'https://models.github.ai/inference',
-  model: process.env.JARVIS_AI_MODEL || 'openai/gpt-4o-mini',
-  maxTokens: num(process.env.JARVIS_AI_MAX_TOKENS, 800), // per-completion output bound (cost discipline)
-  log,
-});
 // libsignal (Baileys' E2E lib) prints session re-establishment straight to the console, bypassing our
 // logger: a wall of "Closing open session..." plus a dumped SessionEntry whenever the bot first
 // exchanges keys with a new contact. Harmless (normal encryption setup) but noisy, and it logs key
@@ -142,10 +130,6 @@ const handle = createDispatcher(registry, {
     lifecycle,
     listGroups: () => adapter.listGroups(),
     scheduler,
-    ai,
-    // Hard daily token budget for the AI layer: once the day's tokens reach it, Jarvis stops calling
-    // the model until the next server-local day (deterministic commands keep working). 0 = no cap.
-    aiDailyCap: num(process.env.JARVIS_AI_DAILY_TOKEN_CAP, 0),
     // Canonicalize a named person for the admin list: a JID (e.g. from an @mention) is resolved toward
     // its phone form; a phone number becomes a phone JID; anything else is '' and the command refuses
     // it. Matching then bridges LID <-> phone, so a person named one way matches a sender on the other.

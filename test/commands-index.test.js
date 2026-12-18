@@ -14,7 +14,7 @@ test('commands manifest: everyone reads, admins manage the information, the owne
   const admin = commands.filter((c) => c.scope?.admin).map((c) => c.name);
   const owner = commands.filter((c) => c.scope?.owner).map((c) => c.name);
   assert.deepEqual(open, ['ping', 'help', 'man', 'whoami']);
-  assert.deepEqual(admin, ['announce', 'yes', 'no', 'status', 'admin', 'ai', 'schedule']);
+  assert.deepEqual(admin, ['announce', 'yes', 'no', 'status', 'admin', 'schedule']);
   assert.deepEqual(owner, ['reset', 'shutdown', 'restart', 'logout']);
 });
 
@@ -31,7 +31,7 @@ test('commands manifest: every command documents itself (summary, usage, and a m
 
 // A manual page is rendered WITHOUT escaping, so it can carry its own formatting. The flip side is
 // that a literal *, _, ~ or backtick left in one becomes a live WhatsApp marker for the reader:
-// a plain GITHUB_MODELS_TOKEN comes out with MODELS in italics. Inside a monospace span WhatsApp
+// a plain JARVIS_PROFILE_NAME comes out with PROFILE in italics. Inside a monospace span WhatsApp
 // applies no other formatting, so a marker there is safe - and that is where such names belong.
 // The sentinels are built from char codes so this file stays plain ASCII, like the rest of the repo.
 const CODE = String.fromCharCode(5); // what format.js `code(...)` wraps its text in

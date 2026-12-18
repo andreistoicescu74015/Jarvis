@@ -43,7 +43,7 @@ Two files on the machine Jarvis runs on:
 
 Jarvis does not store the questions it gets. The files are not encrypted.
 
-Nothing leaves the machine except the messages to WhatsApp. An optional AI provider can be configured to turn plain sentences into commands. It then receives the text of messages for Jarvis that are neither a command nor answered by the announcements. Without a provider this does not happen. [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) has the details.
+Nothing leaves the machine except the messages to WhatsApp. [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) has the details.
 
 ## Limits
 

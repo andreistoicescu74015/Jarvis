@@ -34,19 +34,7 @@ announcements. Do not record anything that should not reach all of them.
 ## What leaves the server
 
 Jarvis is an unofficial WhatsApp client built on Baileys. It runs as a linked device of a WhatsApp
-account and connects to WhatsApp's servers.
-
-No LLM provider is configured by default, and without one Jarvis connects to nothing but WhatsApp.
-When a provider is configured, Jarvis sends it:
-
-- the text of a message addressed to Jarvis that is not an exact command or a near-miss of a command
-  name, and that the announcements do not answer, together with the list of commands the sender may
-  run, so the model can map the text to a command
-- the text of a command whose arguments Jarvis could not read, so the model can suggest the
-  intended command
-
-The provider then holds that text under its own terms. A message is addressed to Jarvis only when it starts
-with its name. Nothing else goes to the provider.
+account and connects to WhatsApp's servers. It connects to nothing else.
 
 ## What is stored, and how
 
@@ -64,5 +52,5 @@ Neither file is encrypted at rest today. Anyone who can read the volume, a copy 
 made by `scripts/backup.sh` can read both. Restrict access to the host and to the backups, and keep
 backups encrypted.
 
-The provider token and other settings live in `.env`. Never commit `.env` or `data/`; both are
-gitignored, and only `.env.example`, with no real values, is in the repository.
+The settings live in `.env`. Never commit `.env` or `data/`; both are gitignored, and only `.env.example`,
+with no real values, is in the repository.

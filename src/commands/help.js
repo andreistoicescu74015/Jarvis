@@ -10,7 +10,6 @@ export default {
     'Lists the commands you can run, grouped by who each one is for.\n' +
     `${code('jarvis help admin')} narrows it to the admin commands - only if you are an admin.\n` +
     `${code('jarvis man <command>')} explains a single command in detail.`,
-  params: [{ name: 'role', enum: ['admin'], desc: 'show only the admin commands, or omit for everything you can run' }],
   run: (ctx) => {
     const role = (ctx.args[0] ?? '').toLowerCase();
     // Show only the commands the caller could actually run (by scope), so the list never advertises
