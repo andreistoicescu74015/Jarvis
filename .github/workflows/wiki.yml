@@ -1,0 +1,56 @@
+name: Wiki
+
+# Publishes wiki/ to the GitHub wiki, which is a separate git repository. The result is an exact
+# copy of the folder: a page deleted here disappears there, and browser edits are overwritten.
+on:
+  push:
+    branches: [main]
+    paths:
+      - wiki/**
+      - .github/workflows/wiki.yml
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time, so two runs never push to the wiki at once.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push to the wiki repository
+    steps:
+      # Always the tip of main, so a run that is repeated later does not publish old pages.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Copy wiki/ to the wiki repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WIKI_URL: ${{ github.server_url }}/${{ github.repository }}.wiki.git
+        run: |
+          pages="$RUNNER_TEMP/wiki"
+          git clone --quiet --depth 1 "$WIKI_URL" "$pages"
+          git -C "$pages" rm -r --quiet --ignore-unmatch .
+          cp -R wiki/. "$pages/"
+          git -C "$pages" add --all
+          if git -C "$pages" diff --cached --quiet; then
+            echo "The wiki is up to date."
+            exit 0
+          fi
+          git -C "$pages" \
+            -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet --message "docs: publish the wiki from $(git rev-parse --short HEAD)"
+          # git asks this helper for the credentials, so the token stays in the environment and is
+          # never written to a file or to a command line.
+          git -C "$pages" \
+            -c credential.helper= \
+            -c credential.helper='!f() { echo "username=x-access-token"; echo "password=$GH_TOKEN"; }; f' \
+            push --quiet origin HEAD
+          git -C "$pages" show --stat --format=%s HEAD
