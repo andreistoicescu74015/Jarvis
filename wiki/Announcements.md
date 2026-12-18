@@ -11,14 +11,14 @@ An announcement has a number, such as `#12`, and keeps all its versions. A subje
 Send the statements on the lines under the command, in any chat Jarvis is in:
 
 ```
-jarvis anunt
+jarvis announce
 add atlas/meeting
 when: fri 20.11 14:00-16:00
 where: Room 2
 text: Bring the printed reports.
 ```
 
-Jarvis shows what it understood. Nothing is saved until the same person answers `jarvis da` in the same chat, within 15 minutes. `jarvis nu` drops it. If one line is wrong, nothing is saved and the answer names the line.
+Jarvis shows what it understood. Nothing is saved until the same person answers `jarvis yes` in the same chat, within 15 minutes. `jarvis no` drops it. The Romanian `da` and `nu` work too. If one line is wrong, nothing is saved and the answer names the line.
 
 One message can hold several statements, with an empty line between them.
 
@@ -28,7 +28,7 @@ One message can hold several statements, with an empty line between them.
 | `update <target>` | Changes the fields you write and keeps the others. |
 | `move <target>` | Changes `when` or `where`. |
 | `fix <target>` | Like `update`, for a mistake. The history shows it as a correction. |
-| `cancel <target>` | Marks the announcement as cancelled. Answers still show it, with `ANULAT`. |
+| `cancel <target>` | Marks the announcement as cancelled. Answers still show it, marked as cancelled. |
 | `retire <target>` | Removes the announcement from the answers. |
 | `alias <key>` | With `to:`, gives a subject more names, separated by commas. |
 | `link <key>` | With `to:`, connects a subject to others. |
@@ -41,7 +41,7 @@ A target is a key, when the key has one announcement, or a number such as `#12`.
 | `when` | See [Times](#times). Repeat the line for several times. |
 | `where` | `Room 2`, `online` |
 | `for` | `101, 102/1`. Groups are numbers. Without it the announcement is for everyone. |
-| `certainty` | `tentative` adds `neconfirmat` to the answers. |
+| `certainty` | `tentative` marks the answers as not confirmed. |
 | `until` | `22.01`, the last day the announcement is shown. |
 | `points` | `10` |
 | `text`, `note` | Free text. It can go on over the next lines; an empty line ends it. |
@@ -62,13 +62,13 @@ A time can end with the groups it is for: `(101, 102/1)`.
 Jarvis counts the weeks from a Monday you choose and skips the breaks. It needs the first Monday, the number of weeks and the breaks.
 
 ```
-jarvis anunt saptamani 05.10.2026 14 21.12-03.01
+jarvis announce weeks 05.10.2026 14 21.12-03.01
 ```
 
-`jarvis anunt saptamani` alone shows the dates of each week.
+`jarvis announce weeks` alone shows the dates of each week.
 
 ## Seeing and undoing
 
-- `jarvis anunt lista` shows the newest announcements with their numbers, `jarvis anunt lista atlas` those of one subject, and `jarvis anunt lista #12` every version of one announcement.
-- `jarvis anunt undo` takes back the last saved message, whoever sent it. Sent again, it takes back the one before.
+- `jarvis announce list` shows the newest announcements with their numbers, `jarvis announce list atlas` those of one subject, and `jarvis announce list #12` every version of one announcement.
+- `jarvis announce undo` takes back the last saved message, whoever sent it. Sent again, it takes back the one before.
 - `jarvis reset all` deletes all announcements.

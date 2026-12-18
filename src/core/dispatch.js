@@ -11,8 +11,8 @@ import { dayOf } from '../kb/calendar.js';
 import { answer } from '../kb/answer.js';
 import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
-import { isEverydayWord } from '../kb/label.js';
 import { labeller } from '../kb/present.js';
+import { languageOf, WORDS } from '../kb/words.js';
 
 // Upper bound on how many commands one natural-language prompt may run. The model is the only
 // non-deterministic input; cap the fan-out so a single request can never spray an unbounded number
@@ -274,12 +274,13 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
       if (last?.text === msg.text && at - last.at < REPEAT_MS) return undefined;
     }
 
-    // As typed on a phone: `anunț` is `anunt` and `da!` is `da`.
-    const known = registry.get(command) ?? registry.get(fold(command).replace(/[.,!?]+$/, ''));
+    // As typed on a phone: `Yes!` is `yes`. The confirmation is accepted in Romanian too.
+    const typed = fold(command).replace(/[.,!?]+$/, '');
+    const known = registry.get(command) ?? registry.get({ da: 'yes', nu: 'no' }[typed] ?? typed);
     const question = rest ? `${command} ${rest}` : command;
-    // `ai`, `da` and `nu` take no arguments, and they are also how a Romanian sentence starts ("ai linkul
-    // de drive?"): with more words after them they are not the command.
-    const sentence = isEverydayWord(command) && (rest || (!named && !isAdmin));
+    // These take no arguments, and they are also how a sentence starts ("no idea when the meeting is", or in
+    // Romanian "ai linkul?"): with more words after them they are not the command.
+    const sentence = ['yes', 'no', 'da', 'nu', 'ai'].includes(typed) && (rest || (!named && !isAdmin));
     if (known && !sentence) return runOne(known, command, args, rest); // a known command: run it directly
 
     // Not a command: a question for the knowledge base, before any guess at a mistyped command.
@@ -320,7 +321,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     // Only a lone word reads as an attempted command. Anything longer is a sentence, and calling its
     // first word an unknown command ("Unknown command `cat`" for "cat e ceasul") is nonsense to the
     // reader - so a sentence gets the same friendly nudge the AI path gives when nothing maps.
-    if (rest && kb?.heads().length) return `Nu am găsit nimic despre asta în anunțuri. ${code(`${prefix} help`)} arată ce știu să fac.`;
+    if (rest && kb?.heads().length) return WORDS[languageOf(question)].unknown;
     if (rest) return `I didn't catch a command in that. Try ${code(`${prefix} help`)} to see what I can do.`;
     return `Unknown command ${code(esc(command))}. Try ${code(`${prefix} help`)}.`;
   }

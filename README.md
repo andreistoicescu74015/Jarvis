@@ -6,13 +6,14 @@ it was recorded.
 
 - Answers come from the recorded announcements, without a language model, so Jarvis cannot make one up.
 - Nothing is saved before the admin has seen and confirmed it, and the last change can be undone.
+- Questions can be in English or in Romanian, and get the answer in the same language.
 - All chats share one set of data, in one SQLite database on your own machine.
 - One owner chooses the admins. Everyone else can ask.
 
 ```
 jarvis when is the atlas meeting?
 jarvis what is on tomorrow?
-jarvis where is the invoice form?
+jarvis unde e formularul pentru facturi?
 ```
 
 ## Documentation
