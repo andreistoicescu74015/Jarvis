@@ -77,3 +77,13 @@ export function weekDates(n, weeks) {
   const week = weeks.find((w) => w.n === n);
   return week && { from: week.monday, to: addDays(week.monday, 6) };
 }
+
+/**
+ * @param {number} ms
+ * @returns {string} The day an instant falls on, by the server's clock.
+ */
+export function dayOf(ms) {
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}

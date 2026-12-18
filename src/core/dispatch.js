@@ -8,6 +8,10 @@ import { b, code, esc } from './format.js';
 import { toolCatalog, toCommandLine } from './tools.js';
 import { isMisuse } from './reply.js';
 import { closest } from './closest.js';
+import { dayOf } from '../kb/calendar.js';
+import { createEditor } from '../kb/edit.js';
+import { fold } from '../kb/fold.js';
+import { labeller } from '../kb/present.js';
 
 // Upper bound on how many commands one natural-language prompt may run. The model is the only
 // non-deterministic input; cap the fan-out so a single request can never spray an unbounded number
@@ -35,6 +39,7 @@ const AI_MAX_CHAIN = 8;
  * @property {import('../store/index.js').ScopedStore} [store] Per-conversation scoped KV (when configured).
  * @property {{ exists: () => boolean, list: () => { id: string, fixed: boolean }[], add: (id: string) => boolean, remove: (id: string) => string, claim: () => boolean }} admins  The admin list (the `admin` command).
  * @property {{ isActive: (id: string) => boolean, activate: (id: string) => Promise<boolean>, deactivate: (id: string) => boolean, list: () => string[] }} [activation] Per-group activation (when a store is configured).
+ * @property {{ kb: object, editor: { propose: (text: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured).
  * @property {import('./log.js').Logger} log               Structured logger (never posts to chat).
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
  * @property {() => Promise<{ id: string, name: string }[]>} listGroups  Groups the bot is in (platform capability; empty off a group platform).
@@ -60,6 +65,9 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
   // costs. Storage-only; a safe no-op without a store.
   const aiUsage = store ? createAiUsage(store) : null;
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
+  const kb = store?.kb;
+  const today = () => dayOf(Date.now());
+  const editor = kb ? createEditor(kb, { isAdmin: admins.isAdmin, today }) : null;
 
   // Activating a group authorizes it and announces it there once. Idempotent: re-activating an
   // already-active group does nothing.
@@ -186,7 +194,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
 
     // `capable` is message-scoped but command-independent, so it is built once and shared by every
     // command run below (a single typed command, or each step of an AI chain).
-    const capable = { store, activation, scheduler, lifecycle, aiUsage, admins };
+    const capable = { store, kb, activation, scheduler, lifecycle, aiUsage, admins };
 
     // Run ONE already-resolved command: its scope and capability checks, then execute it. Returns
     // the reply (or a refusal), or undefined when it produced nothing. Shared by the typed path and
@@ -236,6 +244,19 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
           // when known); matching bridges the two id spaces either way.
           claim: () => admins.claim(canon(sender)),
         },
+        kb: kb
+          ? {
+              kb,
+              editor: {
+                propose: (text) => editor.propose({ by: sender, chatId }, text),
+                confirm: () => editor.confirm({ by: sender, chatId }),
+                drop: () => editor.drop({ by: sender, chatId }),
+                undo: () => editor.undo({ by: sender, chatId }),
+              },
+              cal: () => ({ weeks: kb.weeks(), today: today() }),
+              labelOf: labeller(kb),
+            }
+          : undefined,
         activation: activation
           ? {
               isActive: (id) => activation.isActive(id),
@@ -315,7 +336,8 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
       return replies.length ? replies.join('\n') : undefined;
     }
 
-    const known = registry.get(command);
+    // As typed on a phone: `anunț` is `anunt` and `da!` is `da`.
+    const known = registry.get(command) ?? registry.get(fold(command).replace(/[.,!?]+$/, ''));
     if (known) return runOne(known, command, args, rest); // a known command: run it directly
 
     // A near-miss of a real command (a typo): suggest the correction deterministically - no LLM, and it

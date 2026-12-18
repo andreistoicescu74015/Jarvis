@@ -26,6 +26,8 @@ The last admin cannot be removed, because with no admin left anyone could claim 
 
 | Command | What it does |
 | --- | --- |
+| `jarvis anunt ...` | Records, changes, lists and undoes announcements. See [Knowledge base](Knowledge-base). |
+| `jarvis da`, `jarvis nu` | Saves or drops the announcement Jarvis has just shown you. |
 | `jarvis admin` | Lists the admins. |
 | `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. |
 | `jarvis groups` | Lists the groups the bot is in and shows where it is active. |
