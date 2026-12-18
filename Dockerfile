@@ -1,5 +1,5 @@
 # Production image for the WhatsApp bot: small, non-root, text-only (no media deps).
-FROM node:24-slim
+FROM node:25-slim
 
 ENV NODE_ENV=production
 WORKDIR /app
