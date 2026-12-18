@@ -17,7 +17,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the branch / commit / PR flow.
 Jarvis connects to a dedicated WhatsApp account, answers `jarvis <command>` and @mentions, posts
 scheduled messages, and runs unattended in Docker. It is being rebuilt as the administrative assistant
 of a university student series: admins record the organizational information, and anyone asks for it.
-The knowledge base behind that is not built yet.
+Admins can record announcements; answering questions from them comes next.
 
 ## Commands
 
@@ -35,6 +35,7 @@ ones. Being an admin of a WhatsApp group grants nothing.
 
 **Admins**
 
+- `jarvis anunt` with statements on the lines below, then `jarvis da` or `jarvis nu` - record or change an announcement. The syntax is in the [wiki](https://github.com/andreistoicescu74015/Jarvis/wiki/Knowledge-base).
 - `jarvis admin [list] | admin add <@user|number> | admin remove <@user|number>` - manage the admins.
 - `jarvis groups | groups activate [<name>] | groups deactivate [<name>]` - list the groups the bot is in and turn it on or off in one. It is silent in a group until an admin activates it there.
 - `jarvis schedule <call mom tomorrow 9am> | in <2h> <msg> | at <date> <time> <msg> | every <1d> <msg> | list [all] | cancel <id|all> | disable|enable <id|all>` - post a message later; a one-off can be phrased in plain English or Romanian (`suna-l pe tata maine la 9`).
@@ -56,9 +57,9 @@ plain English or Romanian. Both work without an AI provider.
 
 With an AI provider configured, an addressed message that is not an exact command is mapped to one or
 more commands, each subject to the same permission check as if it had been typed. Jarvis echoes what it
-understood (`Understood: jarvis ...`) and runs it. It never runs `admin add`, `admin remove`, `reset`,
-`shutdown`, `restart`, `logout`, `schedule clear` or `groups deactivate` from a guess: it asks you to
-type them. `JARVIS_AI_DAILY_TOKEN_CAP` limits the tokens spent in a day.
+understood (`Understood: jarvis ...`) and runs it. It never runs `admin add`, `admin remove`, `anunt`,
+`da`, `reset`, `shutdown`, `restart`, `logout`, `schedule clear` or `groups deactivate` from a guess: it
+asks you to type them. `JARVIS_AI_DAILY_TOKEN_CAP` limits the tokens spent in a day.
 
 The default provider, GitHub Models, was retired on 30 July 2026. Until `JARVIS_AI_BASE_URL` points to
 another OpenAI-compatible endpoint, only exact commands work.

@@ -3,6 +3,9 @@ import help from './help.js';
 import man from './man.js';
 import whoami from './whoami.js';
 import status from './status.js';
+import anunt from './anunt.js';
+import da from './da.js';
+import nu from './nu.js';
 import admin from './admin.js';
 import groups from './groups.js';
 import ai from './ai.js';
@@ -22,6 +25,9 @@ export const commands = [
   help,
   man,
   whoami,
+  anunt,
+  da,
+  nu,
   status,
   admin,
   groups,
