@@ -64,12 +64,14 @@ export function server([action, file], { host, run = runHere, say = console.log,
     }
   }
 
+  const zone = `TZ=${Intl.DateTimeFormat().resolvedOptions().timeZone}`; // the times of this computer, not of the server
+
   const actions = {
     connect: () => run('ssh', [host], { check: false }),
     install: () => inTerminal(`f=$(mktemp) && curl -fsSL ${INSTALLER} -o "$f" && sudo bash "$f"; code=$?; rm -f "$f"; exit $code`),
     log: () => inTerminal('cd /opt/jarvis && sudo docker compose logs -f --no-log-prefix --tail 80', { check: false }),
     // Without sudo: the update service writes the state of the bot to the journal each time it runs.
-    status: () => here(`systemctl list-timers jarvis-update.timer --no-pager | head -2; journalctl -u ${UPDATE} -t update.sh -n 10 --no-pager -o short-iso`),
+    status: () => here(`export ${zone}; systemctl list-timers jarvis-update.timer --no-pager | head -2; journalctl -u ${UPDATE} -t update.sh -n 10 --no-pager -o short-iso`),
     update: () => inTerminal(`sudo systemctl start ${UPDATE}; sudo journalctl -u ${UPDATE} -t update.sh -n 5 --no-pager -o cat`),
     backup: () =>
       withFolder((dir) => {
