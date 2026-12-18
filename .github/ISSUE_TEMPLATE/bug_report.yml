@@ -1,0 +1,53 @@
+name: Bug report
+description: Jarvis does something it should not, or does not do something it should.
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security problems here. Use private vulnerability reporting, as described in [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What Jarvis did.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you sent, in order, and where (a private chat or a group).
+      placeholder: |
+        1. In a group where Jarvis is active, send `jarvis ...`
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected Jarvis to do instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or image version
+      description: The commit you ran (`git rev-parse --short HEAD`), or the tag of the Docker image and the commit it was built from.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The log lines around the problem. They are shown as code, so you do not need backticks.
+      render: text
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Personal data
+      options:
+        - label: I removed phone numbers, tokens and message contents from the logs and from everything else in this issue.
+          required: true

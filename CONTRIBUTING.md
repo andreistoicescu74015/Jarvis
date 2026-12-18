@@ -1,77 +1,98 @@
 # Contributing
 
-How work flows on Jarvis: branches, commits, pull requests, and CI. This is a solo
-project, but the flow is kept disciplined so `main` is always releasable and every
-change is gated by CI.
+Jarvis has one long-lived branch, `main`. Every change reaches it through a pull request, and the
+pull request merges only when CI passes.
 
 ## Branches
 
-Three long-lived ideas:
+Work on a short-lived branch off `main`. Name it `<type>/<short-slug>`, where `<type>` is one of
+the commit types below: `feat/link-expiry`, `fix/reconnect-loop`, `test/schedule-edge-cases`.
 
-- `main` - always green and releasable. Never commit to it directly.
-- `dev` - integration branch. Feature branches merge here first.
-- `feat/*`, `fix/*`, ... - short-lived working branches off `dev`.
-
-Work targets `dev`; `dev` is merged into `main` for releases.
-
-Branch names follow `<type>/<short-slug>`, where `<type>` matches the commit
-convention below: `feat/link-expiry`, `fix/reconnect-loop`, `docs/readme-setup`,
-`chore/bump-baileys`.
-
-Create one with:
-
-    git checkout dev
+    git switch main
     git pull
-    git checkout -b feat/link-expiry
+    git switch -c feat/link-expiry
 
-## Commits
+Delete the branch once it is merged.
 
-[Conventional Commits](https://www.conventionalcommits.org). Each message starts
-with a type:
+## Pull request titles
 
-- `feat:` a new capability (command, trigger, adapter)
-- `fix:` a bug fix
-- `docs:` documentation only
-- `test:` tests only
-- `refactor:` behavior-preserving code change
-- `chore:` housekeeping (config, scripts)
-- `ci:` workflow / CI changes
-- `deps:` dependency updates
+Pull requests are squash-merged, so the title of the pull request becomes the one commit on
+`main`. The commits on your branch are collapsed into it.
 
-Use the imperative mood (`add link expiry`, not `added`). An optional scope is fine:
-`feat(link): add one-time code expiry`.
+The title follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
+`type(scope): description`. The scope is optional. The description is in the imperative mood,
+lowercase, with no trailing period: `feat(note): add a search subcommand`. The `pr-title` check
+fails a pull request whose title does not follow this form.
 
-Because PRs are squash-merged, the PR title becomes the single commit on `dev`, so
-the **title** is what must follow the convention. The individual commits on your
-feature branch are collapsed into it.
+Types:
+
+- `feat`: a new capability (a command, a trigger, an adapter)
+- `fix`: a bug fix
+- `docs`: documentation only
+- `style`: formatting, no change in behavior
+- `refactor`: a code change that keeps behavior
+- `perf`: a performance improvement
+- `test`: tests only
+- `build`: the Docker image, the package manifest, dependencies
+- `ci`: workflows and CI configuration
+- `chore`: housekeeping that fits no other type
+- `revert`: undoes an earlier commit
+
+Mark a breaking change with `!` after the type or scope, for example
+`refactor(store)!: rename the database file`, and describe the break in the pull request.
 
 ## Pull requests
 
-Push the feature branch and open a PR against `dev` (not `main`). Fill in the
-template. The merge button stays disabled until CI is green.
+Open the pull request against `main` and fill in the template. Keep the title under 70
+characters. If it closes an issue, write `Closes #<number>` in the description.
 
-Keep the title short (under 70 chars) and in the commit convention, because it
-becomes the squash commit message.
+The author cannot approve their own pull request on GitHub, so a pull request needs passing checks
+and no approval. When every check is green, merge it with Squash and merge.
 
-Approving your own PR is not possible on GitHub (you are the author), and that is
-fine here: merge is gated by **CI passing**, not by a review approval. Read the
-green check on the PR, then merge with **Squash and merge**.
+## Local checks
+
+Run these before you push:
+
+    npm ci
+    npm test
+    npm run test:coverage
+    npm run lint
+
+`npm test` runs the suite with `node:test` against an in-memory database, so it needs no
+WhatsApp account and no network. `npm run test:coverage` runs the same suite and fails when line
+coverage is below 85%. `npm run lint` runs Biome.
 
 ## CI
 
-Every PR runs `.github/workflows/ci.yml`: install on Node 24 and run the suite
-(`npm test`, `node:test` against an in-memory database). A red check blocks merge.
-Fix the root cause; do not bypass with `--no-verify` or by merging past it.
+Every pull request into `main` runs:
 
-## Releases
+- the test suite on Node 24 and Node 26
+- `npm run lint`
+- a Docker image build
+- a dependency review, which fails when the pull request adds a dependency with a known
+  vulnerability
+- the `pr-title` check
 
-When `dev` has enough accepted changes to ship, open a PR from `dev` to `main` and
-squash-merge it. Tag the commit if you want a version marker.
+A red check blocks the merge. Fix the cause instead of bypassing the check.
+
+Dependabot opens pull requests for npm, GitHub Actions and Docker base image updates every week.
+Patch updates merge on their own once the required checks pass, except the ones that touch baileys.
+Every other update waits for review.
+
+## Documentation
+
+The project documentation is the [GitHub wiki](https://github.com/andreistoicescu74015/Jarvis/wiki).
+Do not edit the wiki in the browser. Its pages live in the `wiki/` folder of this repository:
+change them in the same pull request as the code they describe, and a workflow publishes them to
+the wiki when the pull request merges. A pull request that changes behavior updates the pages that
+describe it.
 
 ## Things not to do
 
-- Do not commit to `main` or `dev` directly; go through a feature branch + PR.
-- Do not commit real secrets. `.env` and `data/` are gitignored; only
-  `.env.example` is committed, and it must hold no real values.
-- Do not force-push `main` or `dev`. On your own feature branch,
-  `git push --force-with-lease` after a rebase is fine; never plain `--force`.
+- Do not commit to `main` directly.
+- Do not force-push `main`. On your own branch, `git push --force-with-lease` after a rebase is
+  fine; plain `--force` is not.
+- Do not commit secrets or session data. `.env` and `data/` are gitignored. `.env.example` is
+  committed and holds no real values.
+- Do not paste phone numbers, tokens or message contents into issues, pull requests or shared
+  logs.
