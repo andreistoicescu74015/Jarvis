@@ -90,7 +90,7 @@ test('adapter: only addressed inbound reaches onMessage; mention becomes a bare 
     messages: [
       { key: { remoteJid: '9@s.whatsapp.net', fromMe: false }, message: { conversation: 'jarvis ping' } },
       { key: { remoteJid: '9@s.whatsapp.net', fromMe: true }, message: { conversation: 'jarvis ping' } }, // fromMe -> dropped
-      { key: { remoteJid: '9@s.whatsapp.net' }, message: { conversation: 'hello' } }, // not addressed -> dropped
+      { key: { remoteJid: 'G@g.us', participant: '9@s.whatsapp.net' }, message: { conversation: 'hello' } }, // not addressed -> dropped
       {
         key: { remoteJid: '9@s.whatsapp.net' },
         message: { extendedTextMessage: { text: '@1234 ping', contextInfo: { mentionedJid: ['1234@s.whatsapp.net'] } } },
@@ -356,7 +356,7 @@ test('adapter: read-before-reply marks only addressed, non-self messages seen', 
     messages: [
       { key: { remoteJid: '9@s.whatsapp.net', id: 'm1', fromMe: false }, message: { conversation: 'jarvis ping' } }, // addressed
       { key: { remoteJid: '9@s.whatsapp.net', id: 'm2', fromMe: true }, message: { conversation: 'jarvis ping' } }, // fromMe -> skip
-      { key: { remoteJid: '9@s.whatsapp.net', id: 'm3' }, message: { conversation: 'hello' } }, // not addressed -> skip
+      { key: { remoteJid: 'G@g.us', participant: '9@s.whatsapp.net', id: 'm3' }, message: { conversation: 'hello' } }, // not addressed -> skip
     ],
   });
   await tick();

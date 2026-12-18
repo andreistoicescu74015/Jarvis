@@ -1,10 +1,12 @@
-import { isJidGroup, normalizeMessageContent } from 'baileys';
+import { isJidGroup, isLidUser, isPnUser, normalizeMessageContent, PSA_WID } from 'baileys';
 import { normalizeUser } from './identity.js';
 
 /**
  * Turn a raw Baileys message into the core's inbound shape (plus `mentionedJid`,
- * which the trigger needs). Pure - no socket. `normalizeMessageContent` unwraps ephemeral / viewOnce / edited wrappers first. Returns null when there
- * is no usable text content (media without a caption, reactions, etc.).
+ * which the trigger needs). Pure - no socket. `normalizeMessageContent` unwraps
+ * ephemeral / viewOnce / edited wrappers first. Returns null when there is no usable text (media
+ * without a caption, reactions, etc.), and for what no person can be answered in: status updates,
+ * broadcasts, channels and WhatsApp's own service messages.
  *
  * @param {{ key?: object, message?: object }} wa  A WAMessage (proto.IWebMessageInfo).
  * @returns {(import('../core/app.js').InboundMessage & { mentionedJid: string[] }) | null}
@@ -12,7 +14,9 @@ import { normalizeUser } from './identity.js';
 export function toInbound(wa) {
   const key = wa?.key ?? {};
   const remoteJid = key.remoteJid ?? '';
-  if (!remoteJid) return null;
+  const isGroup = isJidGroup(remoteJid);
+  const isPerson = (isPnUser(remoteJid) || isLidUser(remoteJid)) && normalizeUser(remoteJid) !== normalizeUser(PSA_WID);
+  if (!isGroup && !isPerson) return null;
 
   const content = normalizeMessageContent(wa?.message);
   if (!content) return null;
@@ -28,7 +32,7 @@ export function toInbound(wa) {
     text,
     chatId: remoteJid,
     sender,
-    level: isJidGroup(remoteJid) ? 'group' : 'private',
+    level: isGroup ? 'group' : 'private',
     fromMe: !!key.fromMe,
     mentionedJid: ctxInfo?.mentionedJid ?? [],
     raw: wa,

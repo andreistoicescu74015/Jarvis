@@ -13,6 +13,7 @@
  * @property {'private'|'group'} level              Where the message was sent.
  * @property {boolean} fromMe                       True if sent by the bot's own account.
  * @property {boolean} [addressed]                  Platform already decided the bot is addressed without a prefix (e.g. @mention); the text is a bare command.
+ * @property {boolean} [named]                      False when nothing in the message calls the bot: a private chat needs no name, but such a message may as well be an "ok".
  * @property {string[]} [self]                      The bot's own id forms, so a command can avoid acting on the bot.
  * @property {unknown} [raw]                        Platform-native payload (escape hatch).
  *

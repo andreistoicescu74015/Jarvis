@@ -1,9 +1,9 @@
 import { areJidsSameUser } from 'baileys';
 
 /**
- * The addressing rule for WhatsApp (per the behavior decision): a message is for
- * the bot iff its text starts with the prefix OR the bot's own JID is @mentioned.
- * Nothing else is read - there is no ambient processing. Pure, fixture-testable.
+ * The addressing rule for WhatsApp. In a group a message is for the bot iff its text starts with the
+ * prefix or the bot is @mentioned; the rest of the conversation is not read. A private chat is a
+ * conversation with the bot, so every message in it is. Pure, fixture-testable.
  */
 
 /**
@@ -58,21 +58,22 @@ export function stripBotMention(text, selfId) {
 }
 
 /**
- * Resolve addressing for an inbound message. `handle` says whether the adapter
- * should process it at all; `bare` marks the mention path, where the text carries
- * no prefix and the core must parse it as a bare command; `text` is what the core
- * should parse (mention stripped when `bare`).
+ * Resolve addressing for an inbound message. `handle` says whether the adapter should process it at all;
+ * `named`, whether the message calls the bot by its prefix or a mention; `bare` marks text without the
+ * prefix, which the core must parse as a bare command; `text` is what the core should parse (the mention
+ * stripped when `bare`).
  *
- * @param {{ text: string, mentionedJid?: string[] }} msg
+ * @param {{ text: string, level: 'private'|'group', mentionedJid?: string[] }} msg
  * @param {{ selfId: string | string[], prefix: string }} opts
- * @returns {{ handle: boolean, bare: boolean, text: string }}
+ * @returns {{ handle: boolean, named: boolean, bare: boolean, text: string }}
  */
 export function resolveAddressing(msg, { selfId, prefix }) {
   const hasPrefix = startsWithPrefix(msg.text, prefix);
-  const bare = !hasPrefix && mentionsBot(msg.mentionedJid, selfId);
+  const named = hasPrefix || mentionsBot(msg.mentionedJid, selfId);
   return {
-    handle: hasPrefix || bare,
-    bare,
-    text: bare ? stripBotMention(msg.text, selfId) : (msg.text ?? ''),
+    handle: named || (msg.level === 'private' && !!msg.text.trim()),
+    named,
+    bare: !hasPrefix,
+    text: hasPrefix ? msg.text : stripBotMention(msg.text, selfId),
   };
 }
