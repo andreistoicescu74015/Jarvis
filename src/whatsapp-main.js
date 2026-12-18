@@ -16,7 +16,7 @@ import { commands } from './commands/index.js';
 import { num } from './core/env.js';
 import { createAiClient } from './core/ai.js';
 import { providerLimits, LIMITS_DOC_DATE } from './core/ai-limits.js';
-import { adminSeedsFromEnv, wipeKeepingAdmins } from './core/admins.js';
+import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
 
 /**
  * Composition root for the live WhatsApp bot. Mirrors `cli.js`, but wires the
@@ -123,16 +123,16 @@ const lifecycle = {
     setTimeout(async () => { await adapter.logout(); quit(1); }, 1500);
   },
   wipe: () => {
-    log.warn('admin requested a full data wipe (auth kept, admin list kept)');
-    // Clear the app db (the auth db is untouched), then restart. The admin list survives the wipe:
-    // without it the first stranger to send `admin claim` after the restart would take Jarvis over.
+    log.warn('admin requested a full data wipe (auth, owner and admins kept)');
+    // Clear the app db (the auth db is untouched), then restart. The owner and the admins survive
+    // the wipe: without an owner the first stranger to send `admin claim` after the restart would take Jarvis over.
     setTimeout(() => { wipeKeepingAdmins(store); quit(1); }, 1500);
   },
 };
 
-// match is LID-aware so an admin set by phone number matches a LID sender.
+// match is LID-aware so an owner or admin set by phone number matches a LID sender.
 const handle = createDispatcher(registry, {
-    admins: adminSeedsFromEnv(process.env, { normalize: toUserJid, log }),
+    owner: ownerFromEnv(process.env, { normalize: toUserJid, log }),
     store,
     log,
     match: identity.same,

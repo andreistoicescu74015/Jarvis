@@ -31,10 +31,9 @@ export default {
     const admin = cmds.filter((c) => c.scope?.admin);
     if (open.length) out.push(b('Commands'), bullet(open.map(line)));
     if (admin.length) out.push(b('For admins'), bullet(admin.map(line)));
-    // Bootstrap: with no admin at all, say how the first one is made (the command is otherwise
-    // listed only for admins).
-    if (ctx.admins && !ctx.admins.exists()) {
-      out.push(`Jarvis has no admin yet: send ${code('jarvis admin claim')} in a private chat to become the first.`);
+    // Bootstrap: with no owner, say how one is made (the command is otherwise listed only for admins).
+    if (!ctx.admins.hasOwner()) {
+      out.push(`Jarvis has no owner yet: send ${code('jarvis admin claim')} in a private chat to become the owner.`);
     }
     out.push(`Try ${code('jarvis man <command>')} for details.`);
     return out.join('\n');

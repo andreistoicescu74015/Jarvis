@@ -31,13 +31,14 @@ const AI_MAX_CHAIN = 8;
  * @property {string} sender                               Sender id.
  * @property {string} chatId                               Conversation id.
  * @property {string[]} mentions                           Ids @mentioned in the message (naming people).
- * @property {boolean} isAdmin                             Sender is a Jarvis admin.
+ * @property {boolean} isAdmin                             Sender is an admin; the owner is one.
+ * @property {boolean} isOwner                             Sender is the owner, who alone decides who the admins are.
  * @property {import('./registry.js').Command[]} commands  Registered commands (for help/man).
  * @property {(text: string) => void} reply                Queue a line to send back.
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
  * @property {(token: string) => boolean} [forgetIdentity]  Drop a person's stored LID<->PN mapping (identity repair; platform capability).
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
- * @property {{ exists: () => boolean, list: () => { id: string, fixed: boolean }[], add: (id: string) => boolean, remove: (id: string) => string, claim: () => boolean }} admins  The admin list (the `admin` command).
+ * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
  * @property {{ kb: object, editor: { propose: (text: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured).
  * @property {import('./log.js').Logger} log               Structured logger (never posts to chat).
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
@@ -52,12 +53,13 @@ const AI_MAX_CHAIN = 8;
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ prefix?: string, admins?: string[], store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, scheduler?: ReturnType<import('./scheduler.js').createScheduler>, ai?: { translate: (input: { text: string, tools: object[] }) => Promise<{ commands: Array<{ command: string, args: object }> } | null> }, aiDailyCap?: number, aiProvider?: object }} [opts]
- *   `admins` are the fixed admins (from the environment); they cannot be removed from chat.
+ * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, scheduler?: ReturnType<import('./scheduler.js').createScheduler>, ai?: { translate: (input: { text: string, tools: object[] }) => Promise<{ commands: Array<{ command: string, args: object }> } | null> }, aiDailyCap?: number, aiProvider?: object }} [opts]
+ *   `owner` is the one from the environment; without it the first `admin claim` takes the role.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = [], store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, scheduler, ai, aiDailyCap = 0, aiProvider } = {}) {
-  const admins = createAdmins({ seeds, match: match ?? sameUser, store });
+export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, scheduler, ai, aiDailyCap = 0, aiProvider } = {}) {
+  const admins = createAdmins({ owner, match: match ?? sameUser, store });
+  if (!admins.hasOwner()) log.warn('no owner yet: the first person to send `admin claim` in a private chat becomes the owner');
   // Token accounting for every model call, so an admin can see what the AI layer costs. Storage-only; a
   // safe no-op without a store.
   const aiUsage = store ? createAiUsage(store) : null;
@@ -130,8 +132,9 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
     const level = msg.level ?? 'private';
     const sender = msg.sender ?? '';
     const chatId = msg.chatId ?? 'cli';
-    // The only role: a Jarvis admin, in every chat. WhatsApp's own group-admin flag grants nothing.
+    // The same in every chat. WhatsApp's own group-admin flag grants nothing.
     const isAdmin = admins.isAdmin(sender);
+    const isOwner = admins.isOwner(sender);
     // The bot itself, by its trigger name or its own id forms - so a command can refuse
     // to act on it (e.g. making the bot an admin would be meaningless).
     const self = msg.self ?? [];
@@ -151,9 +154,9 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
     // the reply (or a refusal), or undefined when it produced nothing. Shared by the typed path and
     // EACH step of an AI-translated chain, so every command - however it arrived - passes the same guards.
     async function runOne(cmd, command, args, rest, aiLine) {
-      // Bootstrap: while Jarvis has no admin at all, `admin claim` is the one admin-scoped action
-      // anyone may run - it is how the first admin is made. The command itself requires a private chat.
-      const bootstrap = command === 'admin' && (args[0] ?? '').toLowerCase() === 'claim' && !admins.exists();
+      // Bootstrap: while Jarvis has no owner, `admin claim` is the one admin-scoped action anyone may
+      // run - it is how the owner is made. The command itself requires a private chat.
+      const bootstrap = cmd.name === 'admin' && (args[0] ?? '').toLowerCase() === 'claim' && !admins.hasOwner();
       const scoped = bootstrap ? { ok: true } : checkScope(cmd.scope, { isAdmin });
       if (!scoped.ok) return `Not allowed: ${scoped.reason}.`;
       if (cmd.requires?.some((cap) => !capable[cap])) return "I can't do that here.";
@@ -183,10 +186,12 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
         // must take the named person, not the bot. Mirrors `stripBotMention` on the text.
         mentions: (msg.mentionedJid ?? []).filter((id) => !isSelf(id)),
         isAdmin,
+        isOwner,
         commands: registry.all(),
         reply: (text) => replies.push(text),
         admins: {
-          exists: () => admins.exists(),
+          hasOwner: () => admins.hasOwner(),
+          isOwner: (id) => admins.isOwner(id),
           list: () => admins.list(),
           add: (id) => admins.add(id, sender),
           remove: (id) => admins.remove(id),

@@ -10,7 +10,7 @@ const ping = { name: 'ping', summary: 'p', run: () => 'pong' };
 
 function setup(opts = {}) {
   const store = createStore({ path: ':memory:' });
-  const handle = createDispatcher(createRegistry([ping, aiCommand]), { admins: ['boss'], store, ...opts });
+  const handle = createDispatcher(createRegistry([ping, aiCommand]), { owner: 'boss', store, ...opts });
   return { store, handle };
 }
 

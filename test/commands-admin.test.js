@@ -17,45 +17,48 @@ function setup(opts = {}) {
   return { store, say };
 }
 
-test('admin: the first person to claim in a private chat becomes the admin, and only the first', async () => {
+test('admin: the first person to claim in a private chat becomes the owner, and only the first', async () => {
   const { store, say } = setup();
   assert.match(await say('ana', 'jarvis admin claim', { level: 'group', chatId: 'g@g.us' }), /private chat/);
-  assert.match(await say('ana', 'jarvis admin claim'), /You are now an admin/);
-  assert.match(await say('ana', 'jarvis admin claim'), /You are already an admin/);
+  assert.match(await say('ana', 'jarvis admin claim'), /You are now the owner/);
+  assert.match(await say('ana', 'jarvis admin claim'), /already the owner/);
   assert.match(await say('mallory', 'jarvis admin claim'), /Not allowed: admins only/);
-  assert.match(await say('mallory', 'jarvis admin list'), /Not allowed: admins only/);
+  await say('ana', 'jarvis admin add dan');
+  assert.match(await say('dan', 'jarvis admin claim'), /already has an owner/);
   store.close();
 });
 
-test('admin: only the claim is open while there is no admin', async () => {
+test('admin: only the claim is open while there is no owner', async () => {
   const { store, say } = setup();
   assert.match(await say('mallory', 'jarvis admin add mallory'), /Not allowed: admins only/);
   assert.match(await say('mallory', 'jarvis admin'), /Not allowed: admins only/);
   store.close();
 });
 
-test('admin: add, list and remove', async () => {
-  const { store, say } = setup({ admins: ['boss'] });
+test('admin: the owner adds and removes admins, an admin only sees them', async () => {
+  const { store, say } = setup({ owner: 'boss' });
   assert.match(await say('boss', 'jarvis admin add ana'), /ana is now an admin/);
   assert.match(await say('boss', 'jarvis admin add ana'), /already an admin/);
-  assert.match(await say('ana', 'jarvis admin'), /Admins \(2\)/); // an added admin has the same rights
-  assert.match(await say('ana', 'jarvis admin list'), /boss boss \(fixed\)/);
-  assert.match(await say('ana', 'jarvis admin remove boss'), /fixed admin/);
+  assert.match(await say('ana', 'jarvis admin'), /Admins \(2\)\n- boss boss \(owner\)\n- ana ana$/);
+  for (const text of ['jarvis admin add dan', 'jarvis admin remove ana', 'jarvis admin remove boss']) {
+    assert.match(await say('ana', text), /only the owner can add or remove admins/, text);
+  }
   assert.match(await say('boss', 'jarvis admin remove ana'), /no longer an admin/);
   assert.match(await say('boss', 'jarvis admin remove ana'), /is not an admin/);
-  assert.match(await say('ana', 'jarvis admin'), /Not allowed/); // and loses them at once
+  assert.match(await say('ana', 'jarvis admin'), /Not allowed/); // the role is gone at once
   store.close();
 });
 
-test('admin: the last admin cannot be removed', async () => {
-  const { store, say } = setup();
-  await say('ana', 'jarvis admin claim');
-  assert.match(await say('ana', 'jarvis admin remove ana'), /last admin/);
+test('admin: the owner can be neither added nor removed', async () => {
+  const { store, say } = setup({ owner: 'boss' });
+  assert.match(await say('boss', 'jarvis admin remove boss'), /boss is the owner/);
+  assert.match(await say('boss', 'jarvis admin add boss'), /boss is the owner/);
+  assert.match(await say('boss', 'jarvis admin'), /Admins \(1\)/);
   store.close();
 });
 
 test('admin: a mention names the person, never the bot it addresses', async () => {
-  const { store, say } = setup({ admins: ['boss'] });
+  const { store, say } = setup({ owner: 'boss' });
   const over = { level: 'group', chatId: 'g@g.us', addressed: true, self: ['bot@lid'], mentionedJid: ['bot@lid', '7@lid'] };
   assert.match(await say('boss', 'admin add @7', over), /7 is now an admin/);
   assert.match(await say('boss', 'jarvis admin add jarvis'), /cannot be its own admin/);
@@ -63,7 +66,7 @@ test('admin: a mention names the person, never the bot it addresses', async () =
 });
 
 test('admin: a person who cannot be resolved is refused, not stored', async () => {
-  const { store, say } = setup({ admins: ['boss'], resolveUser: toUserJid });
+  const { store, say } = setup({ owner: 'boss', resolveUser: toUserJid });
   for (const junk of ['@Ana', 'Ana', '+40', '0712345678', '']) {
     assert.match(await say('boss', `jarvis admin add ${junk}`), /Usage: jarvis admin add/, junk);
   }
@@ -73,13 +76,13 @@ test('admin: a person who cannot be resolved is refused, not stored', async () =
 });
 
 test('admin: an unknown action shows the usage', async () => {
-  const { store, say } = setup({ admins: ['boss'] });
+  const { store, say } = setup({ owner: 'boss' });
   assert.match(await say('boss', 'jarvis admin promote ana'), /Usage: jarvis admin/);
   store.close();
 });
 
 test("admin: WhatsApp's own group-admin flag grants nothing", async () => {
-  const { store, say } = setup({ admins: ['boss'] });
+  const { store, say } = setup({ owner: 'boss' });
   const out = await say('u', 'jarvis admin list', { level: 'group', chatId: 'g@g.us', isAdmin: true });
   assert.match(out, /Not allowed: admins only/);
   store.close();

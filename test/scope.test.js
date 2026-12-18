@@ -27,9 +27,9 @@ test('checkScope: an admin command needs an admin', () => {
 });
 
 // --- integration: dispatcher enforces scope + builds ctx identity ---
-async function run(text, { commands, admins, match, msg = {} }) {
+async function run(text, { commands, owner, match, msg = {} }) {
   const adapter = createTestAdapter();
-  const app = createApp(adapter, { handle: createDispatcher(createRegistry(commands), { admins, match }) });
+  const app = createApp(adapter, { handle: createDispatcher(createRegistry(commands), { owner, match }) });
   await app.start();
   await adapter.receive({ text, ...msg });
   return adapter.sent.map((s) => s.text);
@@ -39,30 +39,30 @@ const secret = { name: 'secret', summary: 's', scope: { admin: true }, run: () =
 
 test('dispatch: an admin command runs for an admin in every kind of chat, and for nobody else', async () => {
   for (const level of ['private', 'group', 'community']) {
-    const ask = (sender) => run('jarvis secret', { commands: [secret], admins: ['boss'], msg: { sender, level } });
+    const ask = (sender) => run('jarvis secret', { commands: [secret], owner: 'boss', msg: { sender, level } });
     assert.deepEqual(await ask('boss'), ['top secret']);
     assert.deepEqual(await ask('rando'), ['Not allowed: admins only.']);
   }
 });
 
-test('dispatch: ctx carries identity (level/sender/isAdmin)', async () => {
+test('dispatch: ctx carries identity (level/sender/isAdmin/isOwner)', async () => {
   let seen;
   const probe = {
     name: 'probe',
     summary: 'p',
     run: (ctx) => {
-      seen = { level: ctx.level, sender: ctx.sender, isAdmin: ctx.isAdmin };
+      seen = { level: ctx.level, sender: ctx.sender, isAdmin: ctx.isAdmin, isOwner: ctx.isOwner };
       return 'ok';
     },
   };
-  await run('jarvis probe', { commands: [probe], admins: ['me'], msg: { level: 'group', sender: 'me' } });
-  assert.deepEqual(seen, { level: 'group', sender: 'me', isAdmin: true });
+  await run('jarvis probe', { commands: [probe], owner: 'me', msg: { level: 'group', sender: 'me' } });
+  assert.deepEqual(seen, { level: 'group', sender: 'me', isAdmin: true, isOwner: true });
 });
 
-test('dispatch: admin matching is injectable (LID-aware bridging)', async () => {
+test('dispatch: matching a person is injectable (LID-aware bridging)', async () => {
   const bridge = (a, b) => a === b || (a === 'pn' && b === 'lid');
   assert.deepEqual(
-    await run('jarvis secret', { commands: [secret], admins: ['pn'], match: bridge, msg: { sender: 'lid' } }),
+    await run('jarvis secret', { commands: [secret], owner: 'pn', match: bridge, msg: { sender: 'lid' } }),
     ['top secret'],
   );
 });

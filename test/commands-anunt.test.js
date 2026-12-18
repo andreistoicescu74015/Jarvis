@@ -8,7 +8,7 @@ import { toPlain } from '../src/core/format.js';
 
 function setup(opts = {}) {
   const store = createStore();
-  const handle = createDispatcher(createRegistry(commands), { admins: ['boss'], store, ...opts });
+  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store, ...opts });
   const say = async (text, sender = 'boss', over = {}) => toPlain(await handle({ text, sender, level: 'private', chatId: sender, ...over }));
   return { store, say };
 }

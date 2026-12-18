@@ -8,10 +8,10 @@ import { createStore } from './store/index.js';
 import { createScheduler } from './core/scheduler.js';
 import { startProactive } from './core/proactive.js';
 import { num } from './core/env.js';
-import { adminSeedsFromEnv, wipeKeepingAdmins } from './core/admins.js';
+import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
 
-// No preset admin (mirrors production): claim the slot in-session with `jarvis admin claim`, or set
-// JARVIS_ADMINS=cli-user. The CLI sender is `cli-user`.
+// No preset owner (mirrors production): claim the role in-session with `jarvis admin claim`, or set
+// JARVIS_OWNER=cli-user. The CLI sender is `cli-user`.
 const registry = createRegistry(commands);
 const store = createStore({ path: process.env.JARVIS_DB ?? 'data/jarvis.db' });
 const log = createLogger({ level: process.env.LOG_LEVEL ?? 'info' });
@@ -24,7 +24,7 @@ const lifecycle = {
 };
 const adapter = createCliAdapter();
 const app = createApp(adapter, {
-  handle: createDispatcher(registry, { admins: adminSeedsFromEnv(process.env, { log }), store, log, lifecycle, scheduler }),
+  handle: createDispatcher(registry, { owner: ownerFromEnv(process.env, { log }), store, log, lifecycle, scheduler }),
 });
 
 // Proactive output (scheduled messages) runs in the background; on the CLI it prints to stdout.

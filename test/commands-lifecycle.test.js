@@ -29,7 +29,7 @@ for (const [cmd, key] of commands) {
 test('lifecycle: the dispatcher injects ctx.lifecycle and admin-gates the command', async () => {
   let called = 0;
   const handle = createDispatcher(createRegistry([shutdown]), {
-    admins: ['boss'],
+    owner: 'boss',
     lifecycle: { shutdown: () => { called += 1; } },
   });
   const reply = await handle({ text: 'jarvis shutdown', sender: 'boss' });

@@ -10,7 +10,7 @@ import { toPlain } from '../src/core/format.js';
 const setup = (now = 0, opts = {}) => {
   const store = createStore({ path: ':memory:' });
   const scheduler = createScheduler(store, { now: () => now });
-  const dispatch = createDispatcher(createRegistry([schedule]), { admins: ['boss'], store, scheduler, ...opts });
+  const dispatch = createDispatcher(createRegistry([schedule]), { owner: 'boss', store, scheduler, ...opts });
   const handle = async (m) => toPlain(await dispatch(m)); // render like an adapter, for assertions
   return { store, scheduler, handle };
 };
@@ -60,7 +60,7 @@ test('schedule: only an admin can schedule, in a group or in a private chat', as
 });
 
 test('schedule: unavailable when no scheduler is configured (e.g. without a store)', async () => {
-  const handle = createDispatcher(createRegistry([schedule]), { admins: ['boss'], store: createStore({ path: ':memory:' }) });
+  const handle = createDispatcher(createRegistry([schedule]), { owner: 'boss', store: createStore({ path: ':memory:' }) });
   assert.match(await handle(msg('jarvis schedule list')), /can't do that here/i);
 });
 
