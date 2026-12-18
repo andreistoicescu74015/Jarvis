@@ -19,6 +19,10 @@ import { labeller } from '../kb/present.js';
 // of state-changing commands (each still passes every guard, but the count itself is bounded).
 const AI_MAX_CHAIN = 8;
 
+// A private message that repeats the one before it within this time is an automatic reply on the other
+// phone, and answering it would go on forever.
+const REPEAT_MS = 60_000;
+
 /**
  * The capabilities a command receives.
  *
@@ -123,6 +127,8 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     const lines = chain.map((s) => code(`${prefix} ${s.line}`)).join(' ; ');
     return `Did you mean: ${lines}? Type it to run.`;
   }
+
+  const lastSaid = new Map(); // private chat -> the last sentence that did not name the bot, and when
 
   async function handle(msg) {
     const parsed = parse(msg.text, prefix, { addressed: msg.addressed });
@@ -265,12 +271,21 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
       return replies.length ? replies.join('\n') : undefined;
     }
 
+    const named = msg.named !== false;
+    const short = !rest.includes(' ') && !msg.text.includes('?');
+    if (!named && !short) {
+      const last = lastSaid.get(chatId);
+      const at = Date.now();
+      lastSaid.set(chatId, { text: msg.text, at });
+      if (last?.text === msg.text && at - last.at < REPEAT_MS) return undefined;
+    }
+
     // As typed on a phone: `anunț` is `anunt` and `da!` is `da`.
     const known = registry.get(command) ?? registry.get(fold(command).replace(/[.,!?]+$/, ''));
     const question = rest ? `${command} ${rest}` : command;
     // `ai`, `da` and `nu` take no arguments, and they are also how a Romanian sentence starts ("ai linkul
     // de drive?"): with more words after them they are not the command.
-    const sentence = rest && isEverydayWord(command);
+    const sentence = isEverydayWord(command) && (rest || (!named && !isAdmin));
     if (known && !sentence) return runOne(known, command, args, rest); // a known command: run it directly
 
     // Not a command: a question for the knowledge base, before any guess at a mistyped command.
@@ -281,8 +296,11 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     // pre-empts the AI translation branch below (so a typo never costs a model call). Suggest, never
     // auto-run: a mistyped sensitive command (e.g. `logout`) must not fire, and the line is rebuilt with
     // the corrected name plus the original args, so it is ready to send.
-    const guess = closest(command, registry.all().map((c) => c.name));
+    const guess = named || isAdmin ? closest(command, registry.all().map((c) => c.name)) : null;
     if (guess) return `Did you mean ${code(`${prefix} ${guess}${rest ? ` ${rest}` : ''}`)}? Type it to run.`;
+
+    // Nothing fits. Whoever called the bot by name is told so; "ok" and "mersi" in a private chat are not.
+    if (!named && short) return undefined;
 
     // Not a known command, but the user addressed Jarvis. With an AI client, map the natural-language
     // request onto one or more commands (a chain) and run each through runOne - the model only

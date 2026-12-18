@@ -318,7 +318,7 @@ export function createWhatsAppAdapter({
 
         const inbound = toInbound(wa);
         if (!inbound) continue;
-        const { handle, bare, text } = resolveAddressing(inbound, { selfId: selfIds, prefix });
+        const { handle, named, bare, text } = resolveAddressing(inbound, { selfId: selfIds, prefix });
         if (!handle) continue;
 
         // Drop a command we've already processed: Baileys/WhatsApp can redeliver the same key.id, and a
@@ -327,7 +327,7 @@ export function createWhatsAppAdapter({
         if (!firstSeen(wa?.key?.id)) continue;
 
         await markRead(wa.key); // read-before-reply: a person reads what they answer
-        await onMessage({ ...inbound, text, addressed: bare, self: selfIds });
+        await onMessage({ ...inbound, text, addressed: bare, named, self: selfIds });
       } catch (err) {
         log.error('wa: failed to handle an inbound message', { error: err?.message ?? String(err) });
       }

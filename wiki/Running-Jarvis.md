@@ -21,7 +21,7 @@ cp .env.example .env
 | `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |
 | `GITHUB_MODELS_TOKEN` | empty | Leave it empty. GitHub [retired GitHub Models](https://docs.github.com/en/github-models), the default AI provider, on 30 July 2026. |
 
-To go back to a default, delete the line. An empty value is not always the default: with `JARVIS_PREFIX=` the bot answers only to mentions, and with `JARVIS_DB=` or `JARVIS_AUTH_DB=` it opens a temporary database that is lost at the next restart.
+To go back to a default, delete the line. An empty value is not always the default: with `JARVIS_PREFIX=` the bot answers in groups only to mentions, and with `JARVIS_DB=` or `JARVIS_AUTH_DB=` it opens a temporary database that is lost at the next restart.
 
 `docker compose up -d` applies a change in `.env` by recreating the container. `docker compose restart` does not.
 
@@ -100,7 +100,7 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 
 ### The bot does not answer
 
-- The message has to start with the prefix followed by a space, or mention the bot.
+- In a group, the message has to start with the prefix followed by a space, or mention the bot.
 - A message sent while the bot was disconnected is never answered. Send it again.
 - A reply that could not be sent leaves a line with `wa: send failed` in the log.
 

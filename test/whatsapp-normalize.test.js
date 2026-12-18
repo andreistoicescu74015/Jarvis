@@ -74,6 +74,14 @@ test('normalize: returns null when there is no text and no remoteJid', () => {
   assert.equal(toInbound({}), null);
 });
 
+test('normalize: what is not a chat with a person or a group is left alone', () => {
+  // A status update or a channel post is text from somebody, but nobody is waiting for an answer there.
+  for (const remoteJid of ['status@broadcast', '123@broadcast', '123@newsletter', '0@s.whatsapp.net', '13135550002@bot']) {
+    assert.equal(toInbound({ key: { remoteJid, participant: PRIVATE }, message: { conversation: 'jarvis ping' } }), null, remoteJid);
+  }
+  assert.equal(toInbound({ key: { remoteJid: '77@lid' }, message: { conversation: 'ping' } }).level, 'private');
+});
+
 test('toUserJid: accepts an id or an international number, refuses anything that cannot be one person', () => {
   assert.equal(toUserJid('40712345678@s.whatsapp.net'), '40712345678@s.whatsapp.net');
   assert.equal(toUserJid(' 5678@lid '), '5678@lid');

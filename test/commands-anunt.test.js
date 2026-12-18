@@ -118,3 +118,32 @@ test('questions: without anything recorded the bot answers as before', async () 
   assert.match(await say('jarvis cand e testul la mn', 'student'), /didn't catch a command/);
   store.close();
 });
+
+test('questions: a private chat needs no "jarvis", and small talk gets no answer', async () => {
+  const { store, say } = setup();
+  const write = (text, sender = 'student') => say(text, sender, { addressed: true, named: false });
+  assert.match(await write('anunt\nadd mn/tema\ntext: Pe Moodle.', 'boss'), /Adaug la Tema MN/);
+  assert.match(await write('da', 'boss'), /Am salvat/);
+  assert.match(await write('unde se pune tema la mn?'), /Pe Moodle/);
+  for (const text of ['ok', 'mersi mult', 'da', 'nu', 'salut']) assert.equal(await write(text), '', text);
+  assert.match(await write('cand incepe vacanta de vara'), /Nu am găsit nimic despre asta/);
+  assert.match(await write('vacanta?'), /\S/); // a question mark asks for an answer
+  assert.match(await say('jarvis salut', 'student'), /\S/); // and so does the name
+  store.close();
+});
+
+test('questions: an automatic reply on the other phone does not start an endless conversation', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const { store, say } = setup();
+  await say('jarvis anunt\nadd mn/curs\ntext: AN030');
+  await say('jarvis da');
+  const away = 'Sunt la curs, va raspund mai tarziu.';
+  const auto = () => say(away, 'student', { addressed: true, named: false });
+  assert.match(await auto(), /AN030/);
+  assert.equal(await auto(), '');
+  t.mock.timers.tick(30_000);
+  assert.equal(await auto(), ''); // the minute starts again with every repetition
+  t.mock.timers.tick(61_000);
+  assert.match(await auto(), /AN030/);
+  store.close();
+});

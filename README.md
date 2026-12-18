@@ -20,10 +20,10 @@ university student series: admins record the announcements, and anyone asks abou
 
 ## Commands
 
-Address the bot as `jarvis <command>` or by @mentioning it, in a private chat or a group. `jarvis help`
-lists what you can run; `jarvis man <command>` explains one in detail.
+In a group, start the message with `jarvis` or @mention the bot. In a private chat you can leave the name
+out. `jarvis help` lists what you can run; `jarvis man <command>` explains one in detail.
 
-Jarvis answers in every chat it can read, and all chats share one set of data: an announcement recorded
+Jarvis answers in every chat it is in, and all chats share one set of data: an announcement recorded
 in one is the answer in all of them.
 
 **Admins** use every command, in every chat. The **owner** does too, and is the only one who adds or

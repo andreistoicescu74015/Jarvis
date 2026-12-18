@@ -45,8 +45,8 @@ When a provider is configured, Jarvis sends it:
 - the text of a command whose arguments Jarvis could not read, so the model can suggest the
   intended command
 
-The provider then holds that text under its own terms. Messages that are not addressed to Jarvis
-never go to the provider.
+The provider then holds that text under its own terms. Every message in a private chat with the bot is
+addressed to Jarvis; in a group, only the ones that call it by name. Nothing else goes to the provider.
 
 ## What is stored, and how
 

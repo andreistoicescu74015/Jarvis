@@ -1,4 +1,4 @@
-Start a message with `jarvis`, or mention the bot, in a private chat or in a group. `jarvis help` lists the commands you can run and `jarvis man <command>` explains one in detail.
+In a group, start the message with `jarvis` or mention the bot. In a private chat you can leave the name out: `status` does the same as `jarvis status`. `jarvis help` lists the commands you can run and `jarvis man <command>` explains one in detail.
 
 ## Roles
 
@@ -42,7 +42,7 @@ A person is a mention or a phone number with its country code, such as `+40 712 
 
 ## Where it answers
 
-Jarvis answers in every chat it can read: in private and in every group it is a member of. Nothing has to be turned on.
+Jarvis answers in private and in every group it is a member of. Nothing has to be turned on. In a group it reads only the messages that call it by name.
 
 All chats share one set of data. An announcement recorded in one chat is the answer in all of them, `jarvis schedule list` shows the same list everywhere, and an admin is an admin everywhere. Only two things belong to a chat: a scheduled message is posted in the chat it was written in, and `jarvis da` confirms what was shown in the same chat.
 

@@ -41,33 +41,19 @@ test('trigger: stripBotMention removes the bot @mention token(s)', () => {
   assert.equal(stripBotMention('@1234  anunt\nadd mn/tema\ntext: unu\n  doi', SELF), 'anunt\nadd mn/tema\ntext: unu\n doi');
 });
 
-test('trigger: resolveAddressing - prefix path keeps text, not bare', () => {
-  assert.deepEqual(resolveAddressing({ text: 'jarvis ping' }, { selfId: SELF, prefix: 'jarvis' }), {
-    handle: true,
-    bare: false,
-    text: 'jarvis ping',
-  });
+test('trigger: resolveAddressing - a group message has to call the bot', () => {
+  const at = (msg) => resolveAddressing({ level: 'group', mentionedJid: [], ...msg }, { selfId: SELF, prefix: 'jarvis' });
+  assert.deepEqual(at({ text: 'jarvis ping' }), { handle: true, named: true, bare: false, text: 'jarvis ping' });
+  assert.deepEqual(at({ text: '@1234 ping', mentionedJid: [SELF] }), { handle: true, named: true, bare: true, text: 'ping' });
+  assert.equal(at({ text: 'jarvis ping', mentionedJid: [SELF] }).text, 'jarvis ping'); // the prefix wins
+  assert.equal(at({ text: 'ping' }).handle, false);
 });
 
-test('trigger: resolveAddressing - mention path is bare with the mention stripped', () => {
-  assert.deepEqual(
-    resolveAddressing({ text: '@1234 ping', mentionedJid: [SELF] }, { selfId: SELF, prefix: 'jarvis' }),
-    { handle: true, bare: true, text: 'ping' },
-  );
-});
-
-test('trigger: resolveAddressing - neither prefix nor mention is not handled', () => {
-  assert.deepEqual(resolveAddressing({ text: 'hello', mentionedJid: [] }, { selfId: SELF, prefix: 'jarvis' }), {
-    handle: false,
-    bare: false,
-    text: 'hello',
-  });
-});
-
-test('trigger: resolveAddressing - prefix wins even when also mentioned', () => {
-  const r = resolveAddressing({ text: 'jarvis ping', mentionedJid: [SELF] }, { selfId: SELF, prefix: 'jarvis' });
-  assert.equal(r.bare, false);
-  assert.equal(r.text, 'jarvis ping');
+test('trigger: resolveAddressing - in a private chat every message with text is for the bot', () => {
+  const at = (text) => resolveAddressing({ level: 'private', text }, { selfId: SELF, prefix: 'jarvis' });
+  assert.deepEqual(at('ping'), { handle: true, named: false, bare: true, text: 'ping' });
+  assert.deepEqual(at('jarvis ping'), { handle: true, named: true, bare: false, text: 'jarvis ping' });
+  assert.equal(at('  ').handle, false); // a photo with an empty caption
 });
 
 // The bot has two id forms; in v7 groups a mention of it usually arrives as the LID,
@@ -88,6 +74,6 @@ test('trigger: stripBotMention removes whichever self id form was rendered', () 
 });
 
 test('trigger: resolveAddressing detects a LID @mention of the bot', () => {
-  const r = resolveAddressing({ text: '@5678 ping', mentionedJid: [LID] }, { selfId: [PN, LID], prefix: 'jarvis' });
-  assert.deepEqual(r, { handle: true, bare: true, text: 'ping' });
+  const r = resolveAddressing({ text: '@5678 ping', level: 'group', mentionedJid: [LID] }, { selfId: [PN, LID], prefix: 'jarvis' });
+  assert.deepEqual(r, { handle: true, named: true, bare: true, text: 'ping' });
 });
