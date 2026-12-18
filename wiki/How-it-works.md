@@ -26,7 +26,7 @@ No language model takes part in this. The same question always gets the same ans
 
 ## One set of data
 
-All chats share the same announcements, the same list of scheduled messages and the same roles. What an admin records in a private chat is the answer in every group.
+All chats share the same announcements and the same roles. What an admin records in a private chat is the answer in every group.
 
 Anyone who can write to Jarvis can ask about everything that is recorded. Do not record what should not reach all of them.
 
@@ -38,7 +38,7 @@ An admin writes a change as a few short lines. Jarvis shows what it understood, 
 
 Two files on the machine Jarvis runs on:
 
-- `jarvis.db`: the announcements, the scheduled messages, the owner and the admins, and the pairs of WhatsApp ids of the people Jarvis has seen. WhatsApp knows a person by a phone number and by a second id, and Jarvis needs both to recognize the same person.
+- `jarvis.db`: the announcements, the owner and the admins, and the pairs of WhatsApp ids of the people Jarvis has seen. WhatsApp knows a person by a phone number and by a second id, and Jarvis needs both to recognize the same person.
 - `wa-auth.db`: the WhatsApp session. Whoever has this file can connect as Jarvis's account.
 
 Jarvis does not store the questions it gets. The files are not encrypted.

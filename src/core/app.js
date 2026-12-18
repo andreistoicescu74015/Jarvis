@@ -21,7 +21,7 @@
  * @property {(handlers: { onMessage: (msg: InboundMessage) => unknown }) => (void | Promise<void>)} start
  * @property {(chatId: string, message: OutboundMessage, opts?: { replyTo?: unknown }) => (void | Promise<void>)} send
  *   `replyTo` is the platform-native inbound message being answered, so an adapter that supports
- *   threading can attach the reply to it; unattended sends (the scheduler) pass none.
+ *   threading can attach the reply to it.
  * @property {() => (void | Promise<void>)} stop
  *
  * @typedef {Object} App

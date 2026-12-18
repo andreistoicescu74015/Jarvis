@@ -39,7 +39,6 @@ function timestampMs(wa) {
  *   renderQr?: (qr: string) => void,
  *   onLogout?: () => void,
  *   onFatal?: (reason: string) => void,
- *   onRemoved?: (chatId: string) => void,
  *   onConnectionState?: (connected: boolean) => void,
  *   learn?: (key: object) => void,
  *   random?: () => number,
@@ -60,7 +59,6 @@ export function createWhatsAppAdapter({
   renderQr = (qr) => qrcode.generate(qr, { small: true }),
   onLogout = () => {},
   onFatal = () => {},
-  onRemoved = () => {},
   onConnectionState = () => {},
   learn = () => {},
   random = Math.random,
@@ -94,7 +92,7 @@ export function createWhatsAppAdapter({
   let connectedAt = 0; // epoch ms of the latest 'open'; 0 = never connected
   // Message-id de-dup. Baileys can redeliver the same message (decryption / phone retries) and
   // WhatsApp can re-push a key.id, so without this a redelivered ADDRESSED command would run twice
-  // (schedule, admin claim, announce...). `firstSeen` is called only for addressed
+  // (announce, admin claim...). `firstSeen` is called only for addressed
   // commands (see onUpsert), so ordinary chatter never fills this bounded, insertion-ordered set and
   // can't evict a pending command's id. In-memory: it survives reconnects and resets on restart,
   // where the offline-backlog filter already covers old messages.
@@ -186,15 +184,6 @@ export function createWhatsAppAdapter({
     }
   }
 
-  // Whether the bot itself is among group participants. Baileys describes one as `{ id, phoneNumber, lid }`,
-  // in group events and in group metadata alike, and any of the three may be the form we know ourselves by.
-  function isSelfParticipant(participants) {
-    const selfIds = [sock?.user?.id, sock?.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j));
-    return (participants ?? []).some((p) =>
-      [p?.id, p?.phoneNumber, p?.lid].some((j) => j && selfIds.includes(jidNormalizedUser(j))),
-    );
-  }
-
   function connect() {
     const s = makeSocket({
       auth: authState.state,
@@ -209,29 +198,6 @@ export function createWhatsAppAdapter({
     // already replaced is ignored (it would otherwise spawn a second, racing socket).
     s.ev.on('connection.update', (u) => onConnectionUpdate(u, s));
     s.ev.on('messages.upsert', onUpsert);
-    s.ev.on('group-participants.update', async (u) => {
-      try {
-        if (!u?.id) return;
-        // Tell the core when the bot itself was removed from a group: nothing it was going to post there
-        // can be delivered any more.
-        if (u.action === 'remove' && isSelfParticipant(u.participants)) {
-          // A removal can be STALE - queued while we were offline and replayed after the bot was added
-          // back - so ask WhatsApp for the members first. A list that cannot be read is the usual result
-          // of a real removal.
-          const meta = await sock.groupMetadata(u.id).catch(() => undefined);
-          if (isSelfParticipant(meta?.participants)) {
-            log.info('wa: ignoring a stale group removal - still a member', { id: u.id });
-            return;
-          }
-          log.warn('wa: removed from a group', { id: u.id });
-          onRemoved(u.id);
-        }
-      } catch (err) {
-        // An async event handler must never leak a rejection (it would hit unhandledRejection and
-        // restart the process over one group event).
-        log.error('wa: failed to handle a participants update', { error: err?.message ?? String(err) });
-      }
-    });
   }
 
   async function onConnectionUpdate({ connection, lastDisconnect, qr } = {}, eventSock) {
@@ -341,13 +307,9 @@ export function createWhatsAppAdapter({
       connect();
     },
 
-    // Returns true when the message went out, false when it could not (no socket, a reconnect during
-    // the pacing wait, or a send error). The proactive scheduler relies on this: a false leaves the job
-    // pending (retried next tick) instead of being silently counted as delivered and dropped. The reply
-    // path ignores the return value, so reporting an outcome here is harmless to it.
     async send(chatId, message, { replyTo } = {}) {
       const s = sock; // capture: the pacing wait can span a reconnect; don't send on a new/dead socket
-      if (!s || stopped) return false;
+      if (!s || stopped) return;
       try {
         const content = toContent(message);
         // Thread the answer onto the message that asked for it, in GROUPS: a reply arriving as its own
@@ -362,24 +324,11 @@ export function createWhatsAppAdapter({
         const typing = typingDelayMs((content?.text ?? '').length, { perCharMs: typingPerCharMs, maxMs: typingMaxMs });
         await s.sendPresenceUpdate('composing', chatId);
         await sleep(rateLimiter.nextWaitMs(typing + Math.floor(random() * sendJitterMs)));
-        if (stopped || sock !== s) return false; // a reconnect/teardown happened during the pacing wait
+        if (stopped || sock !== s) return; // a reconnect/teardown happened during the pacing wait
         await s.sendMessage(chatId, content, quoted ? { quoted } : undefined);
         await s.sendPresenceUpdate('paused', chatId);
-        return true;
       } catch (err) {
         log.error('wa: send failed', { chatId, error: err?.message ?? String(err) });
-        return false;
-      }
-    },
-
-    async listGroups() {
-      if (!sock || stopped) return [];
-      try {
-        const all = await sock.groupFetchAllParticipating();
-        return Object.values(all || {}).map((g) => ({ id: g.id, name: g.subject || g.id }));
-      } catch (err) {
-        log.error('wa: failed to list groups', { error: err?.message ?? String(err) });
-        return [];
       }
     },
 

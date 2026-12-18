@@ -54,7 +54,7 @@ cp .env.example .env
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `JARVIS_OWNER` | empty | The phone number of the [owner](Using-Jarvis#roles), with its country code. |
-| `TZ` | `Europe/Bucharest` | The time zone of scheduled messages. |
+| `TZ` | `Europe/Bucharest` | The time zone that decides which day is today. |
 | `JARVIS_PREFIX` | `jarvis` | The word that addresses the bot. |
 | `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
 | `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |

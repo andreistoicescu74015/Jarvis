@@ -141,14 +141,12 @@ test('dispatch: a command requiring an absent capability is reported unavailable
   assert.equal(await withCap({ text: 'jarvis needs', sender: 'x' }), 'ran');
 });
 
-test('dispatch: a command is never handed a raw send (unattended output goes through the scheduler)', async () => {
-  // Nothing uses it, so nothing gets it.
+test('dispatch: a command can only reply, so nothing is posted that nobody asked for', async () => {
   let seen;
   const probe = { name: 'probe', summary: 'p', run: (ctx) => { seen = ctx; return 'ok'; } };
   const handle = createDispatcher(createRegistry([probe]));
   assert.equal(await handle({ text: 'jarvis probe', sender: 'u', level: 'private', chatId: 'dm' }), 'ok');
   assert.equal(seen.send, undefined);
-  assert.equal(typeof seen.listGroups, 'function'); // the read-only platform capabilities stay
 });
 
 test('app: the reply carries the message it answers, so a platform can thread it', async () => {

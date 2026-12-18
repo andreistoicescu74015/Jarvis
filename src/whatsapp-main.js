@@ -4,8 +4,6 @@ import { createRegistry } from './core/registry.js';
 import { createDispatcher } from './core/dispatch.js';
 import { createLogger } from './core/log.js';
 import { createStore } from './store/index.js';
-import { createScheduler } from './core/scheduler.js';
-import { startProactive } from './core/proactive.js';
 import { createSqliteAuthState } from './whatsapp/auth-store.js';
 import { createWhatsAppAdapter } from './whatsapp/adapter.js';
 import { createRateLimiter } from './whatsapp/pacing.js';
@@ -28,7 +26,6 @@ const registry = createRegistry(commands);
 const store = createStore({ path: process.env.JARVIS_DB || 'data/jarvis.db' });
 const authDb = createStore({ path: process.env.JARVIS_AUTH_DB || 'data/wa-auth.db' });
 const identity = createIdentityStore(store, { log });
-const scheduler = createScheduler(store);
 // libsignal (Baileys' E2E lib) prints session re-establishment straight to the console, bypassing our
 // logger: a wall of "Closing open session..." plus a dumped SessionEntry whenever the bot first
 // exchanges keys with a new contact. Harmless (normal encryption setup) but noisy, and it logs key
@@ -88,12 +85,6 @@ const adapter = createWhatsAppAdapter({
     log.error('wa: fatal disconnect', { reason });
     quit(reason === 'exhausted' ? 1 : 0);
   },
-  // The bot was removed from a group: what was scheduled there can no longer be delivered, and would be
-  // tried again at every tick.
-  onRemoved: (chatId) => {
-    const cancelled = scheduler.clear(chatId);
-    log.info('removed from a group: its scheduled messages are cancelled', { chatId, cancelled });
-  },
   // Track connection liveness for the heartbeat: stamp it immediately on connect, and the interval
   // below keeps it fresh while connected (so a disconnect lets it go stale -> unhealthy).
   onConnectionState: (isConnected) => {
@@ -128,8 +119,6 @@ const handle = createDispatcher(registry, {
     log,
     match: identity.same,
     lifecycle,
-    listGroups: () => adapter.listGroups(),
-    scheduler,
     // Canonicalize a named person for the admin list: a JID (e.g. from an @mention) is resolved toward
     // its phone form; a phone number becomes a phone JID; anything else is '' and the command refuses
     // it. Matching then bridges LID <-> phone, so a person named one way matches a sender on the other.
@@ -139,18 +128,6 @@ const handle = createDispatcher(registry, {
     forgetIdentity: (token) => identity.forget(toUserJid(token)),
   });
 const app = createApp(adapter, { handle });
-
-// Proactive output (scheduled messages) runs in the background. It reuses the adapter's send, which paces
-// every message through the global spacing limiter, so output never bursts. Started before the
-// (blocking) start() so the timer is live; the first tick is after one interval, so we never deliver
-// before the socket connects.
-const deliver = (chatId, message) => adapter.send(chatId, message);
-const proactiveRunner = startProactive(
-  async () => {
-    await scheduler.tick(deliver, Date.now());
-  },
-  { intervalMs: num(process.env.JARVIS_TICK_MS, 30_000), log },
-);
 
 // Keep the liveness heartbeat fresh while connected (unref'd so it never holds the process open).
 const heartbeat = setInterval(() => { if (connected) writeHeartbeat(); }, num(process.env.JARVIS_HEALTH_INTERVAL_MS, 20_000));
@@ -166,7 +143,6 @@ const quit = async (code = 0) => {
   // close) must not escape as a rejection - that would re-enter quit(), hit the `closing` guard, and
   // leave the process wedged (no exit, no restart). Each close is guarded so a late write can't abort it.
   try {
-    await proactiveRunner.stop();
     await adapter.stop();
   } catch (err) {
     log.error('error during shutdown', { error: err?.message ?? String(err) });

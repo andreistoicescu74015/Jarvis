@@ -8,10 +8,10 @@ import { commands } from '../src/commands/index.js';
 import ping from '../src/commands/ping.js';
 import help from '../src/commands/help.js';
 import shutdown from '../src/commands/shutdown.js';
-import schedule from '../src/commands/schedule.js';
+import status from '../src/commands/status.js';
 import admin from '../src/commands/admin.js';
 
-const dispatch = createDispatcher(createRegistry([ping, help, shutdown, schedule]), { owner: 'boss' });
+const dispatch = createDispatcher(createRegistry([ping, help, shutdown, status]), { owner: 'boss' });
 const handle = async (msg) => toPlain(await dispatch(msg));
 
 test('help: greets and explains how to address the bot', async () => {
@@ -22,16 +22,16 @@ test('help: greets and explains how to address the bot', async () => {
 
 test('help: hides commands the caller cannot run', async () => {
   const asUser = await handle({ text: 'jarvis help', sender: 'rando', level: 'group' });
-  assert.doesNotMatch(asUser, /shutdown: |schedule: |For admins/);
+  assert.doesNotMatch(asUser, /shutdown: |status: |For admins/);
   const asAdmin = await handle({ text: 'jarvis help', sender: 'boss', level: 'group' });
   assert.match(asAdmin, /shutdown: /);
-  assert.match(asAdmin, /schedule: /);
+  assert.match(asAdmin, /status: /);
 });
 
 test('help admin: lists only the admin commands, and only for an admin', async () => {
   const out = await handle({ text: 'jarvis help admin', sender: 'boss', level: 'group' });
   assert.match(out, /Admin commands/);
-  assert.match(out, /schedule: /);
+  assert.match(out, /status: /);
   assert.doesNotMatch(out, /ping: |shutdown: /);
   const refused = await handle({ text: 'jarvis help admin', sender: 'rando', level: 'group' });
   assert.match(refused, /No admin commands available to you/);
@@ -52,7 +52,7 @@ test('help: the full list goes from what anyone can use to what only the owner c
   const lines = out.split('\n');
   const at = (needle) => lines.findIndex((l) => l.includes(needle));
   assert.ok(at('- whoami:') >= 0 && at('- whoami:') < at('For admins'));
-  assert.ok(at('- schedule:') > at('For admins') && at('- schedule:') < at('For the owner'));
+  assert.ok(at('- status:') > at('For admins') && at('- status:') < at('For the owner'));
   assert.ok(at('- shutdown:') > at('For the owner'));
   store.close();
 });
