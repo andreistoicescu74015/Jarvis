@@ -20,7 +20,7 @@ An error in one message is logged and does not affect the next one.
 
 A message is for the bot when its text is the prefix alone, when it starts with the prefix followed by white space, or when it mentions the bot. The prefix is `jarvis` by default and the comparison ignores case. Nothing else counts: a reply that quotes the bot without a mention is ignored.
 
-The bot has two ids, one based on its phone number and one LID, and a mention can use either. The adapter compares against both. For a mention it removes the bot's `@` token and joins the rest of the text into one line, so line breaks survive only in messages that start with the prefix.
+The bot has two ids, one based on its phone number and one LID, and a mention can use either. The adapter compares against both. For a mention it removes the bot's `@` token and keeps the line breaks, so a command can be written on several lines either way.
 
 ### Repeated messages
 

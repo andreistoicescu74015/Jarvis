@@ -33,10 +33,9 @@ import { b, esc } from '../core/format.js';
 const line = `${b(esc(group.name))} is active`;
 ```
 
-`esc` removes the control characters and puts a zero-width space after each `*`, `_`, `~` and backtick. Two limits follow from that:
+`esc` removes the control characters and puts a zero-width space after each `*`, `_`, `~` and backtick. It leaves `http` and `https` links unchanged, because an invisible character would make them open another address.
 
-- It does not touch the markers that work at the start of a line. A user's line that starts with `> `, `- ` or `1. ` is still shown as a quote or a list.
-- It changes links. The address `https://example.org/my_file` gets an invisible character after the `_`, and a copy of it is no longer the same address.
+It does not touch the markers that work at the start of a line. A user's line that starts with `> `, `- ` or `1. ` is still shown as a quote or a list.
 
 ## Long lists
 

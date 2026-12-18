@@ -44,7 +44,8 @@ export function startsWithPrefix(text, prefix) {
  *
  * @param {string} text
  * @param {string | string[]} selfId  The bot's own JID(s) (e.g. `1234@s.whatsapp.net`, `5678@lid`).
- * @returns {string} text with the bot mention removed and whitespace collapsed.
+ * @returns {string} text with the bot mention removed and the spaces around it collapsed. Line breaks and
+ *   the indentation after them stay, because a command may be written on several lines.
  */
 export function stripBotMention(text, selfId) {
   const selves = (Array.isArray(selfId) ? selfId : [selfId]).filter(Boolean);
@@ -53,7 +54,7 @@ export function stripBotMention(text, selfId) {
     const user = String(self).split('@')[0].split(':')[0];
     if (user) out = out.replace(new RegExp(`@${user}\\b`, 'g'), '');
   }
-  return out.replace(/\s+/g, ' ').trim();
+  return out.replace(/[^\S\r\n]+/g, ' ').trim();
 }
 
 /**

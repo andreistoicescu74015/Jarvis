@@ -60,9 +60,13 @@ export function page(items, { limit = 20 } = {}) {
 /**
  * Neutralize interpolated user content: strip our sentinels (so it cannot inject styling)
  * and break WhatsApp marker pairing with a zero-width space (best-effort, so a `*`/`_`/`~`/
- * `` ` `` typed by a user cannot bold/italicize or hijack the rest of the reply).
+ * `` ` `` typed by a user cannot bold/italicize or hijack the rest of the reply). A link is left as it
+ * is: with an invisible character inside, it would open another address.
  */
-export const esc = (text) => String(text ?? '').replace(SENTINELS, '').replace(/[*_~`]/g, `$&${ZWSP}`);
+export const esc = (text) =>
+  String(text ?? '')
+    .replace(SENTINELS, '')
+    .replace(/https?:\/\/[^\s*`]+|[*_~`]/gi, (found) => (found.length > 1 ? found : `${found}${ZWSP}`));
 
 /** Render neutral markup to WhatsApp formatting: *bold*, _italic_, ~strike~, ```mono```, `code`. */
 export const toWhatsApp = (text) =>
