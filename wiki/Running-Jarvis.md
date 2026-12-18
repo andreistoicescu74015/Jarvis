@@ -58,7 +58,6 @@ cp .env.example .env
 | `JARVIS_PREFIX` | `jarvis` | The word that addresses the bot. |
 | `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
 | `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |
-| `GITHUB_MODELS_TOKEN` | empty | Leave it empty. GitHub [retired GitHub Models](https://docs.github.com/en/github-models), the default AI provider, on 30 July 2026. |
 
 To go back to a default, delete the line or leave the value empty. Only `JARVIS_PROFILE_NAME` means something when it is empty: Jarvis then never changes the profile name.
 

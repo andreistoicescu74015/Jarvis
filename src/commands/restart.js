@@ -10,7 +10,6 @@ export default {
     'Your data, the WhatsApp login, the owner and the admins all survive it.\n' +
     `Run outside a container (a bare ${code('npm start')}), it just stops - nothing is there to bring it back.`,
   scope: { owner: true },
-  confirm: true, // disruptive - never auto-run from an AI translation; the user must type it
   run: (ctx) => {
     if (typeof ctx.lifecycle?.restart !== 'function') return 'Not available here.';
     ctx.lifecycle.restart();

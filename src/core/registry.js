@@ -1,20 +1,4 @@
 /**
- * One declared parameter of a command - the bridge to AI tool-use. Order matters:
- * rebuilding a command line appends each value in declaration order, so optional and variadic
- * params come last. From this we both generate the tool's JSON-Schema (for the model to fill) and
- * reconstruct the canonical command the deterministic dispatcher then runs - so AI never bypasses
- * a guard, it only proposes the command.
- *
- * @typedef {Object} Param
- * @property {string} name              Argument name (the tool property key).
- * @property {'string'|'number'} [type] Value type (default 'string').
- * @property {string[]} [enum]          Allowed values, for closed sets (verbs, actions).
- * @property {boolean} [required]       The model must supply it.
- * @property {boolean} [variadic]       Free trailing text that may contain spaces (must be the last param).
- * @property {string} desc             What it is - shown to the model.
- */
-
-/**
  * A command the bot can run.
  *
  * @typedef {Object} Command
@@ -22,9 +6,7 @@
  * @property {string} summary                    One line, shown by `help`.
  * @property {string} [usage]                    Optional usage hint.
  * @property {string} [man]                      Optional long-form help, shown by `man`.
- * @property {Param[]} [params]                  Ordered parameter schema - the AI-tools bridge; see Param above.
  * @property {string[]} [requires]               ctx capabilities the command needs (e.g. ['store']); the dispatcher reports it unavailable when one is missing.
- * @property {boolean | ((args: string[]) => boolean)} [confirm]  Destructive: the AI translator never auto-runs it - the user must type it (typing is the confirmation). `true` marks the whole command destructive; a predicate `(args) => boolean` marks only certain subcommands (e.g. only `schedule clear`, not `schedule list`).
  * @property {import('./scope.js').Scope} [scope] Optional permission requirements.
  * @property {(ctx: import('./dispatch.js').Ctx) => unknown} run
  *

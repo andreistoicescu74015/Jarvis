@@ -11,7 +11,6 @@ export default {
     `Start it again yourself with ${code('docker compose up -d')} on the machine it runs on.\n` +
     `Use ${code('jarvis restart')} if you only meant to bounce it.`,
   scope: { owner: true },
-  confirm: true, // disruptive - never auto-run from an AI translation; the user must type it
   run: (ctx) => {
     if (typeof ctx.lifecycle?.shutdown !== 'function') return 'Not available here.';
     ctx.lifecycle.shutdown();

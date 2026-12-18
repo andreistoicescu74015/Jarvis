@@ -1,5 +1,4 @@
 import { b, i, code, bullet, esc } from '../core/format.js';
-import { misuse } from '../core/reply.js';
 
 const USAGE = 'jarvis admin | admin add <@user|number> | admin remove <@user|number> | admin claim';
 
@@ -42,12 +41,6 @@ export default {
     `${code('jarvis admin remove @user')} takes it away.\n` +
     `The owner is the ${code('JARVIS_OWNER')} setting. Without it, the first person to send ${code('jarvis admin claim')} in a private chat becomes the owner.`,
   scope: { admin: true },
-  // Adding, removing or claiming changes who controls the bot: the AI translator never auto-runs it.
-  confirm: (args) => ['add', 'remove', 'claim'].includes((args[0] ?? '').toLowerCase()),
-  params: [
-    { name: 'action', enum: ['list', 'add', 'remove', 'claim'], desc: 'list the admins, add or remove one (owner only), or claim the owner role' },
-    { name: 'person', desc: '@mention or phone number with its country code (for add/remove)' },
-  ],
   run: (ctx) => {
     const sub = (ctx.args[0] ?? '').toLowerCase();
 
@@ -63,7 +56,7 @@ export default {
     if (sub === 'add' || sub === 'remove') {
       if (!ctx.isOwner) return 'Not allowed: only the owner can add or remove admins.';
       const person = named(ctx);
-      if (!person) return misuse(`Usage: ${code(`jarvis admin ${sub} <@user|number>`)}`);
+      if (!person) return `Usage: ${code(`jarvis admin ${sub} <@user|number>`)}`;
       const who = b(friendlyId(person));
       if (ctx.admins.isOwner(person)) return `${who} is the owner, and has every right an admin has.`;
       if (sub === 'add') {
@@ -73,6 +66,6 @@ export default {
       return ctx.admins.remove(person) ? `${who} is no longer an admin.` : `${who} is not an admin.`;
     }
 
-    return misuse(`Usage: ${code(USAGE)}`);
+    return `Usage: ${code(USAGE)}`;
   },
 };

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { closest } from '../src/core/closest.js';
 
-const NAMES = ['ping', 'help', 'note', 'schedule', 'whitelist', 'ai', 'reset', 'logout'];
+const NAMES = ['ping', 'help', 'note', 'schedule', 'whitelist', 'reset', 'logout'];
 
 test('closest: a one-edit typo resolves to the command', () => {
   assert.equal(closest('pingg', NAMES), 'ping'); // extra letter

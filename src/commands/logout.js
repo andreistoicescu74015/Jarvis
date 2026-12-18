@@ -11,7 +11,6 @@ export default {
     'Your data stays: the announcements, the schedules, the owner and the admins are all still there afterwards.\n' +
     `${code('jarvis reset all')} is the opposite - it wipes the data and keeps the login.`,
   scope: { owner: true },
-  confirm: true, // destructive - never auto-run from an AI translation; the user must type it
   run: (ctx) => {
     if (typeof ctx.lifecycle?.logout !== 'function') return 'Not supported here.';
     ctx.lifecycle.logout();

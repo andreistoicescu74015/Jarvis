@@ -1,5 +1,4 @@
 import { b, code, i, page } from '../core/format.js';
-import { misuse } from '../core/reply.js';
 import { buildWeeks, weekdayOf } from '../kb/calendar.js';
 import { toKey } from '../kb/fold.js';
 import { entriesText, historyText, previewText, problemsText, slotText } from '../kb/present.js';
@@ -29,7 +28,7 @@ function weeks(ctx) {
   const { kb, cal } = ctx.kb;
   if (ctx.args.length > 1) {
     const read = readWeeks(ctx.args.slice(1), cal().today);
-    if (!read) return misuse(`Write ${code(WEEKS_USAGE)}, such as ${code('jarvis announce weeks 05.10.2026 14 21.12-03.01')}. The first day has to be a Monday.`);
+    if (!read) return `Write ${code(WEEKS_USAGE)}, such as ${code('jarvis announce weeks 05.10.2026 14 21.12-03.01')}. The first day has to be a Monday.`;
     kb.setWeeks(read);
   }
   const known = kb.weeks();
@@ -78,8 +77,6 @@ export default {
     `${code('jarvis announce weeks 05.10.2026 14 21.12-03.01')} numbers the weeks: the first Monday, how many, and the breaks.`,
   scope: { admin: true },
   requires: ['kb'],
-  confirm: true, // the AI translator never edits the knowledge base on its own
-  params: [{ name: 'text', variadic: true, desc: 'the statements, or list / undo / weeks' }],
   run: (ctx) => {
     const { editor, cal, labelOf } = ctx.kb;
     const sub = (ctx.args[0] ?? '').toLowerCase();

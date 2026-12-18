@@ -13,7 +13,6 @@ export default {
   man: `Saves what Jarvis has shown you after ${code('jarvis announce')}, within 15 minutes and only in the chat you wrote in. ${code('jarvis da')} does the same.`,
   scope: { admin: true },
   requires: ['kb'],
-  confirm: true, // a confirmation only counts when a person types it
   run: (ctx) => {
     const { steps, problems } = ctx.kb.editor.confirm();
     if (problems) return problemsText(problems, ctx.kb.cal());

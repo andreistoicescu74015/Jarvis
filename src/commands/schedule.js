@@ -1,5 +1,4 @@
 import { b, i, code, bullet, page, esc } from '../core/format.js';
-import { misuse } from '../core/reply.js';
 
 const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 };
 const PAGE = 20; // jobs shown by one listing (the soonest); there may be 100, which no message fits
@@ -43,12 +42,6 @@ const whenText = (r) =>
               ? `Too many scheduled messages (max ${r.max}); cancel some first.`
               : 'Bad time. Use "in 2h", "at 2026-06-18 09:00", or "every 1d" (units: m, h, d).';
 
-// A rejection with a specific, actionable cause is a plain answer - the caller already knows what to
-// change. One that means "I could not read a time out of that" is a MIS-USAGE, so the dispatcher may
-// add an AI "did you mean ...?" hint (never auto-run) on top of the usage text.
-const CLEAR_CAUSE = new Set(['past', 'empty-text', 'no-nl-recurrence', 'too-long', 'too-many']);
-const whenError = (r) => (CLEAR_CAUSE.has(r.reason) ? whenText(r) : misuse(whenText(r)));
-
 /**
  * Where a job posts, when that is not the chat being read: the group's name, or the id when the platform
  * cannot name it.
@@ -88,16 +81,6 @@ export default {
     'Scheduling is for admins. Everything scheduled survives a restart.',
   scope: { admin: true },
   requires: ['scheduler'],
-  // `clear` / `cancel all` delete every scheduled message - destructive, so the AI translator
-  // never auto-runs them from a guess (the user must type them); scheduling a new one is fine.
-  confirm: (args) => {
-    const sub = (args[0] ?? '').toLowerCase();
-    return sub === 'clear' || (sub === 'cancel' && (args[1] ?? '').toLowerCase() === 'all');
-  },
-  params: [
-    { name: 'action', enum: ['in', 'at', 'every', 'list', 'cancel', 'clear', 'disable', 'enable'], required: true, desc: 'in/at/every to schedule a message; list/cancel/clear/disable/enable to manage' },
-    { name: 'rest', variadic: true, desc: 'the remainder: for "in"/"every" it is "<duration> <message>" (e.g. "2h call mom", units m/h/d); for "at" it is "<YYYY-MM-DD> <HH:MM> <message>"; for cancel/disable/enable it is the id or "all"' },
-  ],
   run: async (ctx) => {
     const sub = (ctx.args[0] ?? '').toLowerCase();
 
@@ -117,7 +100,7 @@ export default {
     if (sub === 'disable' || sub === 'enable') {
       const on = sub === 'enable';
       const id = (ctx.args[1] ?? '').trim();
-      if (!id) return misuse(`Usage: ${code(`jarvis schedule ${sub} <id|all>`)}`);
+      if (!id) return `Usage: ${code(`jarvis schedule ${sub} <id|all>`)}`;
       if (id.toLowerCase() === 'all') {
         const n = ctx.scheduler.setEnabledAll(on);
         return n ? `${on ? 'Resumed' : 'Paused'} all ${n} scheduled messages.` : 'Nothing scheduled.';
@@ -133,31 +116,30 @@ export default {
         const n = ctx.scheduler.clear();
         return n ? `Cancelled all ${n} scheduled messages.` : 'Nothing scheduled.';
       }
-      if (!id) return misuse(`Usage: ${code('jarvis schedule cancel <id|all>')}`);
+      if (!id) return `Usage: ${code('jarvis schedule cancel <id|all>')}`;
       return ctx.scheduler.cancel(id).ok ? `Cancelled ${code(id)}.` : `No scheduled message "${esc(id)}".`;
     }
 
     if (sub === 'in' || sub === 'every') {
       const spec = ctx.args[1];
       const text = ctx.args.slice(2).join(' ').trim();
-      if (!spec || !text) return misuse(`Usage: ${code(`jarvis schedule ${sub} <${sub === 'every' ? '1d' : '2h'}> <message>`)}`);
+      if (!spec || !text) return `Usage: ${code(`jarvis schedule ${sub} <${sub === 'every' ? '1d' : '2h'}> <message>`)}`;
       const r = ctx.scheduler.add(`${sub} ${spec}`, text);
-      return r.ok ? confirm(r) : whenError(r);
+      return r.ok ? confirm(r) : whenText(r);
     }
 
     if (sub === 'at') {
       const date = ctx.args[1];
       const time = ctx.args[2];
       const text = ctx.args.slice(3).join(' ').trim();
-      if (!date || !time || !text) return misuse(`Usage: ${code('jarvis schedule at <YYYY-MM-DD> <HH:MM> <message>')}`);
+      if (!date || !time || !text) return `Usage: ${code('jarvis schedule at <YYYY-MM-DD> <HH:MM> <message>')}`;
       const r = ctx.scheduler.add(`at ${date} ${time}`, text);
-      return r.ok ? confirm(r) : whenError(r);
+      return r.ok ? confirm(r) : whenText(r);
     }
 
     // The first word was not a known sub-action: treat the whole line as a free natural-language
-    // reminder ("call mom tomorrow at 9am"). Deterministic (chrono), no AI - the typed convenience
-    // form. A failure (no time found, recurrence, ...) returns a targeted hint via whenError.
+    // reminder ("call mom tomorrow at 9am"). Deterministic (chrono) - the typed convenience form.
     const nl = ctx.scheduler.addNatural(ctx.rest);
-    return nl.ok ? confirm(nl) : whenError(nl);
+    return nl.ok ? confirm(nl) : whenText(nl);
   },
 };

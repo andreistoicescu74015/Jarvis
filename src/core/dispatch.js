@@ -1,11 +1,8 @@
 import { parse } from './parse.js';
 import { checkScope, sameUser } from './scope.js';
 import { createAdmins } from './admins.js';
-import { createAiUsage } from './ai-usage.js';
 import { nullLogger } from './log.js';
-import { b, code, esc } from './format.js';
-import { toolCatalog, toCommandLine } from './tools.js';
-import { isMisuse } from './reply.js';
+import { code, esc } from './format.js';
 import { closest } from './closest.js';
 import { dayOf } from '../kb/calendar.js';
 import { answer } from '../kb/answer.js';
@@ -13,11 +10,6 @@ import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
 import { labeller } from '../kb/present.js';
 import { languageOf, WORDS } from '../kb/words.js';
-
-// Upper bound on how many commands one natural-language prompt may run. The model is the only
-// non-deterministic input; cap the fan-out so a single request can never spray an unbounded number
-// of state-changing commands (each still passes every guard, but the count itself is bounded).
-const AI_MAX_CHAIN = 8;
 
 /**
  * The capabilities a command receives.
@@ -53,73 +45,17 @@ const AI_MAX_CHAIN = 8;
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, scheduler?: ReturnType<import('./scheduler.js').createScheduler>, ai?: { translate: (input: { text: string, tools: object[] }) => Promise<{ commands: Array<{ command: string, args: object }> } | null> }, aiDailyCap?: number }} [opts]
+ * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, scheduler?: ReturnType<import('./scheduler.js').createScheduler> }} [opts]
  *   `owner` is the one from the environment; without it the first `admin claim` takes the role.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, scheduler, ai, aiDailyCap = 0 } = {}) {
+export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, scheduler } = {}) {
   const admins = createAdmins({ owner, match: match ?? sameUser, store });
   if (!admins.hasOwner()) log.warn('no owner yet: the first person to send `admin claim` in a private chat becomes the owner');
-  // Token accounting for every model call, so an admin can see what the AI layer costs. Storage-only; a
-  // safe no-op without a store.
-  const aiUsage = store ? createAiUsage(store) : null;
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
   const kb = store?.kb;
   const today = () => dayOf(Date.now());
   const editor = kb ? createEditor(kb, { isAdmin: admins.isAdmin, today }) : null;
-
-  // Translate a natural-language request via the AI client (best-effort). Returns the resolved command
-  // CHAIN, each step a canonical command line ready to dispatch through every guard; empty when AI is
-  // off or the call fails. AI can never reach a command the caller could not have typed by hand.
-  async function aiResolve(request, scopeCtx) {
-    const tools = toolCatalog(registry.all(), scopeCtx);
-    if (!tools.length) return [];
-    // Daily AI budget (hard cap): once the day's tokens reach the cap, stop calling the model until the
-    // next server-local day - the deterministic bot keeps working. Off when aiDailyCap <= 0.
-    if (aiUsage && !aiUsage.allows(aiDailyCap)) {
-      log.info('ai: daily token cap reached - skipping the model call', { cap: aiDailyCap });
-      return [];
-    }
-    let result;
-    try {
-      // The translator is best-effort and must never crash the deterministic bot: the production
-      // client swallows its own errors, but an injected/alternate one might throw - isolate it.
-      result = await ai.translate({ text: request, tools });
-    } catch (err) {
-      log.error('ai: translation threw', { error: err?.message ?? String(err) });
-      return [];
-    }
-    if (aiUsage && result?.usage) aiUsage.record(result.usage); // account the tokens this call cost
-    if (aiUsage && result?.limit) aiUsage.noteLimit(result.limit); // remember a provider throttle (shown by `jarvis ai`)
-    const proposals = Array.isArray(result?.commands) ? result.commands : [];
-    const chain = [];
-    for (const p of proposals) {
-      let line;
-      try {
-        line = toCommandLine(registry.get(p.command), p.args);
-      } catch {
-        continue; // skip an incomplete proposal (a missing required argument)
-      }
-      const reparsed = parse(`${prefix} ${line}`, prefix);
-      const cmd = reparsed?.command ? registry.get(reparsed.command) : undefined;
-      if (cmd) chain.push({ cmd, command: reparsed.command, args: reparsed.args, rest: reparsed.rest, line });
-    }
-    if (chain.length > AI_MAX_CHAIN) {
-      log.info('ai: truncating an over-long command chain', { proposed: chain.length, cap: AI_MAX_CHAIN });
-      return chain.slice(0, AI_MAX_CHAIN);
-    }
-    return chain;
-  }
-
-  // A KNOWN command that could not interpret its arguments (a `misuse` reply) - ask the model what the
-  // user likely meant and return a one-line suggestion (never auto-run). Best-effort: null if AI is off
-  // or nothing maps. Reuses aiResolve, so the suggestion is scope-filtered and canonical.
-  async function aiSuggest(request, scopeCtx) {
-    const chain = await aiResolve(request, scopeCtx);
-    if (!chain.length) return null;
-    const lines = chain.map((s) => code(`${prefix} ${s.line}`)).join(' ; ');
-    return `Did you mean: ${lines}? Type it to run.`;
-  }
 
   async function handle(msg) {
     const parsed = parse(msg.text, prefix);
@@ -143,31 +79,17 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
 
     if (!command) return `Try ${code(`${prefix} help`)}.`;
 
-    // `capable` is message-scoped but command-independent, so it is built once and shared by every
-    // command run below (a single typed command, or each step of an AI chain).
-    const capable = { kb, scheduler, lifecycle, aiUsage, admins };
+    const capable = { kb, scheduler, lifecycle, admins };
 
-    // Run ONE already-resolved command: its scope and capability checks, then execute it. Returns
-    // the reply (or a refusal), or undefined when it produced nothing. Shared by the typed path and
-    // EACH step of an AI-translated chain, so every command - however it arrived - passes the same guards.
-    async function runOne(cmd, command, args, rest, aiLine) {
+    // Run one known command: check its scope and capabilities, then execute it. Returns the reply or a
+    // refusal, or undefined when it produced nothing.
+    async function runOne(cmd) {
       // Bootstrap: while Jarvis has no owner, `admin claim` is the one admin-scoped action anyone may
       // run - it is how the owner is made. The command itself requires a private chat.
       const bootstrap = cmd.name === 'admin' && (args[0] ?? '').toLowerCase() === 'claim' && !admins.hasOwner();
       const scoped = bootstrap ? { ok: true } : checkScope(cmd.scope, { isAdmin, isOwner });
       if (!scoped.ok) return `Not allowed: ${scoped.reason}.`;
       if (cmd.requires?.some((cap) => !capable[cap])) return "I can't do that here.";
-
-      // AI invocation (aiLine set): a SENSITIVE command - one that affects the bot itself or who runs
-      // it, or destroys data (a destructive SUBCOMMAND like `schedule clear`) - is only ever suggested,
-      // never auto-run. Checked AFTER the scope guard, so a command the caller could not run anyway
-      // reports that, not a misleading suggestion. Typed directly it runs below (the typing IS the consent).
-      if (aiLine) {
-        const needsConfirm = typeof cmd.confirm === 'function' ? cmd.confirm(args) : !!cmd.confirm;
-        if (needsConfirm) {
-          return `That one changes things I shouldn't guess at. Type ${code(`${prefix} ${aiLine}`)} yourself to confirm.`;
-        }
-      }
 
       const replies = [];
       const ctx = {
@@ -209,17 +131,6 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
               labelOf: labeller(kb),
             }
           : undefined,
-        // AI accounting (read-only, for the `ai` command): the cumulative summary, today's
-        // spend vs the configured daily cap, and the last provider throttle seen.
-        aiUsage: aiUsage
-          ? {
-              summary: () => aiUsage.summary(),
-              today: () => aiUsage.today(),
-              lastLimit: () => aiUsage.lastLimit(),
-              cap: aiDailyCap,
-              available: !!ai,
-            }
-          : undefined,
         resolveUser: canon,
         // Identity repair (the `whoami forget` escape hatch): drop a person's stored LID<->PN mapping
         // so it re-learns fresh. Platform capability - absent where there is no identity store.
@@ -238,17 +149,6 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
 
       try {
         const result = await cmd.run(ctx);
-        if (isMisuse(result)) {
-          // The command could not interpret the arguments. On the typed path, offer a best-effort AI
-          // suggestion of what the user likely meant (never auto-run); on an AI-chain step, or with no
-          // AI, just surface the usage text.
-          if (!aiLine && ai) {
-            const request = rest ? `${command} ${rest}` : command;
-            const suggestion = await aiSuggest(request, { isAdmin, isOwner });
-            if (suggestion) return `${result.text}\n${suggestion}`;
-          }
-          return result.text;
-        }
         if (result != null && result !== '') replies.push(String(result));
       } catch (err) {
         // A command failure is logged internally and never surfaced in chat: it would be noise and
@@ -263,46 +163,24 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     const typed = fold(command).replace(/[.,!?]+$/, '');
     const known = registry.get(command) ?? registry.get({ da: 'yes', nu: 'no' }[typed] ?? typed);
     const question = rest ? `${command} ${rest}` : command;
-    // These take no arguments, and they are also how a sentence starts ("no idea when the meeting is", or in
-    // Romanian "ai linkul?"): with more words after them they are not the command.
-    const sentence = rest && ['yes', 'no', 'da', 'nu', 'ai'].includes(typed);
-    if (known && !sentence) return runOne(known, command, args, rest); // a known command: run it directly
+    // These take no arguments, and they are also how a sentence starts ("no idea when the meeting is"): with
+    // more words after them they are not the command.
+    const sentence = rest && ['yes', 'no', 'da', 'nu'].includes(typed);
+    if (known && !sentence) return runOne(known);
 
     // Not a command: a question for the knowledge base, before any guess at a mistyped command.
     const reply = kb ? answer(question, kb, { today: today() }) : undefined;
     if (reply) return reply;
 
-    // A near-miss of a real command (a typo): suggest the correction deterministically - no LLM, and it
-    // pre-empts the AI translation branch below (so a typo never costs a model call). Suggest, never
-    // auto-run: a mistyped sensitive command (e.g. `logout`) must not fire, and the line is rebuilt with
-    // the corrected name plus the original args, so it is ready to send.
+    // A near-miss of a real command (a typo): suggest the correction and never run it, because a mistyped
+    // `logout` must not fire. The line is rebuilt with the corrected name plus the original args, so it is
+    // ready to send.
     const guess = closest(command, registry.all().map((c) => c.name));
     if (guess) return `Did you mean ${code(`${prefix} ${guess}${rest ? ` ${rest}` : ''}`)}? Type it to run.`;
 
-    // Not a known command, but the user addressed Jarvis. With an AI client, map the natural-language
-    // request onto one or more commands (a chain) and run each through runOne - the model only
-    // proposes; every guard applies per step, and a sensitive command is suggested, not auto-run. The
-    // reply leads with the command(s) it understood, so the user sees exactly what ran.
-    if (ai) {
-      const request = rest ? `${command} ${rest}` : command;
-      const chain = await aiResolve(request, { isAdmin, isOwner });
-      if (chain.length) {
-        log.info('ai: translated a request', { to: chain.map((s) => s.line), sender });
-        const understood = `${b('Understood:')} ${chain.map((s) => code(`${prefix} ${s.line}`)).join(' ; ')}`;
-        const outs = [];
-        for (const step of chain) {
-          // Pass step.line so runOne can apply the sensitive-command guard (after its own scope
-          // check) and, when it blocks, tell the user exactly what to type to run it.
-          const out = await runOne(step.cmd, step.command, step.args, step.rest, step.line);
-          if (out) outs.push(out);
-        }
-        return [understood, ...outs].join('\n');
-      }
-      return `I didn't catch a command in that. Try ${code(`${prefix} help`)} to see what I can do.`;
-    }
     // Only a lone word reads as an attempted command. Anything longer is a sentence, and calling its
     // first word an unknown command ("Unknown command `cat`" for "cat e ceasul") is nonsense to the
-    // reader - so a sentence gets the same friendly nudge the AI path gives when nothing maps.
+    // reader.
     if (rest && kb?.heads().length) return WORDS[languageOf(question)].unknown;
     if (rest) return `I didn't catch a command in that. Try ${code(`${prefix} help`)} to see what I can do.`;
     return `Unknown command ${code(esc(command))}. Try ${code(`${prefix} help`)}.`;

@@ -97,18 +97,14 @@ test('questions: a Romanian sentence that starts like a command is a question', 
   }
   assert.match(await say('jarvis help', 'guest'), /Ask me about the announcements/);
   assert.match(await say('jarvis nu stiu ce sa fac', 'guest'), /Nu am găsit nimic despre asta în anunțuri/);
-  assert.match(await say('jarvis ai'), /No AI provider|Natural-language|AI/i); // alone it is still the command
   store.close();
 });
 
-test('questions: the knowledge base answers before the AI is asked, the same in every chat', async () => {
-  const calls = [];
-  const ai = { translate: async ({ text }) => { calls.push(text); return { commands: [] }; } };
-  const { store, say } = setup({ ai });
+test('questions: the answer is the same in every chat', async () => {
+  const { store, say } = setup();
   await say('jarvis announce\nadd atlas/invoice\ntext: By email.');
   await say('jarvis yes');
   assert.match(await say('jarvis atlas invoice', 'guest'), /By email/);
-  assert.deepEqual(calls, []);
   assert.match(await say('jarvis atlas invoice', 'guest', { level: 'group', chatId: 'g@g.us' }), /By email/);
   store.close();
 });

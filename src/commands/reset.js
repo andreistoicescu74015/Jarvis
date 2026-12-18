@@ -14,8 +14,6 @@ export default {
     `${code('jarvis reset all')} deletes the announcements and the scheduled messages, then restarts. It cannot be undone.\n` +
     'The WhatsApp login, the owner and the admins survive it: this is not a logout.',
   scope: { owner: true },
-  confirm: true, // destructive - never auto-run from an AI translation; the user must type it
-  params: [{ name: 'scope', enum: ['all'], required: true, desc: 'always "all": it wipes everything' }],
   run: (ctx) => {
     if ((ctx.args[0] ?? '').toLowerCase() !== 'all') {
       return `This deletes every announcement and scheduled message, for good. Type ${code('jarvis reset all')} if you mean it.`;

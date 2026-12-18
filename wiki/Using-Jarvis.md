@@ -45,7 +45,6 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | `jarvis status` | Counts the announcements, the scheduled messages and the admins. |
 | `jarvis admin` | Lists the owner and the admins. |
 | `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |
-| `jarvis ai` | Shows whether an AI provider is configured and what it has used. |
 
 A scheduled message is posted in the chat it was written in. When the bot is removed from a group, the messages scheduled there are cancelled.
 
