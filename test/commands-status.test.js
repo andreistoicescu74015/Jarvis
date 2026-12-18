@@ -7,102 +7,47 @@ import { createDispatcher } from '../src/core/dispatch.js';
 import { createActivation } from '../src/core/activation.js';
 import { toPlain } from '../src/core/format.js';
 import status from '../src/commands/status.js';
-import note from '../src/commands/note.js';
-import rule from '../src/commands/rule.js';
-import schedule from '../src/commands/schedule.js';
-import whitelist from '../src/commands/whitelist.js';
-import blacklist from '../src/commands/blacklist.js';
 
 const GROUP = 'g@g.us';
-function setup(opts = {}) {
+function setup() {
   const store = createStore({ path: ':memory:' });
   const scheduler = createScheduler(store);
-  const handle = createDispatcher(createRegistry([status, note, rule, schedule, whitelist, blacklist]), {
-    owner: 'boss', store, scheduler, ...opts,
-  });
-  const as = (sender, text, over = {}) =>
-    handle({ text, sender, chatId: GROUP, level: 'group', isAdmin: true, ...over }).then(toPlain);
-  return { store, handle, as };
+  const handle = createDispatcher(createRegistry([status]), { admins: ['boss', 'ana'], store, scheduler });
+  const ask = (sender, over = {}) =>
+    handle({ text: 'jarvis status', sender, chatId: GROUP, level: 'group', ...over }).then(toPlain);
+  return { store, scheduler, ask };
 }
 
 test('status: one answer to how the chat is set up', async () => {
-  const { store, as } = setup();
+  const { store, scheduler, ask } = setup();
+  assert.match(await ask('boss'), /Jarvis is off here/);
   createActivation(store).activate(GROUP, 'boss');
-  await as('boss', 'jarvis note add unu');
-  await as('boss', 'jarvis note add doi');
-  await as('boss', 'jarvis schedule in 2h stand-up');
-  await as('boss', 'jarvis schedule disable s1');
-  await as('boss', 'jarvis rule add meniu supa');
-
-  const out = await as('boss', 'jarvis status');
+  for (const text of ['unu', 'doi']) scheduler.add({ chatId: GROUP, createdBy: 'boss', when: 'in 2h', text });
+  scheduler.setEnabled('s1', GROUP, false);
+  const out = await ask('boss');
   assert.match(out, /Jarvis is on here/);
-  assert.match(out, /Who may use me: everyone/);
-  assert.match(out, /General questions: not answered/);
-  assert.match(out, /2 notes/);
-  assert.match(out, /1 scheduled \(1 paused\)/);
-  assert.match(out, /1 auto-reply/);
+  assert.match(out, /Admins: 2/);
+  assert.match(out, /Scheduled here: 2 \(1 paused\)/);
   store.close();
 });
 
-test('status: an inactive group, and one live only through its community', async () => {
-  const { store, as } = setup({ requireActivation: false });
-  assert.match(await as('boss', 'jarvis status'), /Jarvis is off here/);
-  createActivation(store).activate('c@g.us', 'boss'); // the community umbrella, not this group
-  const via = await as('boss', 'jarvis status', { community: 'c@g.us' });
-  assert.match(via, /Jarvis is on, through its community/);
+test('status: a private chat is never gated, so there is no on or off to report', async () => {
+  const { store, ask } = setup();
+  const out = await ask('boss', { chatId: 'boss', level: 'private' });
+  assert.doesNotMatch(out, /Jarvis is/);
+  assert.match(out, /Scheduled here: 0/);
   store.close();
 });
 
-test('status: reports who the bot-wide list actually lets in', async () => {
-  const { store, as } = setup();
-  createActivation(store).activate(GROUP, 'boss');
-  await as('boss', 'jarvis whitelist * enable'); // empty whitelist = admins only
-  assert.match(await as('boss', 'jarvis status'), /Who may use me: admins only/);
-  await as('boss', 'jarvis whitelist * add 40711');
-  await as('boss', 'jarvis whitelist * add 40722');
-  assert.match(await as('boss', 'jarvis status'), /Who may use me: 2 listed people, plus admins/);
-  await as('boss', 'jarvis whitelist * disable');
-  assert.match(await as('boss', 'jarvis status'), /Who may use me: everyone/);
+test('status: is admin-only', async () => {
+  const { store, ask } = setup();
+  assert.match(await ask('member'), /Not allowed: admins only/);
   store.close();
 });
 
-test('status: reports a blacklist in the same plain words', async () => {
-  const { store, as } = setup();
-  createActivation(store).activate(GROUP, 'boss');
-  await as('boss', 'jarvis blacklist * add 40711');
-  await as('boss', 'jarvis blacklist * enable');
-  assert.match(await as('boss', 'jarvis status'), /Who may use me: everyone except 1/);
-  await as('boss', 'jarvis blacklist * add *'); // barring everyone leaves only the admins
-  assert.match(await as('boss', 'jarvis status'), /Who may use me: admins only/);
-  store.close();
-});
-
-test('status: says nothing is held before the chat has accumulated anything', async () => {
-  const { store, as } = setup();
-  assert.match(await as('boss', 'jarvis status'), /Holding: nothing yet/);
-  store.close();
-});
-
-test('status: a plain member cannot read the chat configuration', async () => {
-  const { store, as } = setup();
-  assert.match(await as('member', 'jarvis status', { isAdmin: false }), /Not allowed: owner or a group admin only/);
-  store.close();
-});
-
-test('status: with nothing wired it says so instead of printing an empty heading', async () => {
-  const handle = createDispatcher(createRegistry([status]), { owner: 'boss' }); // no store, no scheduler
-  const out = toPlain(await handle({ text: 'jarvis status', sender: 'boss', chatId: GROUP, level: 'group', isAdmin: true }));
-  assert.equal(out, 'Nothing to report about this chat.');
-});
-
-test('status: in a private chat there is no activation and no admins to mention', async () => {
-  const { store, handle } = setup();
-  const dm = (text) => handle({ text, sender: 'boss', chatId: 'boss', level: 'private' }).then(toPlain);
-  await dm('jarvis note add ceva');
-  const out = await dm('jarvis status');
-  assert.doesNotMatch(out, /Jarvis is on|off here/); // a private chat is never gated
-  assert.match(out, /Who may use me: only me/); // the owner's DM lockdown, said plainly
-  assert.doesNotMatch(out, /plus admins/); // there are none here
-  assert.match(out, /1 note/);
-  store.close();
+test('status: without a store or a scheduler it reports only what it knows', async () => {
+  const handle = createDispatcher(createRegistry([status]), { admins: ['boss'] });
+  const out = toPlain(await handle({ text: 'jarvis status', sender: 'boss', chatId: GROUP, level: 'group' }));
+  assert.match(out, /Admins: 1/);
+  assert.doesNotMatch(out, /Scheduled|Jarvis is/);
 });

@@ -1,9 +1,8 @@
 import { b, code } from '../core/format.js';
-import { misuse } from '../core/reply.js';
 
 const group = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-/** A usage summary for the owner: cumulative token totals once the AI has been used, today's spend vs
+/** A usage summary for an admin: cumulative token totals once the AI has been used, today's spend vs
  * the daily cap (when configured), the provider's DOCUMENTED ceilings (static, tier+plan from env),
  * and the last provider throttle seen - budget and platform limits visible from one place. */
 function usageLine(ctx) {
@@ -38,59 +37,27 @@ function usageLine(ctx) {
 }
 
 /**
- * Owner-only: turn CHATBOT mode on or off. Natural-language command translation is always on (anyone
- * who may use Jarvis here can phrase a command in plain language); this toggle only controls whether
- * Jarvis ALSO answers general questions conversationally when nothing maps to a command. Per-CHAT -
- * each DM and each group has its own switch - with `all` as a global default that a later per-chat
- * `ai off` can still override. Off by default. "ai" alone shows the state plus the AI usage and the
- * provider's documented rate limits.
+ * Admin-only: what the AI layer costs and whether it is on. Natural-language command translation is
+ * on whenever an AI provider is configured; this shows that, the token usage, today's spend against
+ * the daily cap, the provider's documented rate limits, and the last provider throttle.
  *
  * @type {import('../core/registry.js').Command}
  */
 export default {
   name: 'ai',
-  summary: 'Owner: let Jarvis also answer general questions here (chatbot mode).',
-  usage: 'jarvis ai | ai on [all] | ai off [all]',
+  summary: 'Admin: show the AI usage and limits.',
+  usage: 'jarvis ai',
   man:
-    'Putting a command in plain words always works, for anyone who may use Jarvis here. This command is about something else: whether Jarvis also ANSWERS.\n' +
-    `${code('jarvis ai on')} lets it answer general questions in this chat, like a normal assistant. Each chat is its own switch.\n` +
-    `${code('jarvis ai off')} puts this chat back to commands only.\n` +
-    `${code('jarvis ai on all')} and ${code('jarvis ai off all')} set every chat at once; a later switch in one chat still wins there.\n` +
-    `${code('jarvis ai')} alone shows the state, what has been spent, the provider's own limits, and the last time it throttled us.\n` +
+    'With an AI provider configured, a command written in plain words is translated to the real one, for anyone. ' +
     'A command that changes things is only ever suggested, never run from a guess.\n' +
-    `All of this needs an AI provider configured (the ${code('GITHUB_MODELS_TOKEN')} setting).`,
-  scope: { owner: true },
-  requires: ['aiGate'],
-  params: [
-    { name: 'action', enum: ['on', 'off'], desc: 'turn chatbot mode on/off, or omit to show the state and limits' },
-    { name: 'scope', enum: ['all'], desc: 'apply to every chat instead of only this one' },
-  ],
+    `${code('jarvis ai')} shows whether a provider is configured, what has been spent, the provider's own limits, and the last time it throttled us.\n` +
+    `The provider is set with the ${code('GITHUB_MODELS_TOKEN')} setting; without it only exact commands work.`,
+  scope: { admin: true },
+  requires: ['aiUsage'],
   run: (ctx) => {
-    const sub = (ctx.args[0] ?? '').toLowerCase();
-    const scope = (ctx.args[1] ?? '').toLowerCase();
-    const note = ctx.aiGate.available ? '' : `\n${b('No AI provider is configured')} - set GITHUB_MODELS_TOKEN for this to take effect.`;
-    if (sub && sub !== 'on' && sub !== 'off') return misuse(`Usage: ${code('jarvis ai | ai on [all] | ai off [all]')}`);
-    if (sub && scope && scope !== 'all') return misuse(`Usage: ${code('jarvis ai | ai on [all] | ai off [all]')}`);
-    if (sub === 'on') {
-      if (scope === 'all') {
-        ctx.aiGate.onAll();
-        return `Chatbot mode is ${b('on everywhere')} (per-chat overrides cleared) - ${code('jarvis ai off')} in a chat opts it back out.${note}`;
-      }
-      ctx.aiGate.on();
-      return `Chatbot mode is ${b('on')} in this chat - I'll also answer general questions here.${note}`;
-    }
-    if (sub === 'off') {
-      if (scope === 'all') {
-        ctx.aiGate.offAll();
-        return `Chatbot mode is ${b('off everywhere')} (per-chat overrides cleared).${note}`;
-      }
-      ctx.aiGate.off();
-      return `Chatbot mode is ${b('off')} in this chat - I'll stick to commands here.${note}`;
-    }
-    const s = ctx.aiGate.state();
-    // Say where the state comes from when it is not the plain default: an explicit per-chat setting,
-    // or the global `ai on all`.
-    const source = typeof s.own === 'boolean' ? 'set for this chat' : s.global ? `on everywhere via ${code('jarvis ai on all')}` : '';
-    return `Chatbot mode is ${b(s.here ? 'on' : 'off')} here${source ? ` - ${source}` : ''}.${note}${usageLine(ctx)}`;
+    const state = ctx.aiUsage.available
+      ? `Natural-language commands are ${b('on')}.`
+      : `${b('No AI provider is configured')}, so only exact commands work.`;
+    return `${state}${usageLine(ctx)}`;
   },
 };

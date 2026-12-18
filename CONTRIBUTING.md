@@ -21,7 +21,7 @@ Pull requests are squash-merged, so the title of the pull request becomes the on
 
 The title follows [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
 `type(scope): description`. The scope is optional. The description is in the imperative mood,
-lowercase, with no trailing period: `feat(note): add a search subcommand`. The `pr-title` check
+lowercase, with no trailing period: `feat(schedule): add a weekly repeat`. The `pr-title` check
 fails a pull request whose title does not follow this form.
 
 Types:

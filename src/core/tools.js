@@ -6,7 +6,7 @@ import { checkScope } from './scope.js';
  * `toolCatalog` turns the commands a caller may run (by scope) into OpenAI-style tool
  * definitions, each carrying the command's parameter schema. `toCommandLine` does the
  * inverse: given a command and the arguments the model filled in, it rebuilds the
- * canonical command line (e.g. `whitelist * enable`) - which the dispatcher then parses
+ * canonical command line (e.g. `groups activate`) - which the dispatcher then parses
  * and runs through every normal guard. The model only proposes; the core authorizes.
  */
 
@@ -25,12 +25,12 @@ function toParameters(params = []) {
 }
 
 /**
- * The commands `scopeCtx` (level / isAdmin / isOwner) may run, as OpenAI tool definitions.
+ * The commands `scopeCtx` (isAdmin) may run, as OpenAI tool definitions.
  * Filtering by scope keeps the model from proposing commands the caller would just be
  * refused, and keeps the prompt small - the same filter `help` uses.
  *
  * @param {import('./registry.js').Command[]} commands
- * @param {{ level: string, isAdmin: boolean, isOwner: boolean }} scopeCtx
+ * @param {{ isAdmin: boolean }} scopeCtx
  * @returns {object[]}
  */
 export function toolCatalog(commands, scopeCtx) {

@@ -3,17 +3,10 @@ import help from './help.js';
 import man from './man.js';
 import whoami from './whoami.js';
 import status from './status.js';
-import note from './note.js';
-import owner from './owner.js';
-import whitelist from './whitelist.js';
-import blacklist from './blacklist.js';
+import admin from './admin.js';
 import groups from './groups.js';
-import community from './community.js';
 import ai from './ai.js';
-import alias from './alias.js';
-import link from './link.js';
 import schedule from './schedule.js';
-import rule from './rule.js';
 import reset from './reset.js';
 import shutdown from './shutdown.js';
 import restart from './restart.js';
@@ -30,17 +23,10 @@ export const commands = [
   man,
   whoami,
   status,
-  note,
-  owner,
-  whitelist,
-  blacklist,
+  admin,
   groups,
-  community,
   ai,
-  alias,
-  link,
   schedule,
-  rule,
   reset,
   shutdown,
   restart,

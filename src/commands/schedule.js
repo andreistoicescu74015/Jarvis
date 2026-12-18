@@ -21,6 +21,10 @@ function fmtEvery(ms) {
 const describe = (j) =>
   j.repeatMs ? `every ${fmtEvery(j.repeatMs)}, next ${fmtTime(j.fireAt)}` : `at ${fmtTime(j.fireAt)}`;
 
+// A job's state after its time: paused, or a legacy AI instruction (the removed `schedule ai`) that
+// never fires and stays listed until an admin cancels it.
+const state = (j) => (j.kind ? ` ${i('(old AI job, never runs)')}` : j.disabled ? ` ${i('(paused)')}` : '');
+
 const confirm = (r) =>
   r.repeatMs
     ? `Scheduled ${code(r.id)}: every ${fmtEvery(r.repeatMs)}, first at ${b(fmtTime(r.fireAt))}.`
@@ -48,14 +52,12 @@ const CLEAR_CAUSE = new Set(['past', 'empty-text', 'no-nl-recurrence', 'too-long
 const whenError = (r) => (CLEAR_CAUSE.has(r.reason) ? whenText(r) : misuse(whenText(r)));
 
 /**
- * The owner's oversight view: every pending job, in every chat, soonest first. The per-chat `list` is
- * what a chat's own admins see; this one answers "what will Jarvis post anywhere", which is the
- * question unattended output actually raises. Chat names come from the platform's group list when it
- * can be reached; an unknown chat is shown by id. Owner-gated here, since the command itself is
- * admin-level.
+ * The oversight view: every pending job, in every chat, soonest first. The per-chat `list` shows one
+ * chat; this one answers "what will Jarvis post anywhere", which is the question unattended output
+ * actually raises. Chat names come from the platform's group list when it can be reached; an unknown
+ * chat is shown by id.
  */
 async function listEverywhere(ctx) {
-  if (!ctx.isOwner) return "Only the owner can see every chat's schedule.";
   if (typeof ctx.scheduler.listAll !== 'function') return 'That view is unavailable here.';
   const all = ctx.scheduler.listAll();
   if (!all.length) return 'Nothing scheduled anywhere.';
@@ -78,9 +80,7 @@ async function listEverywhere(ctx) {
     out.push(
       bullet(
         chatJobs.map(
-          (j) =>
-            `${code(j.id)}: ${i(describe(j))}${j.disabled ? ` ${i('(paused)')}` : ''}` +
-            `${j.kind === 'ai' ? ` ${i('[ai]')}` : ''} -> "${esc(j.text)}"`,
+          (j) => `${code(j.id)}: ${i(describe(j))}${state(j)} -> "${esc(j.text)}"`,
         ),
       ),
     );
@@ -91,10 +91,8 @@ async function listEverywhere(ctx) {
 
 /**
  * Schedule a message for the bot to post later - once or repeating - without an inbound
- * trigger (the opt-in proactive posting the design allows). A proactive command, so it is
- * group-only: usable in a group by an admin, and in a private chat only by the owner
- * (`scope.admin` + `scope.proactive`). Bound to this chat: a job fires here, and
- * `list`/`cancel` only see this chat's jobs. Parsing and persistence live in
+ * trigger (the opt-in proactive posting the design allows). Admin-only. Bound to this chat: a
+ * job fires here, and `list`/`cancel` only see this chat's jobs. Parsing and persistence live in
  * `core/scheduler.js`; this command is a thin front for it.
  *
  * @type {import('../core/registry.js').Command}
@@ -102,7 +100,7 @@ async function listEverywhere(ctx) {
 export default {
   name: 'schedule',
   summary: 'Schedule a message to post later (once or repeating).',
-  usage: 'jarvis schedule <call mom tomorrow 9am> | in <2h> <msg> | at <YYYY-MM-DD> <HH:MM> <msg> | every <1d> <msg> | ai <when> <instruction> | list [all] | cancel <id|all> | disable|enable <id|all>',
+  usage: 'jarvis schedule <call mom tomorrow 9am> | in <2h> <msg> | at <YYYY-MM-DD> <HH:MM> <msg> | every <1d> <msg> | list [all] | cancel <id|all> | disable|enable <id|all>',
   man:
     'Posts a message to this chat later, with nobody typing anything at that moment.\n' +
     `${code('jarvis schedule call mom tomorrow at 9am')} - written plainly, Jarvis finds the time and the rest is the message. One-off only.\n` +
@@ -113,10 +111,9 @@ export default {
     `${code('jarvis schedule list')} shows this chat's, each with an id. ${code('jarvis schedule cancel <id>')} drops one, ` +
     `${code('jarvis schedule clear')} drops them all.\n` +
     `${code('jarvis schedule disable <id>')} pauses one without losing it, ${code('enable')} starts it again. Both take ${code('all')}.\n` +
-    `${code('jarvis schedule list all')} (owner) shows every chat at once, so you can see everything Jarvis is going to post anywhere.\n` +
-    `${code('jarvis schedule ai every 1d summarize the notes here')} (owner) schedules an INSTRUCTION instead of fixed text: Jarvis works it out at that time and posts the answer.\n` +
-    'Scheduling is for groups, by an admin; in a private chat only the owner can. Everything scheduled survives a restart.',
-  scope: { admin: true, proactive: true },
+    `${code('jarvis schedule list all')} shows every chat at once, so you can see everything Jarvis is going to post anywhere.\n` +
+    'Scheduling is for admins. Everything scheduled survives a restart.',
+  scope: { admin: true },
   requires: ['scheduler'],
   // `clear` / `cancel all` delete every scheduled message here - destructive, so the AI translator
   // never auto-runs them from a guess (the user must type them); scheduling a new one is fine.
@@ -125,14 +122,14 @@ export default {
     return sub === 'clear' || (sub === 'cancel' && (args[1] ?? '').toLowerCase() === 'all');
   },
   params: [
-    { name: 'action', enum: ['in', 'at', 'every', 'ai', 'list', 'cancel', 'clear', 'disable', 'enable'], required: true, desc: 'in/at/every to schedule a message; ai to schedule an AI instruction (owner); list/cancel/clear/disable/enable to manage' },
-    { name: 'rest', variadic: true, desc: 'the remainder: for "in"/"every" it is "<duration> <message>" (e.g. "2h call mom", units m/h/d); for "at" it is "<YYYY-MM-DD> <HH:MM> <message>"; for cancel/disable/enable it is the id or "all"; for "list" it may be "all" (owner: every chat)' },
+    { name: 'action', enum: ['in', 'at', 'every', 'list', 'cancel', 'clear', 'disable', 'enable'], required: true, desc: 'in/at/every to schedule a message; list/cancel/clear/disable/enable to manage' },
+    { name: 'rest', variadic: true, desc: 'the remainder: for "in"/"every" it is "<duration> <message>" (e.g. "2h call mom", units m/h/d); for "at" it is "<YYYY-MM-DD> <HH:MM> <message>"; for cancel/disable/enable it is the id or "all"; for "list" it may be "all" (every chat)' },
   ],
   run: (ctx) => {
     const sub = (ctx.args[0] ?? '').toLowerCase();
 
     if (!sub || sub === 'list') {
-      // `schedule list all` - the owner's oversight view across EVERY chat. Only under the explicit
+      // `schedule list all` - the oversight view across EVERY chat. Only under the explicit
       // `list` verb: a bare `schedule all ...` would shadow a natural-language reminder that happens
       // to start with "all" ("all hands meeting tomorrow at 9").
       if ((ctx.args[1] ?? '').toLowerCase() === 'all') return listEverywhere(ctx);
@@ -141,7 +138,7 @@ export default {
       const { shown, hidden, total } = page(jobs, { limit: PAGE }); // soonest first: the head is what matters
       const out = [
         b('Scheduled'),
-        bullet(shown.map((j) => `${code(j.id)}: ${i(describe(j))}${j.disabled ? ` ${i('(paused)')}` : ''} -> "${esc(j.text)}"`)),
+        bullet(shown.map((j) => `${code(j.id)}: ${i(describe(j))}${state(j)} -> "${esc(j.text)}"`)),
       ];
       if (hidden) out.push(i(`Showing the ${shown.length} soonest of ${total}.`));
       return out.join('\n');
@@ -168,32 +165,6 @@ export default {
       }
       if (!id) return misuse(`Usage: ${code('jarvis schedule cancel <id|all>')}`);
       return ctx.scheduler.cancel(id).ok ? `Cancelled ${code(id)}.` : `No scheduled message "${esc(id)}" here.`;
-    }
-
-    if (sub === 'ai') {
-      // Owner-only: schedule a natural-language INSTRUCTION that Jarvis runs through its AI pipeline at
-      // fire time (it may run commands and/or compose a reply), not a fixed message. The when-spec is the
-      // same in/at/every; the remainder is the instruction.
-      if (!ctx.isOwner) return 'Only the owner can schedule an AI action.';
-      const spec = (ctx.args[1] ?? '').toLowerCase();
-      let when;
-      let prompt;
-      if (spec === 'in' || spec === 'every') {
-        const dur = ctx.args[2];
-        prompt = ctx.args.slice(3).join(' ').trim();
-        if (!dur || !prompt) return misuse(`Usage: ${code(`jarvis schedule ai ${spec} <${spec === 'every' ? '1d' : '2h'}> <instruction>`)}`);
-        when = `${spec} ${dur}`;
-      } else if (spec === 'at') {
-        const date = ctx.args[2];
-        const time = ctx.args[3];
-        prompt = ctx.args.slice(4).join(' ').trim();
-        if (!date || !time || !prompt) return misuse(`Usage: ${code('jarvis schedule ai at <YYYY-MM-DD> <HH:MM> <instruction>')}`);
-        when = `at ${date} ${time}`;
-      } else {
-        return misuse(`Usage: ${code('jarvis schedule ai in <2h> <instruction> | at <YYYY-MM-DD> <HH:MM> <instruction> | every <1d> <instruction>')}`);
-      }
-      const r = ctx.scheduler.add(when, prompt, 'ai');
-      return r.ok ? confirm(r) : whenError(r);
     }
 
     if (sub === 'in' || sub === 'every') {

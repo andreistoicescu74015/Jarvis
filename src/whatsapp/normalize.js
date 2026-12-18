@@ -1,11 +1,11 @@
 import { normalizeMessageContent } from 'baileys';
-import { levelOf, communityIdOf, isAdminInGroup, normalizeUser } from './identity.js';
+import { levelOf, normalizeUser } from './identity.js';
 
 /**
  * Turn a raw Baileys message into the core's inbound shape (plus `mentionedJid`,
  * which the trigger needs). Pure - no socket. The caller passes optional
  * `groupMetadata` (from the socket in production; a fixture in tests) to resolve
- * the community level and the sender's admin status. `normalizeMessageContent`
+ * the community level. `normalizeMessageContent`
  * unwraps ephemeral / viewOnce / edited wrappers first. Returns null when there
  * is no usable text content (media without a caption, reactions, etc.).
  *
@@ -26,7 +26,6 @@ export function toInbound(wa, { groupMetadata } = {}) {
 
   const sender = normalizeUser(key.participant || remoteJid);
   const level = levelOf(remoteJid, groupMetadata);
-  const community = communityIdOf(remoteJid, groupMetadata);
   const ctxInfo = contextInfoOf(content);
 
   return {
@@ -36,10 +35,6 @@ export function toInbound(wa, { groupMetadata } = {}) {
     sender,
     level,
     fromMe: !!key.fromMe,
-    isAdmin: level === 'private' ? false : isAdminInGroup(sender, groupMetadata),
-    // The parent community jid, only when this chat is part of one - so a community read
-    // (e.g. `jarvis community`) can target the right jid without re-fetching metadata.
-    ...(community ? { community } : {}),
     mentionedJid: ctxInfo?.mentionedJid ?? [],
     raw: wa,
   };

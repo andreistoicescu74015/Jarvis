@@ -16,19 +16,15 @@ test('toCommandLine: the trailing variadic param carries a value with spaces (a 
   assert.equal(toCommandLine(get('groups'), { action: 'activate' }), 'groups activate'); // still optional
 });
 
-test('toolCatalog: only includes commands the caller may run (by scope)', () => {
-  const owner = toolCatalog(commands, { level: 'private', isAdmin: false, isOwner: true });
-  const stranger = toolCatalog(commands, { level: 'private', isAdmin: false, isOwner: false });
-  assert.ok(names(owner).includes('groups')); // owner-only -> visible to the owner
-  assert.ok(!names(stranger).includes('groups')); // hidden from a non-owner (would just be refused)
-  assert.ok(names(stranger).includes('ping')); // open commands stay visible to everyone
-  assert.ok(!names(stranger).includes('link')); // group-only -> hidden from a private chat
-  const groupAdmin = toolCatalog(commands, { level: 'group', isAdmin: true, isOwner: false });
-  assert.ok(names(groupAdmin).includes('link')); // ...but offered to an admin in a group
+test('toolCatalog: only includes commands the caller may run', () => {
+  const admin = names(toolCatalog(commands, { isAdmin: true }));
+  const anyone = names(toolCatalog(commands, { isAdmin: false }));
+  assert.ok(admin.includes('groups') && admin.includes('ping'));
+  assert.deepEqual(anyone, ['ping', 'help', 'man', 'whoami']);
 });
 
 test('toolCatalog: emits the OpenAI tool shape with the param schema (enum + required)', () => {
-  const cat = toolCatalog(commands, { level: 'private', isAdmin: false, isOwner: true });
+  const cat = toolCatalog(commands, { isAdmin: true });
   const schedule = cat.find((t) => t.function.name === 'schedule');
   assert.equal(schedule.type, 'function');
   assert.equal(schedule.function.parameters.type, 'object');
@@ -38,15 +34,15 @@ test('toolCatalog: emits the OpenAI tool shape with the param schema (enum + req
 });
 
 test('toCommandLine: rebuilds the canonical command from a tool call', () => {
-  assert.equal(toCommandLine(get('whitelist'), { target: '*', verb: 'enable' }), 'whitelist * enable');
-  assert.equal(toCommandLine(get('note'), { action: 'add', text: 'buy milk' }), 'note add buy milk'); // variadic keeps spaces
+  assert.equal(toCommandLine(get('admin'), { action: 'add', person: '40712345678' }), 'admin add 40712345678');
+  assert.equal(toCommandLine(get('schedule'), { action: 'in', rest: '2h buy milk' }), 'schedule in 2h buy milk'); // variadic keeps spaces
   assert.equal(toCommandLine(get('reset'), { scope: 'all' }), 'reset all');
 });
 
 test('toCommandLine: omits absent optional params; a bare command when none are given', () => {
   assert.equal(toCommandLine(get('groups'), {}), 'groups');
   assert.equal(toCommandLine(get('groups'), { action: 'activate' }), 'groups activate');
-  assert.equal(toCommandLine(get('owner'), {}), 'owner');
+  assert.equal(toCommandLine(get('admin'), {}), 'admin');
   // A later optional arg with an EARLIER one omitted must NOT slide into the earlier slot: stop at the gap.
   assert.equal(toCommandLine(get('groups'), { id: 'g@g.us' }), 'groups');
 });
@@ -57,10 +53,7 @@ test('toCommandLine: throws on a missing required param; empty for an unknown co
 });
 
 test('toCommandLine: refuses a multi-word value in a NON-variadic slot (it would shift on re-parse)', () => {
-  // e.g. the model fills person="John Doe" for `whitelist <target> <verb> <person>`: rebuilt and
-  // re-parsed, "Doe" would spill into the next positional slot and the command would run with a
-  // different meaning than the echoed line - so the proposal is refused instead.
-  assert.throws(() => toCommandLine(get('whitelist'), { target: '*', verb: 'add', person: 'John Doe' }), /single token/);
-  // a variadic tail keeps accepting free text with spaces
-  assert.equal(toCommandLine(get('note'), { action: 'add', text: 'buy some milk' }), 'note add buy some milk');
+  // Rebuilt and re-parsed, "Doe" would spill into the next positional slot and the command would run
+  // with a different meaning than the echoed line - so the proposal is refused instead.
+  assert.throws(() => toCommandLine(get('admin'), { action: 'add', person: 'John Doe' }), /single token/);
 });

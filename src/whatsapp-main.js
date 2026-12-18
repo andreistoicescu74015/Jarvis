@@ -11,14 +11,14 @@ import { createSqliteAuthState } from './whatsapp/auth-store.js';
 import { createWhatsAppAdapter } from './whatsapp/adapter.js';
 import { createDeliver } from './whatsapp/deliver.js';
 import { createRateLimiter } from './whatsapp/pacing.js';
+import { toUserJid } from './whatsapp/identity.js';
 import { createIdentityStore } from './whatsapp/identity-store.js';
 import { socketLogger } from './whatsapp/socket-logger.js';
 import { commands } from './commands/index.js';
 import { num } from './core/env.js';
-import { createAiClient, buildChatSystem } from './core/ai.js';
+import { createAiClient } from './core/ai.js';
 import { providerLimits, LIMITS_DOC_DATE } from './core/ai-limits.js';
-import { wipeKeepingClaim } from './core/owner.js';
-import { loadPersona } from './core/persona.js';
+import { adminSeedsFromEnv, wipeKeepingAdmins } from './core/admins.js';
 
 /**
  * Composition root for the live WhatsApp bot. Mirrors `cli.js`, but wires the
@@ -32,22 +32,15 @@ const authDb = createStore({ path: process.env.JARVIS_AUTH_DB ?? 'data/wa-auth.d
 const identity = createIdentityStore(store, { log });
 const scheduler = createScheduler(store);
 const activation = createActivation(store);
-// AI (GitHub Models, OpenAI-compatible). With GITHUB_MODELS_TOKEN set, an addressed message that is not
-// an exact command is mapped to one or more commands (always-on translation; each still re-checked by
-// the dispatcher's guards), and the owner can turn on a per-chat chatbot mode (`jarvis ai on`). No
+// AI (an OpenAI-compatible endpoint). With GITHUB_MODELS_TOKEN set, an addressed message that is not an
+// exact command is mapped to one or more commands, each still re-checked by the dispatcher's guards. No
 // token -> the client is null and AI is simply off. The provider is a config triple, swappable to any
-// OpenAI-compatible endpoint (Azure AI Foundry, ...) with no code change.
-// The chatbot persona (Jarvis's voice in `ai on` mode) is owner-editable via a file: point
-// JARVIS_PERSONA_FILE at a file in the data volume and edit it with no rebuild. Empty/missing -> the
-// built-in voice. The functional rules are always kept (buildChatSystem), so a persona only sets tone.
-const persona = loadPersona(process.env.JARVIS_PERSONA_FILE);
-if (persona) log.info('ai: using a custom chatbot persona', { chars: persona.length });
+// OpenAI-compatible endpoint with no code change.
 const ai = createAiClient({
   token: process.env.GITHUB_MODELS_TOKEN ?? '',
   baseUrl: process.env.JARVIS_AI_BASE_URL ?? 'https://models.github.ai/inference',
   model: process.env.JARVIS_AI_MODEL ?? 'openai/gpt-4o-mini',
   maxTokens: num(process.env.JARVIS_AI_MAX_TOKENS, 800), // per-completion output bound (cost discipline)
-  chatSystem: buildChatSystem(persona),
   log,
 });
 // Per-group activation gate is opt-in (default on); shared by the dispatcher (inbound) and the
@@ -112,11 +105,10 @@ const adapter = createWhatsAppAdapter({
     log.error('wa: fatal disconnect', { reason });
     quit(reason === 'exhausted' ? 1 : 0);
   },
-  // The bot was removed from a group: run the dispatcher's FULL teardown (the same one an owner
-  // deactivation performs - activation, access lists, AI opt-in, link membership, schedules,
-  // auto-replies, and data), so nothing keeps firing into - or stays silently armed for a later
-  // re-add of - a chat the bot is no longer in. `handle` is assigned below; group events only fire
-  // after start(), so the late binding is safe.
+  // The bot was removed from a group: run the dispatcher's FULL teardown (the same one `groups
+  // deactivate` performs - activation, schedules and data), so nothing keeps firing into - or stays
+  // silently armed for a later re-add of - a chat the bot is no longer in. `handle` is assigned
+  // below; group events only fire after start(), so the late binding is safe.
   onRemoved: (chatId) => {
     handle.chatRemoved(chatId);
     log.info('removed group torn down', { chatId });
@@ -129,46 +121,31 @@ const adapter = createWhatsAppAdapter({
   },
 });
 
-// Owner lifecycle controls (the shutdown / restart / logout commands). Each defers
+// Admin lifecycle controls (the shutdown / restart / logout commands). Each defers
 // the exit briefly so the confirmation reply is sent first. A process supervisor is
 // what brings Jarvis back after a non-zero exit.
 const lifecycle = {
-  shutdown: () => { log.warn('owner requested shutdown'); setTimeout(() => quit(0), 1500); },
-  restart: () => { log.warn('owner requested restart'); setTimeout(() => quit(1), 1500); },
+  shutdown: () => { log.warn('admin requested shutdown'); setTimeout(() => quit(0), 1500); },
+  restart: () => { log.warn('admin requested restart'); setTimeout(() => quit(1), 1500); },
   logout: () => {
-    log.warn('owner requested logout');
+    log.warn('admin requested logout');
     setTimeout(async () => { await adapter.logout(); quit(1); }, 1500);
   },
   wipe: () => {
-    log.warn('owner requested a full data wipe (auth kept, ownership kept)');
-    // Clear the app db (the auth db is untouched), then restart. The persisted owner claim survives
-    // the wipe: the owner runs `reset all` AS the owner - it clears data, it must not un-own the bot
-    // (that would reopen the first-claimer window to any stranger after the restart).
-    setTimeout(() => { wipeKeepingClaim(store); quit(1); }, 1500);
+    log.warn('admin requested a full data wipe (auth kept, admin list kept)');
+    // Clear the app db (the auth db is untouched), then restart. The admin list survives the wipe:
+    // without it the first stranger to send `admin claim` after the restart would take Jarvis over.
+    setTimeout(() => { wipeKeepingAdmins(store); quit(1); }, 1500);
   },
 };
 
-// One typed-token -> JID canonicalization for resolveUser AND forgetIdentity below: an @mention jid
-// passes through; a typed number becomes a phone JID; anything else yields '' (each caller keeps its
-// own fallback). One helper, so the lookup and the repair accept exactly the same token forms.
-const asJid = (token) => {
-  const t = String(token ?? '').trim();
-  if (!t) return '';
-  if (t.includes('@')) return t;
-  const digits = t.replace(/[^0-9]/g, '');
-  return digits ? `${digits}@s.whatsapp.net` : '';
-};
-
-// match is LID-aware so an owner set by phone number matches a LID sender. Captured (not inlined) so the
-// scheduled-AI deliver path below can re-enter it with a synthetic message.
+// match is LID-aware so an admin set by phone number matches a LID sender. Captured (not inlined) so
+// the removal hook above can reach `handle.chatRemoved`.
 const handle = createDispatcher(registry, {
-    owner: process.env.OWNER_JID ?? '',
-    // Dormant until an owner exists: silent in groups, private only `owner`, until OWNER_JID is set
-    // or someone runs `owner claim`. Disable with JARVIS_REQUIRE_OWNER=off.
-    requireOwner: (process.env.JARVIS_REQUIRE_OWNER ?? 'on') !== 'off',
-    // Per-group activation (ADR-0008): silent in any group until the owner runs `jarvis groups
-    // activate` there (or `groups activate <id>` remotely), even if the bot was added by someone
-    // else. Disable with JARVIS_REQUIRE_ACTIVATION=off.
+    admins: adminSeedsFromEnv(process.env, { normalize: toUserJid, log }),
+    // Per-group activation: silent in any group until an admin runs `jarvis groups activate` there (or
+    // `groups activate <name>` from another chat), even if the bot was added by someone else. Disable
+    // with JARVIS_REQUIRE_ACTIVATION=off.
     requireActivation,
     store,
     log,
@@ -176,7 +153,6 @@ const handle = createDispatcher(registry, {
     lifecycle,
     listGroups: () => adapter.listGroups(),
     send: (target, message) => adapter.send(target, message),
-    community: adapter.community,
     scheduler,
     ai,
     // Hard daily token budget for the AI layer: once the day's tokens reach it, Jarvis stops calling
@@ -193,34 +169,24 @@ const handle = createDispatcher(registry, {
       const limits = providerLimits(tier, plan);
       return limits ? { tier, plan, ...limits, docDate: LIMITS_DOC_DATE } : undefined;
     })(),
-    // Canonicalize a named person for the access lists: a JID (e.g. from an @mention)
-    // is resolved toward its phone form; a bare number becomes a phone JID. Matching
-    // then bridges LID <-> phone, so a person named one way matches a sender on the other.
-    resolveUser: (token) => {
-      const j = asJid(token);
-      return j ? identity.resolve(j) : String(token ?? '').trim();
-    },
-    // Identity repair for `whoami forget`: the SAME token forms as resolveUser (one shared asJid, so
-    // the lookup and the repair can never drift apart), dropped from the learned LID<->PN map so the
-    // next message re-learns it.
-    forgetIdentity: (token) => {
-      const j = asJid(token);
-      return j ? identity.forget(j) : false;
-    },
+    // Canonicalize a named person for the admin list: a JID (e.g. from an @mention) is resolved toward
+    // its phone form; a phone number becomes a phone JID; anything else is '' and the command refuses
+    // it. Matching then bridges LID <-> phone, so a person named one way matches a sender on the other.
+    resolveUser: (token) => identity.resolve(toUserJid(token)),
+    // Identity repair for `whoami forget`: the same token forms as resolveUser, dropped from the
+    // learned LID<->PN map so the next message re-learns it.
+    forgetIdentity: (token) => identity.forget(toUserJid(token)),
   });
 const app = createApp(adapter, { handle });
 
-// Proactive output (scheduled messages and AI instructions) runs in the background.
-// Delivery goes through createDeliver (src/whatsapp/deliver.js): the same activation gate as inbound
-// commands (community umbrella included), with AI jobs re-entering the dispatcher carrying the full
-// message context. It reuses the adapter's send, which paces every message through the global
-// spacing limiter, so output never bursts. Started before the (blocking) start() so the timer is
-// live; the first tick is after one interval, so we never deliver before the socket connects.
+// Proactive output (scheduled messages) runs in the background. Delivery goes through createDeliver
+// (src/whatsapp/deliver.js): the same activation gate as inbound commands. It reuses the adapter's
+// send, which paces every message through the global spacing limiter, so output never bursts. Started
+// before the (blocking) start() so the timer is live; the first tick is after one interval, so we
+// never deliver before the socket connects.
 const deliver = createDeliver({
   send: (chatId, message) => adapter.send(chatId, message),
-  communityOf: (chatId) => adapter.communityOf(chatId),
-  isActiveVia: (chatId, communityId) => activation.isActiveVia(chatId, communityId),
-  handle,
+  isActive: (chatId) => activation.isActive(chatId),
   requireActivation,
   log,
 });

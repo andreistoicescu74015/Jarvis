@@ -40,4 +40,4 @@ const line = `${b(esc(group.name))} is active`;
 
 ## Long lists
 
-`page(items)` returns the first 20 items and how many were left out, so that a list of hundreds of entries still makes a reply that can be read on a phone. With `tail: true` it returns the last 20.
+`page(items)` returns the first 20 items and how many were left out, so that a list of hundreds of entries still makes a reply that can be read on a phone.

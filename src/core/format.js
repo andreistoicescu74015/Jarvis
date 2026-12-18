@@ -10,7 +10,7 @@
  * respects the adapter being the only platform boundary - commands stay platform-agnostic.
  *
  * `esc()` neutralizes interpolated user content so a stray `*` / `_` / `~` / `` ` `` in a
- * note, a group name, or a scheduled message can neither inject our markup nor hijack the
+ * group name or a scheduled message can neither inject our markup nor hijack the
  * surrounding WhatsApp formatting.
  *
  * The control characters are built with `String.fromCharCode` so the source stays plain ASCII.
@@ -44,18 +44,17 @@ export const quote = (t) => String(t).split('\n').map((l) => `> ${l}`).join('\n'
  * WhatsApp's per-message limit, the send fails, and the reader gets nothing at all. So every listing
  * shows a slice and says what it left out.
  *
- * `tail` takes the LAST items instead of the first, for append-only lists (notes) where the newest
- * matter most; a list already sorted by relevance (soonest schedule, alphabetical rules) keeps the head.
+ * Sort the list by relevance first (soonest schedule, alphabetical groups): the head is what is kept.
  *
  * @param {T[]} items
- * @param {{ limit?: number, tail?: boolean }} [opts]
+ * @param {{ limit?: number }} [opts]
  * @returns {{ shown: T[], hidden: number, total: number }}
  * @template T
  */
-export function page(items, { limit = 20, tail = false } = {}) {
+export function page(items, { limit = 20 } = {}) {
   const all = Array.isArray(items) ? items : [];
   if (all.length <= limit) return { shown: all, hidden: 0, total: all.length };
-  return { shown: tail ? all.slice(-limit) : all.slice(0, limit), hidden: all.length - limit, total: all.length };
+  return { shown: all.slice(0, limit), hidden: all.length - limit, total: all.length };
 }
 
 /**
