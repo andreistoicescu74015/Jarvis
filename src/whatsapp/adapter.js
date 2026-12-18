@@ -19,7 +19,7 @@ function timestampMs(wa) {
 }
 
 /**
- * WhatsApp adapter (Baileys v7-rc). Realizes the platform Adapter contract over a
+ * WhatsApp adapter (Baileys v7). Realizes the platform Adapter contract over a
  * live socket: normalize inbound, enforce the prefix-or-@mention trigger, pace
  * outbound. The socket is recreated on every reconnect and never held outside
  * this module (commands must not cache it). Auth state persists via the injected
