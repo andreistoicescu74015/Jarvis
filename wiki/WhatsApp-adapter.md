@@ -75,6 +75,4 @@ Before connecting again the adapter waits a random time, up to one second for th
 
 ## Removal from a group
 
-When the bot is removed from a group, the adapter is meant to check that it is no longer a member and then have the core delete what it stores for that group, scheduled messages included.
-
-This does not happen with Baileys 7.2.4. The adapter expects the removed participants as strings and Baileys sends objects, so the bot's own id is never found. The data and the scheduled messages of a group the bot was removed from stay until the group is deactivated.
+When the bot is removed from a group, the adapter reads the group's members again. If the bot is no longer one of them, or the list cannot be read, the core deactivates the group and deletes what it stores for it, scheduled messages included. The check is there because WhatsApp can deliver an old removal after the bot was added back.
