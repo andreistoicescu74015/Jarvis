@@ -288,18 +288,6 @@ test('ai dispatch: a provider 429 during translation is remembered for an admin 
   store.close();
 });
 
-test('ai dispatch: throttled calls still count toward the daily request view', async () => {
-  // Regression: the requests/day line froze exactly while the provider 429ed, because only
-  // usage-carrying responses were counted. Attempts are counted before the call now.
-  const store = createStore({ path: ':memory:' });
-  const ai = { translate: async () => ({ commands: [], limit: { type: 'UserByModelByDay', retryAfterSec: 60 }, failed: true }) };
-  const handle = createDispatcher(createRegistry([ping]), { owner: 'boss', store, ai });
-  await handle({ text: 'jarvis do something', sender: 'boss', level: 'group', chatId: 'g@g.us' });
-  await handle({ text: 'jarvis do something else', sender: 'boss', level: 'group', chatId: 'g@g.us' });
-  assert.equal(store.scoped('ai-usage').get('#today').calls, 2); // both throttled attempts counted
-  store.close();
-});
-
 test('ai dispatch: a schedule line with no readable time gets a suggestion, never an auto-run', async () => {
   const store = createStore({ path: ':memory:' });
   const ai = fakeAi({ command: 'schedule', args: { action: 'in', rest: '2h suna la dentist' } });

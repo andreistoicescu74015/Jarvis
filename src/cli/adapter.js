@@ -42,7 +42,7 @@ export function createCliAdapter({ input = process.stdin, output = process.stdou
       });
     },
 
-    send(chatId, message) {
+    send(_chatId, message) {
       output.write(`${toPlain(typeof message === 'string' ? message : message.text)}\n`);
     },
 

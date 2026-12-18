@@ -34,7 +34,7 @@ const base = (over) => ({
 });
 
 test('hardening: the offline backlog is skipped; fresh and timestamp-less messages pass', async () => {
-  let clock = 10_000_000;
+  const clock = 10_000_000;
   const makeSocket = fakeSocketFactory();
   const received = [];
   const a = createWhatsAppAdapter(base({ makeSocket, now: () => clock }));

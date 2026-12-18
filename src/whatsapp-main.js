@@ -15,7 +15,6 @@ import { socketLogger } from './whatsapp/socket-logger.js';
 import { commands } from './commands/index.js';
 import { num } from './core/env.js';
 import { createAiClient } from './core/ai.js';
-import { providerLimits, LIMITS_DOC_DATE } from './core/ai-limits.js';
 import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
 
 /**
@@ -91,9 +90,9 @@ const adapter = createWhatsAppAdapter({
   maxReconnects: num(process.env.JARVIS_MAX_RECONNECTS, 10),
   // Offline-backlog cutoff: wide by design (default 5 min). The filter compares a message's server time
   // to our local connect time, so a generous grace means a skewed host clock never drops a fresh command
-  // (see adapter.js). 0 effectively disables it (no message is old enough to drop).
+  // (see adapter.js).
   offlineGraceMs: num(process.env.JARVIS_OFFLINE_GRACE_MS, 5 * 60 * 1000),
-  // Fatal disconnect: a session takeover (440), a ban (403), or an unrecoverable session (500) stays
+  // Fatal disconnect: a session takeover (440) or a ban (403) stays
   // DOWN (exit 0) - restarting would re-fight or re-hammer. Reconnect exhaustion gets a clean restart
   // (exit non-zero) so a fresh process can retry from scratch.
   onFatal: (reason) => {
@@ -145,17 +144,6 @@ const handle = createDispatcher(registry, {
     // Hard daily token budget for the AI layer: once the day's tokens reach it, Jarvis stops calling
     // the model until the next server-local day (deterministic commands keep working). 0 = no cap.
     aiDailyCap: num(process.env.JARVIS_AI_DAILY_TOKEN_CAP, 0),
-    // GitHub Models' DOCUMENTED rate limits for the configured model tier + Copilot plan (static -
-    // the API exposes no remaining-quota headers), so `jarvis ai` can show the provider's ceilings
-    // next to Jarvis's own spend. Unknown combos (custom endpoints) just omit the display.
-    aiProvider: (() => {
-      // Blank-tolerant on purpose (a blanked `JARVIS_AI_PLAN=` line means "the default", like the
-      // project's own num() treats ''): `??` alone would keep '' and silently drop the display.
-      const tier = ((process.env.JARVIS_AI_MODEL_TIER ?? '').trim() || 'low').toLowerCase();
-      const plan = ((process.env.JARVIS_AI_PLAN ?? '').trim() || 'free').toLowerCase();
-      const limits = providerLimits(tier, plan);
-      return limits ? { tier, plan, ...limits, docDate: LIMITS_DOC_DATE } : undefined;
-    })(),
     // Canonicalize a named person for the admin list: a JID (e.g. from an @mention) is resolved toward
     // its phone form; a phone number becomes a phone JID; anything else is '' and the command refuses
     // it. Matching then bridges LID <-> phone, so a person named one way matches a sender on the other.
