@@ -3,10 +3,11 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { migrate } from './migrations.js';
 import { createKv } from './kv.js';
+import { createKb, wipeKb } from './kb.js';
 
 /**
- * Open the store: connect `node:sqlite`, apply migrations, expose a namespaced KV and a
- * transaction helper. All SQL lives under `src/store` so the engine stays swappable
+ * Open the store: connect `node:sqlite`, apply migrations, expose a namespaced KV, the knowledge
+ * base and a transaction helper. All SQL lives under `src/store` so the engine stays swappable
  * (ADR-0002). The engine is synchronous - fine for a single-account bot.
  *
  * @param {{ path?: string }} [opts]  Database path; defaults to in-memory.
@@ -14,10 +15,11 @@ import { createKv } from './kv.js';
  *
  * @typedef {Object} Store
  * @property {ReturnType<typeof createKv>} kv                 Raw namespaced KV.
+ * @property {ReturnType<typeof createKb>} kb                 Knowledge base: keyword graph, entries, batches.
  * @property {<T>(fn: () => T) => T} transaction             Run fn atomically (all-or-nothing); re-entrant.
  * @property {(ns: string) => ScopedStore} scoped            A KV view bound to one namespace.
  * @property {(ns: string) => number} clearNamespace        Delete every entry in a namespace.
- * @property {() => number} clearAll                        Delete every entry in every namespace (full wipe).
+ * @property {() => number} clearAll                        Delete every KV entry and the whole knowledge base.
  * @property {() => void} close
  *
  * @typedef {Object} ScopedStore
@@ -61,11 +63,14 @@ export function createStore({ path = ':memory:' } = {}) {
     }
   }
 
+  const kb = createKb(db, { transaction, now: () => Date.now() });
+
   return {
     kv,
+    kb,
     transaction,
     clearNamespace: (ns) => kv.clear(ns),
-    clearAll: () => kv.clearAll(),
+    clearAll: () => transaction(() => kv.clearAll() + wipeKb(db)),
     scoped(ns) {
       return {
         get: (key) => kv.get(ns, key),
