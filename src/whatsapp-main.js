@@ -67,10 +67,11 @@ const writeHeartbeat = () => {
   }
 };
 
+const prefix = process.env.JARVIS_PREFIX || 'jarvis';
 const adapter = createWhatsAppAdapter({
   authState: createSqliteAuthState(authDb, { logger: socketLogger(log) }),
   log,
-  prefix: process.env.JARVIS_PREFIX || 'jarvis',
+  prefix,
   learn: (key) => identity.learnFromKey(key),
   // Single global send limiter (min spacing between any two sends) + human-timing knobs
   // (read-before-reply receipt, length-proportional typing). All optional; conservative defaults.
@@ -133,6 +134,7 @@ const lifecycle = {
 
 // match is LID-aware so an owner or admin set by phone number matches a LID sender.
 const handle = createDispatcher(registry, {
+    prefix,
     owner: ownerFromEnv(process.env, { normalize: toUserJid, log }),
     store,
     log,

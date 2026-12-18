@@ -79,7 +79,7 @@ test('adapter: learns identity pairs from every inbound key (even non-commands)'
   assert.equal(learned[0].participant, '111@lid');
 });
 
-test('adapter: only addressed inbound reaches onMessage; mention becomes a bare command', async () => {
+test('adapter: only a message that starts with the name of the bot reaches onMessage', async () => {
   const makeSocket = fakeSocketFactory();
   const received = [];
   const a = createWhatsAppAdapter(opts({ makeSocket }));
@@ -90,7 +90,12 @@ test('adapter: only addressed inbound reaches onMessage; mention becomes a bare 
     messages: [
       { key: { remoteJid: '9@s.whatsapp.net', fromMe: false }, message: { conversation: 'jarvis ping' } },
       { key: { remoteJid: '9@s.whatsapp.net', fromMe: true }, message: { conversation: 'jarvis ping' } }, // fromMe -> dropped
-      { key: { remoteJid: 'G@g.us', participant: '9@s.whatsapp.net' }, message: { conversation: 'hello' } }, // not addressed -> dropped
+      { key: { remoteJid: 'G@g.us', participant: '9@s.whatsapp.net' }, message: { conversation: 'hello' } },
+      { key: { remoteJid: '9@s.whatsapp.net' }, message: { conversation: 'ping' } }, // a private chat needs the name too
+      {
+        key: { remoteJid: 'G@g.us', participant: '9@s.whatsapp.net' }, // about the bot, not for it
+        message: { extendedTextMessage: { text: 'ask @1234', contextInfo: { mentionedJid: ['1234@s.whatsapp.net'] } } },
+      },
       {
         key: { remoteJid: '9@s.whatsapp.net' },
         message: { extendedTextMessage: { text: '@1234 ping', contextInfo: { mentionedJid: ['1234@s.whatsapp.net'] } } },
@@ -99,11 +104,7 @@ test('adapter: only addressed inbound reaches onMessage; mention becomes a bare 
   });
   await tick();
 
-  assert.equal(received.length, 2);
-  assert.equal(received[0].text, 'jarvis ping');
-  assert.equal(received[0].addressed, false); // prefix path
-  assert.equal(received[1].text, 'ping'); // mention stripped
-  assert.equal(received[1].addressed, true); // bare command
+  assert.deepEqual(received.map((m) => m.text), ['jarvis ping', 'jarvis ping']); // the mention became the prefix
 });
 
 test('adapter: non-notify upserts are ignored', async () => {

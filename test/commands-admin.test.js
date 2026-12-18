@@ -59,8 +59,8 @@ test('admin: the owner can be neither added nor removed', async () => {
 
 test('admin: a mention names the person, never the bot it addresses', async () => {
   const { store, say } = setup({ owner: 'boss' });
-  const over = { level: 'group', chatId: 'g@g.us', addressed: true, self: ['bot@lid'], mentionedJid: ['bot@lid', '7@lid'] };
-  assert.match(await say('boss', 'admin add @7', over), /7 is now an admin/);
+  const over = { level: 'group', chatId: 'g@g.us', self: ['bot@lid'], mentionedJid: ['bot@lid', '7@lid'] };
+  assert.match(await say('boss', 'jarvis admin add @7', over), /7 is now an admin/);
   assert.match(await say('boss', 'jarvis admin add jarvis'), /cannot be its own admin/);
   store.close();
 });

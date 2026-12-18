@@ -25,7 +25,7 @@ export default {
     }
     // The full list is grouped by who a command is for, not alphabetical: someone reading `help` for
     // the first time should meet what anyone can use before the admin switches.
-    const out = [`I'm Jarvis. In a group, start with ${code('jarvis')} or @mention me; in a private chat, just write.`];
+    const out = [`I'm Jarvis. Start your message with ${code('jarvis')} or ${code('@jarvis')}, in a group or in private.`];
     if (ctx.kb?.kb.heads().length) out.push(`Ask me about the announcements, in English or in Romanian: ${code('jarvis when is the atlas meeting?')}`);
     const open = cmds.filter((c) => !c.scope);
     const admin = cmds.filter((c) => c.scope?.admin);

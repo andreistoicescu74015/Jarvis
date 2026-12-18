@@ -1,24 +1,21 @@
 /**
- * Parse a raw message into a command invocation, if it is addressed to the bot.
- * A message is addressed when its text starts with the prefix, OR when the caller
- * passes `addressed: true` (the platform already decided - e.g. an @mention - and
- * the text is a bare command with no prefix). Returns null otherwise.
+ * Parse a raw message into a command invocation. A message is for the bot only when it starts with its
+ * name: the prefix, also written `@jarvis`, with whitespace or punctuation after it (`Jarvis, when ...`).
+ * Returns null for every other message.
  *
  * @param {string} text
  * @param {string} [prefix='jarvis']
- * @param {{ addressed?: boolean }} [opts]
  * @returns {{ command: string, args: string[], rest: string } | null}
  */
-export function parse(text, prefix = 'jarvis', { addressed = false } = {}) {
-  const trimmed = (text ?? '').trim();
-  const lower = trimmed.toLowerCase();
-  const p = prefix.toLowerCase();
-  // Addressed when the text is exactly the prefix, or the prefix followed by any whitespace
-  // (space, tab, NBSP) - so the boundary check agrees with `.trim()`/`split(/\s+/)` below.
-  const hasPrefix = lower === p || (lower.startsWith(p) && /\s/.test(lower.charAt(p.length)));
-  if (!hasPrefix && !addressed) return null;
+export function parse(text, prefix = 'jarvis') {
+  const said = (text ?? '').trim().replace(/^@/, '');
+  if (said.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return null;
+  const tail = said.slice(prefix.length);
+  // The punctuation has to end the word, so that `jarvis.com` and `jarvis-ul` are not calls.
+  const end = /^[,:;.!?]*(?=\s|$)/.exec(tail);
+  if (!end) return null;
 
-  const after = hasPrefix ? trimmed.slice(prefix.length).trim() : trimmed;
+  const after = tail.slice(end[0].length).trim();
   if (!after) return { command: '', args: [], rest: '' };
 
   const parts = after.split(/\s+/);

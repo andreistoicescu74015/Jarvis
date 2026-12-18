@@ -138,7 +138,7 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 
 ### The bot does not answer
 
-- In a group, the message has to start with the prefix followed by a space, or mention the bot.
+- The message has to start with `jarvis` or with a mention of the bot, in private chats too.
 - A message sent while the bot was disconnected is never answered. Send it again.
 - A reply that could not be sent leaves a line with `wa: send failed` in the log.
 

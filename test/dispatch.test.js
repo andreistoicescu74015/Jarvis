@@ -29,13 +29,16 @@ test('parse: bare prefix yields an empty command', () => {
   assert.deepEqual(parse('jarvis'), { command: '', args: [], rest: '' });
 });
 
-test('parse: the addressed flag parses a bare command without a prefix', () => {
-  assert.deepEqual(parse('ping milk', 'jarvis', { addressed: true }), {
-    command: 'ping',
-    args: ['milk'],
-    rest: 'milk',
-  });
-  assert.equal(parse('ping milk'), null); // without the flag (or prefix) it is ignored
+test('parse: the name can be written as a mention, and can end in punctuation', () => {
+  const ping = { command: 'ping', args: [], rest: '' };
+  for (const text of ['@jarvis ping', '@Jarvis, ping', 'Jarvis, ping', 'jarvis: ping', ' jarvis!\nping']) assert.deepEqual(parse(text), ping, text);
+  for (const text of ['jarvis?', '@jarvis', 'Jarvis!!']) assert.deepEqual(parse(text), { command: '', args: [], rest: '' }, text);
+});
+
+test('parse: a message about the bot is not for the bot', () => {
+  for (const text of ['hey jarvis ping', 'thanks, jarvis', 'ask @jarvis', 'jarvis-ul e oprit', "jarvis's answer", 'jarvis.com is down', 'jarvisping']) {
+    assert.equal(parse(text), null, text);
+  }
 });
 
 test('parse: tolerates any whitespace between prefix and command (tab, NBSP)', () => {
@@ -43,7 +46,6 @@ test('parse: tolerates any whitespace between prefix and command (tab, NBSP)', (
   const nbsp = String.fromCharCode(160);
   assert.deepEqual(parse(`jarvis${tab}ping`), { command: 'ping', args: [], rest: '' });
   assert.deepEqual(parse(`jarvis${nbsp}note add x`), { command: 'note', args: ['add', 'x'], rest: 'add x' });
-  assert.equal(parse('jarvisping'), null); // no whitespace boundary -> not addressed
 });
 
 async function run(text, commands = [ping, help]) {
@@ -86,12 +88,11 @@ test('dispatch: a non-prefixed message is ignored', async () => {
   assert.deepEqual(await run('just chatting'), []);
 });
 
-test('dispatch: an addressed message (e.g. @mention) runs without a prefix', async () => {
-  const adapter = createTestAdapter();
-  const app = createApp(adapter, { handle: createDispatcher(createRegistry([ping])) });
-  await app.start();
-  await adapter.receive({ text: 'ping', addressed: true });
-  assert.deepEqual(adapter.sent, [{ chatId: 'test-chat', text: 'pong' }]);
+test('dispatch: a private chat needs the name too', async () => {
+  const handle = createDispatcher(createRegistry([ping]));
+  const write = (text) => handle({ text, sender: 'u', level: 'private', chatId: 'u' });
+  assert.equal(await write('ping'), undefined);
+  assert.equal(await write('@jarvis ping'), 'pong');
 });
 
 test('dispatch: a throwing command is isolated - logged, never posted to chat', async () => {
