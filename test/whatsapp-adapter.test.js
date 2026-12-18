@@ -284,17 +284,23 @@ test('adapter: being removed from a group signals deactivation (only when it is 
   a.start({ onMessage: async () => {} });
   const sock = makeSocket.sockets[0]; // user.id '1234:5@s.whatsapp.net' -> 1234@s.whatsapp.net
 
-  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: ['1234@s.whatsapp.net'] });
+  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: [{ id: '1234@s.whatsapp.net' }] });
   await tick();
   assert.deepEqual(removed, ['G@g.us']); // the bot itself was removed
 
-  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: ['9999@s.whatsapp.net'] });
+  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: [{ id: '9999@s.whatsapp.net' }] });
   await tick();
   assert.deepEqual(removed, ['G@g.us']); // someone else leaving is not our removal
 
-  sock.ev.emit('group-participants.update', { id: 'G2@g.us', action: 'add', participants: ['1234@s.whatsapp.net'] });
+  sock.ev.emit('group-participants.update', { id: 'G2@g.us', action: 'add', participants: [{ id: '1234@s.whatsapp.net' }] });
   await tick();
   assert.deepEqual(removed, ['G@g.us']); // an add is not a removal
+
+  // A LID-addressed group names the bot by its LID and carries the phone number next to it.
+  const byLid = [{ id: '77@lid', lid: '77@lid', phoneNumber: '1234@s.whatsapp.net' }];
+  sock.ev.emit('group-participants.update', { id: 'G3@g.us', action: 'remove', participants: byLid });
+  await tick();
+  assert.deepEqual(removed, ['G@g.us', 'G3@g.us']);
 });
 
 test('adapter: reports connection state for the liveness heartbeat (true on open, false on close)', async () => {
@@ -502,12 +508,12 @@ test('adapter: a stale removal event is ignored when the bot is still a member (
   const sock = makeSocket.sockets[0];
   // The live metadata still lists the bot: the removal notification is stale.
   sock.groupMetadata = async () => ({ participants: [{ id: '1234@s.whatsapp.net' }] });
-  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: ['1234@s.whatsapp.net'] });
+  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: [{ id: '1234@s.whatsapp.net' }] });
   await tick();
   assert.deepEqual(removed, []); // ignored - the bot is demonstrably still in the group
   // With the bot really gone (metadata unreadable, the usual case), the removal proceeds.
   sock.groupMetadata = async () => { throw new Error('forbidden'); };
-  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: ['1234@s.whatsapp.net'] });
+  sock.ev.emit('group-participants.update', { id: 'G@g.us', action: 'remove', participants: [{ id: '1234@s.whatsapp.net' }] });
   await tick();
   assert.deepEqual(removed, ['G@g.us']);
 });

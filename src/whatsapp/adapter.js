@@ -202,13 +202,13 @@ export function createWhatsAppAdapter({
     }
   }
 
-  // Whether the bot itself is among a set of participant jids (LID- or PN-aware).
+  // Whether the bot itself is among group participants. Baileys describes one as `{ id, phoneNumber, lid }`,
+  // in group events and in group metadata alike, and any of the three may be the form we know ourselves by.
   function isSelfParticipant(participants) {
     const selfIds = [sock?.user?.id, sock?.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j));
-    return (participants ?? []).some((p) => {
-      const pn = jidNormalizedUser(p);
-      return selfIds.some((s) => s === pn);
-    });
+    return (participants ?? []).some((p) =>
+      [p?.id, p?.phoneNumber, p?.lid].some((j) => j && selfIds.includes(jidNormalizedUser(j))),
+    );
   }
 
   function connect() {
@@ -241,7 +241,7 @@ export function createWhatsAppAdapter({
           // deleted above, so this is a fresh read): still a member -> ignore the stale event. An
           // unreadable metadata (the usual result of a real removal) proceeds with the teardown.
           const meta = await groupMetadata(u.id);
-          if (isSelfParticipant((meta?.participants ?? []).map((p) => p?.id))) {
+          if (isSelfParticipant(meta?.participants)) {
             log.info('wa: ignoring a stale group removal - still a member', { id: u.id });
             return;
           }
