@@ -33,7 +33,7 @@ JARVIS_SERVER=user@server.local
 | `npm run server log` | Follows the log, which also shows the QR code. |
 | `npm run server status` | Shows the state after each of the last checks for a new image. `healthy` means connected to WhatsApp. |
 | `npm run server update` | Looks for a new image now. |
-| `npm run server settings` | Opens the settings in an editor, then restarts the bot with them. |
+| `npm run server set <name>` | Asks for the value of one [setting](#settings), then restarts the bot with it. |
 | `npm run server backup` | Copies the data of the server to `backups/` on your computer. The bot stops for a few seconds. |
 | `npm run server restore <file>` | Replaces the data on the server with a backup. |
 | `npm run server connect` | Opens a shell on the server. |
@@ -92,7 +92,7 @@ With a GitHub token, admins can [write changes in plain words](Recording-informa
 1. Open [New fine-grained personal access token](https://github.com/settings/personal-access-tokens/new).
 2. Choose your own account as the resource owner, and public repositories.
 3. Under Permissions, on the Account tab, add Copilot Requests.
-4. Generate the token and set it as `COPILOT_GITHUB_TOKEN` in `.env`.
+4. Generate the token and set it as `COPILOT_GITHUB_TOKEN` in `.env`. For a server, run `npm run server set COPILOT_GITHUB_TOKEN` and paste it there.
 
 On a personal plan, GitHub may train its models on what it receives. To stop that, set "Allow GitHub to use my data for AI model training" to Disabled in your [Copilot settings](https://github.com/settings/copilot). [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#what-leaves-the-server) lists what Jarvis sends.
 

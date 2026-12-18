@@ -19,7 +19,7 @@ function commands(argv) {
 }
 
 test('server: every action that needs sudo gets a terminal, the state does not', () => {
-  for (const action of ['install', 'log', 'update', 'settings']) assert.match(commands([action])[0], /^ssh -t me@box .*sudo /, action);
+  for (const action of ['install', 'log', 'update']) assert.match(commands([action])[0], /^ssh -t me@box .*sudo /, action);
   assert.equal(commands(['connect'])[0], 'ssh me@box');
   assert.doesNotMatch(commands(['status'])[0], /sudo| -t me@box/);
 });
@@ -47,6 +47,13 @@ test('server: a restore starts the bot again whatever happens, and leaves no cop
   assert.match(ran[2], /docker compose down\ntrap "docker compose up -d --no-build" EXIT\n\.\/restore\.sh \/tmp\/tmp\.x\/restore\.tar\.gz/);
   assert.equal(ran[3], 'ssh me@box rm -rf /tmp/tmp.x');
   rmSync(folder, { recursive: true });
+});
+
+test('server: a setting is asked for on the server, and its name cannot be a command', () => {
+  const [line] = commands(['set', 'COPILOT_GITHUB_TOKEN']);
+  assert.match(line, /^ssh -t me@box sudo bash -c '[\s\S]*read -rsp "Value of COPILOT_GITHUB_TOKEN [\s\S]*docker compose up -d --no-build'$/);
+  assert.equal(line.split("'").length, 3); // nothing inside ends the quotes early
+  for (const name of [undefined, '', 'lower', 'A=1', 'A; reboot', "A'"]) assert.throws(() => commands(['set', name]), /Usage: npm run server set <name>/, name);
 });
 
 test('server: says what is missing before it runs anything', () => {
