@@ -9,7 +9,7 @@ const PAGE = 20; // entries in one listing
 
 const WEEKS_USAGE = 'jarvis anunt saptamani <prima luni> <câte> [<pauză>-<până la> ...]';
 
-/** `28.09.2026 14 21.12-10.01`: the first Monday, how many teaching weeks, and the holidays. */
+/** `28.09.2026 14 21.12-10.01`: the first Monday, how many weeks, and the breaks. */
 function readWeeks(args, today) {
   const day = (text) => {
     const read = parseDate(text, { today });
@@ -33,7 +33,7 @@ function weeks(ctx) {
     kb.setWeeks(read);
   }
   const known = kb.weeks();
-  if (!known.length) return `Nu știu săptămânile de școală. Scrie ${code(WEEKS_USAGE)}.`;
+  if (!known.length) return `Nu am încă un calendar al săptămânilor. Scrie ${code(WEEKS_USAGE)}.`;
   return [b('Săptămânile'), ...known.map((w) => `- ${slotText({ type: 'week', weekFrom: w.n, weekTo: w.n }, cal())}`)].join('\n');
 }
 
@@ -51,7 +51,7 @@ function list(ctx) {
   if (!all.length) return 'Nu am niciun anunț aici.';
   const { shown, hidden } = page(all.reverse(), { limit: PAGE });
   const out = [b(`Anunțuri (${all.length})`), entriesText(shown, cal())];
-  if (hidden) out.push(i(`Cele mai noi ${shown.length}. Restrânge cu ${code('jarvis anunt lista mn')}.`));
+  if (hidden) out.push(i(`Cele mai noi ${shown.length}. Restrânge cu ${code('jarvis anunt lista atlas')}.`));
   return out.join('\n');
 }
 
@@ -68,15 +68,15 @@ export default {
   man:
     'Scrie instrucțiunile pe rândurile de sub comandă. Jarvis îți arată ce a înțeles și salvează abia după ce răspunzi ' +
     `${code('jarvis da')}.\n` +
-    `${code('add mn/colocviu')} adaugă, ${code('update')} schimbă, ${code('move')} mută data sau locul, ${code('fix')} corectează o greșeală, ` +
+    `${code('add atlas/sedinta')} adaugă, ${code('update')} schimbă, ${code('move')} mută data sau locul, ${code('fix')} corectează o greșeală, ` +
     `${code('cancel')} anulează, ${code('retire')} scoate din răspunsuri.\n` +
-    `După subiect pui câmpuri, câte unul pe rând: ${code('when: vin 20.11 14:00-16:00')}, ${code('where: ED205')}, ${code('for: 321, 322/1')}, ` +
+    `După subiect pui câmpuri, câte unul pe rând: ${code('when: vin 20.11 14:00-16:00')}, ${code('where: sala A02')}, ${code('for: 321, 322/1')}, ` +
     `${code('text: ...')}, ${code('url: Calendar = https://...')}, ${code('certainty: tentative')}, ${code('until: 22.01')}, ${code('points: 10')}.\n` +
     `Data poate fi și ${code('week 13-14')}, ${code('every fri 16:00-18:00')} sau ${code('tbd')}. Câmpul ${code('was:')} oprește schimbarea dacă valoarea veche nu este cea pe care o știi.\n` +
-    `${code('alias mn')} cu ${code('to: metode numerice')} îi dă subiectului încă un nume.\n` +
-    `${code('jarvis anunt lista mn')} arată anunțurile cu numărul lor, iar ${code('update #12')} îl schimbă pe acela.\n` +
+    `${code('alias atlas')} cu ${code('to: proiectul nou')} îi dă subiectului încă un nume.\n` +
+    `${code('jarvis anunt lista atlas')} arată anunțurile cu numărul lor, iar ${code('update #12')} îl schimbă pe acela.\n` +
     `${code('jarvis anunt undo')} anulează ultima salvare.\n` +
-    `${code('jarvis anunt saptamani 28.09.2026 14 21.12-10.01')} fixează calendarul: prima luni, numărul de săptămâni și vacanțele.`,
+    `${code('jarvis anunt saptamani 28.09.2026 14 21.12-10.01')} fixează calendarul: prima luni, numărul de săptămâni și pauzele.`,
   scope: { admin: true },
   requires: ['kb'],
   confirm: true, // the AI translator never edits the knowledge base on its own

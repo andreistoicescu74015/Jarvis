@@ -3,7 +3,7 @@ import { dayOf, weekDates, weekdayOf } from './calendar.js';
 import { describeKey } from './label.js';
 
 /**
- * Romanian text for the knowledge base: what an admin confirms and what a student reads. Everything
+ * Romanian text for the knowledge base: what an admin confirms and what everyone reads. Everything
  * an admin wrote goes through `esc`.
  */
 
@@ -33,7 +33,7 @@ function hours(slot) {
 }
 
 /**
- * One time of an entry, with the dates of a teaching week when the calendar knows them.
+ * One time of an entry, with the dates of a numbered week when the calendar knows them.
  *
  * @param {import('./types.js').Slot} slot
  * @param {{ weeks: import('./types.js').Week[], today: string }} cal
@@ -109,7 +109,7 @@ const PROBLEMS = {
   // how a statement is written
   'unknown-verb': (p) => `${code(esc(p.value))} nu este o comandă. Începe cu ${list(['add', 'update', 'move', 'fix', 'cancel', 'retire', 'link', 'alias'])}. Dacă rândul ține de textul de deasupra, șterge rândul gol dintre ele`,
   'unexpected-line': (p) => `nu știu de ce ține rândul "${esc(p.value)}"`,
-  'bad-target': (p) => `după ${code(p.verb)} scrie despre ce este vorba, de exemplu ${code('mn/colocviu')}${p.verb === 'add' || p.verb === 'alias' || p.verb === 'link' ? '' : ` sau ${code('#12')}`}`,
+  'bad-target': (p) => `după ${code(p.verb)} scrie despre ce este vorba, de exemplu ${code('atlas/sedinta')}${p.verb === 'add' || p.verb === 'alias' || p.verb === 'link' ? '' : ` sau ${code('#12')}`}`,
   'unknown-field': (p) => `nu există câmpul ${code(esc(p.value))}`,
   'field-not-allowed': (p) => `${code(p.verb)} nu are câmpul ${code(p.value)}`,
   'duplicate-field': (p) => `câmpul ${code(p.value)} apare de două ori`,

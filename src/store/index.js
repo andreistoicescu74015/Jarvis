@@ -7,8 +7,8 @@ import { createKb, wipeKb } from './kb.js';
 
 /**
  * Open the store: connect `node:sqlite`, apply migrations, expose a namespaced KV, the knowledge
- * base and a transaction helper. All SQL lives under `src/store` so the engine stays swappable
- * (ADR-0002). The engine is synchronous - fine for a single-account bot.
+ * base and a transaction helper. All SQL lives under `src/store` so the engine stays
+ * swappable. The engine is synchronous - fine for a single-account bot.
  *
  * @param {{ path?: string }} [opts]  Database path; defaults to in-memory.
  * @returns {Store}

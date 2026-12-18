@@ -1,7 +1,7 @@
 import { checkScope } from './scope.js';
 
 /**
- * The bridge between the deterministic command registry and AI tool-use (ADR-0005).
+ * The bridge between the deterministic command registry and AI tool-use.
  *
  * `toolCatalog` turns the commands a caller may run (by scope) into OpenAI-style tool
  * definitions, each carrying the command's parameter schema. `toCommandLine` does the

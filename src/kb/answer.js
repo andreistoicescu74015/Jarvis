@@ -13,7 +13,7 @@ import { dayText, labeller, rangeText, slotText } from './present.js';
 const SHOWN = 5; // entries in one answer; more than that no longer reads as an answer
 const EXCERPT = 300; // characters of a text when the answer has more than one entry
 
-// Words students shorten, or use for the same thing.
+// Words people shorten, or use for the same thing.
 const SAME = { lab: 'laborator', labul: 'laborator', laburi: 'laborator', colocviile: 'colocviu', colocvii: 'colocviu', proiectele: 'proiect', bursa: 'burse' };
 
 /** The part of a word its endings do not change: "tema", "temei" and "temele" share "tem". */
@@ -202,6 +202,6 @@ export function answer(question, kb, { today }) {
 
   if (byDate) found = [...found].sort((x, y) => firstDay(x, cal.weeks).localeCompare(firstDay(y, cal.weeks)) || x.lineage - y.lineage);
   const out = found.slice(0, SHOWN).map((e) => entryText(e, cal, labelOf, found.length === 1));
-  if (found.length > SHOWN) out.push(i(`Am arătat ${SHOWN} din ${found.length}. Întreabă mai precis, de exemplu ${code('jarvis când e testul la mn')}.`));
+  if (found.length > SHOWN) out.push(i(`Am arătat ${SHOWN} din ${found.length}. Întreabă mai precis, de exemplu ${code('jarvis când e ședința la atlas')}.`));
   return [intro, ...out].filter(Boolean).join('\n\n');
 }

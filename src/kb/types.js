@@ -17,8 +17,8 @@
  * @typedef {Object} Slot                One time of an entry.
  * @property {'at'|'week'|'weekly'|'tbd'} type
  * @property {string} [date]             'at': the day.
- * @property {number} [weekFrom]         'week': first teaching week, counted from 1.
- * @property {number} [weekTo]           'week': last teaching week; equals weekFrom for a single week.
+ * @property {number} [weekFrom]         'week': first week, counted from 1.
+ * @property {number} [weekTo]           'week': last week; equals weekFrom for a single week.
  * @property {number} [weekday]          'weekly': 1 = Monday ... 7 = Sunday.
  * @property {string} [start]            'at' and 'weekly': start time, or the deadline hour.
  * @property {string} [end]              'at' and 'weekly': end time.
@@ -60,7 +60,7 @@
  * @property {{ when?: Slot[], where?: string }} [was]  What the admin believes is stored now.
  * @property {number} line               1-based line the statement starts on.
  *
- * @typedef {{ n: number, monday: string }} Week  One teaching week. Numbers skip the holidays.
+ * @typedef {{ n: number, monday: string }} Week  One numbered week. Numbers skip the breaks.
  */
 
 export {};

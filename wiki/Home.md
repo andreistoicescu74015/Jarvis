@@ -1,15 +1,27 @@
-Jarvis is a WhatsApp bot that runs on its own WhatsApp account through [Baileys](https://github.com/WhiskeySockets/Baileys). It keeps its data in SQLite, through the `node:sqlite` module built into Node.js 24, and runs as a Docker Compose service. It acts only on messages addressed to it, in private chats and in groups.
+Jarvis is a WhatsApp assistant for administrative work. A few people record what has to be known: dates, places, deadlines, rules and links. Everyone else asks Jarvis about it, in the chat they already use.
 
-It is in development as the administrative assistant of one university student series: administrators record the organizational information, and anyone in the series asks Jarvis about it.
+It runs on your own machine, with its own WhatsApp account, and keeps everything in one database.
+
+## What it does
+
+- It answers questions such as "când e ședința la atlas?" from the recorded announcements, with the date each one was announced.
+- It records announcements written in chat by an admin, after showing what it understood and waiting for a confirmation.
+- It keeps every earlier version of an announcement, and can undo the last change.
+- It posts messages later, once or repeatedly.
+
+It answers in Romanian. The commands for administration are in English.
+
+## Who can do what
+
+- The owner runs Jarvis and chooses the admins.
+- The admins record announcements and manage the bot.
+- Everyone else asks.
 
 ## Pages
 
-- [Running Jarvis](Running-Jarvis): settings, first pairing, health check, restarts, troubleshooting, backup and restore.
-- [Commands](Commands): the roles, what each can do, and where Jarvis answers.
-- [Knowledge base](Knowledge-base): how to ask about announcements, and how admins record them.
-- [WhatsApp adapter](WhatsApp-adapter): how a message enters and leaves the bot.
-- [WhatsApp text formatting](WhatsApp-text-formatting): the formatting WhatsApp renders and how replies produce it.
-- [Baileys notes](Baileys-notes): identities, the Baileys behavior Jarvis depends on, and the stored WhatsApp session.
-- [Architecture decisions](Architecture-decisions): ADR-0001 to ADR-0005, which the code comments cite.
+- [How it works](How-it-works): from a message to an answer, and what is stored.
+- [Using Jarvis](Using-Jarvis): asking questions and the list of commands.
+- [Announcements](Announcements): how admins record and change them.
+- [Running Jarvis](Running-Jarvis): installation, pairing, troubleshooting and backup.
 
 These pages are published from the `wiki/` folder of the repository. Change them there, in a pull request; an edit made in the browser is overwritten by the next publication.

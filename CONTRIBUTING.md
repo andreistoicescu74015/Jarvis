@@ -81,11 +81,12 @@ Every other update waits for review.
 
 ## Documentation
 
-The project documentation is the [GitHub wiki](https://github.com/andreistoicescu74015/Jarvis/wiki).
-Do not edit the wiki in the browser. Its pages live in the `wiki/` folder of this repository:
-change them in the same pull request as the code they describe, and a workflow publishes them to
-the wiki when the pull request merges. A pull request that changes behavior updates the pages that
-describe it.
+The [GitHub wiki](https://github.com/andreistoicescu74015/Jarvis/wiki) describes what Jarvis is, how it works
+and how to use and run it, as it is now. It has no history and no internal details: the reason behind a piece
+of code belongs in a comment next to it.
+
+Do not edit the wiki in the browser. Its pages live in the `wiki/` folder of this repository: change them in
+the same pull request as the code they describe, and a workflow publishes them when the pull request merges.
 
 ## Things not to do
 
