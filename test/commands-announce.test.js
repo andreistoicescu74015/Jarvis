@@ -125,3 +125,65 @@ test('questions: small talk is answered only when it calls the bot', async () =>
   assert.match(await say('jarvis cine uda florile de la intrare', 'guest'), /Nu am găsit nimic despre asta/);
   store.close();
 });
+
+/** A model that gives `drafts` one after the other, and remembers what it was asked. */
+function fakeModel(...drafts) {
+  const asked = [];
+  const ask = async (question) => {
+    asked.push(question);
+    return drafts.shift();
+  };
+  return { ask, asked };
+}
+const NOTHING = { kind: null, when: [], where: null, groups: [], certainty: null, until: null, points: null, text: null, note: null, urls: [], to: [] };
+
+test('plain words: become statements, are shown with them, and wait for yes', async () => {
+  const { ask, asked } = fakeModel({ changes: [{ ...NOTHING, verb: 'add', target: 'atlas/invoice', text: 'Sent by *email*, see a_b.' }], questions: ['By when?'] });
+  const { store, say } = setup({ ask });
+  const out = await say('jarvis announce the atlas invoices are sent by email');
+  assert.match(out, /^1\. Add to Invoice Atlas[\s\S]*jarvis yes[\s\S]*I am not sure about this:\n- By when\?/);
+  assert.ok(out.endsWith('send them after jarvis announce:\nadd atlas/invoice\ntext: Sent by *email*, see a_b.')); // can be copied as it is
+  assert.equal(asked[0].prompt, 'the atlas invoices are sent by email');
+  assert.equal(store.kb.heads().length, 0);
+  await say('jarvis yes');
+  assert.equal(store.kb.heads()[0].text, 'Sent by *email*, see a_b.');
+  store.close();
+});
+
+test('plain words: a question, a failure or a change that is not possible saves nothing', async () => {
+  const { ask } = fakeModel({ changes: [], questions: ['Which meeting?'] }, undefined, { changes: [], questions: [] }, { changes: [{ ...NOTHING, verb: 'retire', target: '#9' }], questions: [] });
+  const { store, say } = setup({ ask });
+  assert.match(await say('jarvis announce the meeting moves'), /^I am not sure about this:\n- Which meeting\?\nSend it again with the answer\. Nothing was saved\.$/);
+  assert.match(await say('jarvis announce the meeting moves'), /I could not turn that into a change.*jarvis man announce/);
+  assert.match(await say('jarvis announce hello there'), /I could not turn that into a change/);
+  assert.match(await say('jarvis announce drop the meeting'), /There is no #9|there is no #9/);
+  assert.equal(await say('jarvis yes'), 'You have no announcement to confirm here.');
+  store.close();
+});
+
+test('plain words: an answer that cannot be read is asked for once more', async () => {
+  const bad = { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/invoice', until: 'soon', text: 'x' }], questions: [] };
+  const good = { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/invoice', text: 'x' }], questions: [] };
+  const { ask, asked } = fakeModel(bad, good, bad, bad, good);
+  const { store, say } = setup({ ask });
+  assert.match(await say('jarvis announce the invoices'), /Add to Invoice Atlas/);
+  assert.match(await say('jarvis announce the invoices'), /I could not turn that into a change/);
+  assert.equal(asked.length, 4);
+  store.close();
+});
+
+test('plain words: statements, the other forms and people who are not admins never reach the model', async () => {
+  const { ask, asked } = fakeModel();
+  const { store, say } = setup({ ask });
+  await say('jarvis announce\nadd atlas/invoice\ntext: x');
+  for (const text of ['jarvis yes', 'jarvis announce list', 'jarvis announce weeks', 'jarvis announce undo', 'jarvis announce cancel #7', 'jarvis when is the atlas meeting']) await say(text);
+  assert.match(await say('jarvis announce the meeting moves', 'guest'), /Not allowed: admins only/);
+  assert.equal(asked.length, 0);
+  store.close();
+});
+
+test('plain words: without a model they are read as statements', async () => {
+  const { store, say } = setup();
+  assert.match(await say('jarvis announce the meeting moves'), /Nothing was saved\n- line 1: the is not a statement/);
+  store.close();
+});

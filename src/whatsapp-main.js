@@ -11,6 +11,7 @@ import { toUserJid } from './whatsapp/identity.js';
 import { createIdentityStore } from './whatsapp/identity-store.js';
 import { socketLogger } from './whatsapp/socket-logger.js';
 import { commands } from './commands/index.js';
+import { copilotFromEnv } from './ai/copilot.js';
 import { num } from './core/env.js';
 import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
 
@@ -114,6 +115,7 @@ const lifecycle = {
 // match is LID-aware so an owner or admin set by phone number matches a LID sender.
 const handle = createDispatcher(registry, {
     prefix,
+    ask: copilotFromEnv(process.env, log),
     owner: ownerFromEnv(process.env, { normalize: toUserJid, log }),
     store,
     log,

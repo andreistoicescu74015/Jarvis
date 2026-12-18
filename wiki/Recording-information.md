@@ -1,4 +1,16 @@
-Admins keep the information up to date from chat, in a short and fixed form. Jarvis stores it in its database, repeats it as it was written and adds nothing to it. [How it works](How-it-works) explains how the answers are found.
+Admins keep the information up to date from chat, in plain words or in a short and fixed form. Jarvis stores it in its database, repeats it as it was saved and adds nothing to it. [How it works](How-it-works) explains how the answers are found.
+
+## In plain words
+
+Write what is new or what changed after `jarvis announce`, in English or in Romanian:
+
+- `jarvis announce the atlas meeting is on Friday at 14:00 in room 2`
+- `jarvis announce ședința atlas se mută luni la 9`
+- `jarvis announce the invoices are due on 1 February`
+
+After a few seconds Jarvis shows what it understood. Read it, above all the dates, then answer `jarvis yes` to save it or `jarvis no` to drop it. If something is not clear, Jarvis asks, and you send the message again with the answer. Under the preview it repeats the change in the fixed form described below, so that you can correct one line and send it back.
+
+A language model reads these messages, and it can misunderstand. Nothing is saved before you confirm. This works only if the owner has [set it up](Running-Jarvis#plain-language-for-admins); the fixed form always works.
 
 ## Keys and numbers
 
@@ -6,7 +18,7 @@ The information is kept as entries. An entry is one thing to know, such as a mee
 
 An entry has a number, such as `#12`, and keeps all its versions. A subject can have more names: with `alias atlas` and `to: new office`, both work everywhere.
 
-## Adding and changing
+## The fixed form
 
 Send the statements on the lines under the command, in any chat Jarvis is in:
 

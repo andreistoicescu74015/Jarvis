@@ -33,6 +33,7 @@ JARVIS_SERVER=user@server.local
 | `npm run server log` | Follows the log, which also shows the QR code. |
 | `npm run server status` | Shows the state after each of the last checks for a new image. `healthy` means connected to WhatsApp. |
 | `npm run server update` | Looks for a new image now. |
+| `npm run server settings` | Opens the settings in an editor, then restarts the bot with them. |
 | `npm run server backup` | Copies the data of the server to `backups/` on your computer. The bot stops for a few seconds. |
 | `npm run server restore <file>` | Replaces the data on the server with a backup. |
 | `npm run server connect` | Opens a shell on the server. |
@@ -75,6 +76,7 @@ cp .env.example .env
 | --- | --- | --- |
 | `JARVIS_OWNER` | empty | The phone number of the [owner](Using-Jarvis#roles), with its country code. |
 | `TZ` | `Europe/Bucharest` | The time zone that decides which day is today, also used in the log. |
+| `COPILOT_GITHUB_TOKEN` | empty | Turns on [plain language for admins](#plain-language-for-admins). |
 | `JARVIS_PREFIX` | `jarvis` | The word that addresses the bot. |
 | `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
 | `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |
@@ -82,6 +84,19 @@ cp .env.example .env
 To go back to a default, delete the line or leave the value empty. Only `JARVIS_PROFILE_NAME` means something when it is empty: Jarvis then never changes the profile name.
 
 `docker compose up -d` applies a change in `.env` by recreating the container. `docker compose restart` does not.
+
+### Plain language for admins
+
+With a GitHub token, admins can [write changes in plain words](Recording-information#in-plain-words), and GitHub Copilot turns them into the fixed form. It needs a GitHub account with Copilot; the free plan is enough. To make a token:
+
+1. Open [New fine-grained personal access token](https://github.com/settings/personal-access-tokens/new).
+2. Choose your own account as the resource owner, and public repositories.
+3. Under Permissions, on the Account tab, add Copilot Requests.
+4. Generate the token and set it as `COPILOT_GITHUB_TOKEN` in `.env`.
+
+On a personal plan, GitHub may train its models on what it receives. To stop that, set "Allow GitHub to use my data for AI model training" to Disabled in your [Copilot settings](https://github.com/settings/copilot). [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#what-leaves-the-server) lists what Jarvis sends.
+
+When the token expires, the fixed form still works and the log has a line with `copilot: no answer`.
 
 ## First pairing
 

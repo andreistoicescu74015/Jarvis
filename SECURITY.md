@@ -34,7 +34,19 @@ information. Do not record anything that should not reach all of them.
 ## What leaves the server
 
 Jarvis is an unofficial WhatsApp client built on Baileys. It runs as a linked device of a WhatsApp
-account and connects to WhatsApp's servers. It connects to nothing else.
+account and connects to WhatsApp's servers.
+
+With `COPILOT_GITHUB_TOKEN` set, it also connects to GitHub Copilot, when an admin writes a change in plain
+words after `jarvis announce`. It then sends:
+
+- the text of that message
+- the number, the key, the kind and the times of the stored entries, the other names of subjects and the
+  numbered weeks, so that the model can tell what the message is about
+
+It does not send questions, the texts, places and links of entries, or anything about people. GitHub handles what
+it gets under its own terms, and on a personal plan may train models on it unless the owner of the token
+turns that off in the Copilot settings. Copilot has no tools and no access to the server, and its answer can
+only become a change that the admin has to confirm. Without the token Jarvis connects to nothing but WhatsApp.
 
 ## What is stored, and how
 

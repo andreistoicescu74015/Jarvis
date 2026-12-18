@@ -6,6 +6,7 @@ import { code, esc } from './format.js';
 import { closest } from './closest.js';
 import { dayOf } from '../kb/calendar.js';
 import { answer } from '../kb/answer.js';
+import { DRAFT_SCHEMA, draftToSource, instructions } from '../kb/draft.js';
 import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
 import { labeller } from '../kb/present.js';
@@ -31,7 +32,7 @@ import { languageOf, WORDS } from '../kb/words.js';
  * @property {(token: string) => boolean} [forgetIdentity]  Drop a person's stored LID<->PN mapping (identity repair; platform capability).
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
  * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
- * @property {{ kb: object, editor: { propose: (text: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured).
+ * @property {{ kb: object, editor: { propose: (text: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[] }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
  * @property {import('./log.js').Logger} log               Structured logger (never posts to chat).
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
  */
@@ -43,17 +44,32 @@ import { languageOf, WORDS } from '../kb/words.js';
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean }} [opts]
- *   `owner` is the one from the environment; without it the first `admin claim` takes the role.
+ * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, ask?: ReturnType<import('../ai/copilot.js').createCopilot> }} [opts]
+ *   `owner` is the one from the environment; without it the first `admin claim` takes the role. `ask` is the
+ *   language model, which only the plain language of an admin reaches.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity } = {}) {
+export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, ask } = {}) {
   const admins = createAdmins({ owner, match: match ?? sameUser, store });
   if (!admins.hasOwner()) log.warn('no owner yet: the first person to send `admin claim` in a private chat becomes the owner');
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
   const kb = store?.kb;
   const today = () => dayOf(Date.now());
   const editor = kb ? createEditor(kb, { isAdmin: admins.isAdmin, today }) : null;
+
+  /** What an admin wrote in plain words, as statements. Nothing is saved by it. */
+  async function draft(text) {
+    const system = instructions({ today: today(), weeks: kb.weeks(), entries: kb.heads(), aliases: kb.aliases() });
+    // Asked again once when the answer cannot be read: the model does not answer the same way every time.
+    for (let tries = 0; tries < 2; tries++) {
+      const answer = await ask({ system, prompt: text, schema: DRAFT_SCHEMA });
+      if (!answer) break;
+      const read = draftToSource(answer, { today: today() });
+      if (read) return read;
+      log.warn('kb: the model gave statements that cannot be read');
+    }
+    return {};
+  }
 
   async function handle(msg) {
     const parsed = parse(msg.text, prefix);
@@ -127,6 +143,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
               },
               cal: () => ({ weeks: kb.weeks(), today: today() }),
               labelOf: labeller(kb),
+              draft: ask && draft,
             }
           : undefined,
         resolveUser: canon,

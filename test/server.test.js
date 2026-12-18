@@ -19,7 +19,7 @@ function commands(argv) {
 }
 
 test('server: every action that needs sudo gets a terminal, the state does not', () => {
-  for (const action of ['install', 'log', 'update']) assert.match(commands([action])[0], /^ssh -t me@box .*sudo /, action);
+  for (const action of ['install', 'log', 'update', 'settings']) assert.match(commands([action])[0], /^ssh -t me@box .*sudo /, action);
   assert.equal(commands(['connect'])[0], 'ssh me@box');
   assert.doesNotMatch(commands(['status'])[0], /sudo| -t me@box/);
 });

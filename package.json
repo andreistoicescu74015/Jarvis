@@ -17,6 +17,7 @@
     "lint:fix": "biome check --write ."
   },
   "dependencies": {
+    "@microsoft/copilot-sdk": "2.0.16",
     "baileys": "7.2.4",
     "qrcode-terminal": "^0.12.0"
   },

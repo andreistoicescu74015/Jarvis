@@ -4,6 +4,8 @@ A WhatsApp assistant for administrative work. It remembers dates, places, deadli
 keep this information up to date from chat, and anyone can ask about it, in private or in a group.
 
 - Answers come from what the admins recorded, without a language model, so Jarvis cannot make one up.
+- Admins write in plain words, in English or in Romanian. A language model, if you set one up, turns them into a
+  change, and the admin confirms it.
 - Nothing is saved before the admin has seen and confirmed it, and the last change can be undone.
 - Questions can be in English or in Romanian, and get the answer in the same language.
 - All chats share one set of data, in one SQLite database on your own machine.

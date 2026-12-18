@@ -1,5 +1,6 @@
-import { b, code, i, page } from '../core/format.js';
+import { b, bullet, code, esc, i, mono, page } from '../core/format.js';
 import { buildWeeks, weekdayOf } from '../kb/calendar.js';
+import { isStatement } from '../kb/draft.js';
 import { toKey } from '../kb/fold.js';
 import { entriesText, historyText, previewText, problemsText, slotText } from '../kb/present.js';
 import { parseDate } from '../kb/when.js';
@@ -54,6 +55,23 @@ function list(ctx) {
   return out.join('\n');
 }
 
+/** Text for a monospace block, where only the backtick is markup. What else `esc` adds would end up in the copy. */
+const copyable = (text) => esc(text).replace(/([*_~])\u200b/g, '$1');
+
+/** Plain words: the statements they became go the same way as typed ones, and are shown so that they can be corrected. */
+async function fromPlainWords(ctx) {
+  const { editor, cal, labelOf, draft } = ctx.kb;
+  const { source, questions = [] } = await draft(ctx.rest);
+  const asked = questions.length ? `${b('I am not sure about this:')}\n${bullet(questions.map(esc))}` : '';
+  if (!source) {
+    if (asked) return `${asked}\nSend it again with the answer. Nothing was saved.`;
+    return `I could not turn that into a change. Try other words, or write the statements yourself: ${code('jarvis man announce')} shows how. Nothing was saved.`;
+  }
+  const { steps, problems } = editor.propose(source);
+  const shown = problems ? problemsText(problems, cal()) : previewText(steps, cal(), labelOf);
+  return [shown, asked, `To correct it, change these lines and send them after ${code('jarvis announce')}:\n${mono(copyable(source))}`].filter(Boolean).join('\n\n');
+}
+
 /**
  * Edit the knowledge base. Nothing is written here: the statements are shown back, and `jarvis yes`
  * from the same person in the same chat saves them.
@@ -63,9 +81,10 @@ function list(ctx) {
 export default {
   name: 'announce',
   summary: 'Admin: add, change or retire information.',
-  usage: 'jarvis announce <statements> | announce list [<subject>|#<number>] | announce undo | announce weeks [...]',
+  usage: 'jarvis announce <what changed, in plain words> | announce <statements> | announce list [<subject>|#<number>] | announce undo | announce weeks [...]',
   man:
-    `Write the statements on the lines under the command. Jarvis shows what it understood and saves it only after you answer ${code('jarvis yes')}.\n` +
+    `Write in plain words, in English or in Romanian: ${code('jarvis announce the atlas meeting moves to Friday at 15:00')}. Or write statements on the lines under the command. ` +
+    `Jarvis shows what it understood and saves it only after you answer ${code('jarvis yes')}.\n` +
     `${code('add atlas/meeting')} adds, ${code('update')} changes, ${code('move')} changes the time or the place, ${code('fix')} corrects a mistake, ` +
     `${code('cancel')} cancels, ${code('retire')} removes it from the answers.\n` +
     `Under it go the fields, one on each line: ${code('when: fri 20.11 14:00-16:00')}, ${code('where: Room 2')}, ${code('for: 101, 102/1')}, ` +
@@ -80,13 +99,14 @@ export default {
   run: (ctx) => {
     const { editor, cal, labelOf } = ctx.kb;
     const sub = (ctx.args[0] ?? '').toLowerCase();
-    if (!sub) return `Write the announcement on the lines under the command. ${code('jarvis man announce')} shows how.`;
+    if (!sub) return `Write what changed after the command. ${code('jarvis man announce')} shows how.`;
     if (sub === 'weeks') return weeks(ctx);
     if (sub === 'list') return list(ctx);
     if (sub === 'undo') {
       const { undone, problems } = editor.undo();
       return problems ? problemsText(problems, cal()) : `${b('Took back the last save:')}\n${undone.source}`;
     }
+    if (ctx.kb.draft && !isStatement(ctx.rest)) return fromPlainWords(ctx);
     const { steps, problems } = editor.propose(ctx.rest);
     return problems ? problemsText(problems, cal()) : previewText(steps, cal(), labelOf);
   },

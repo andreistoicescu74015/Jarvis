@@ -24,6 +24,7 @@ const USAGE = `npm run server <action>
   log *              follow the log, which also shows the QR code for the first pairing
   status             is it connected, what it runs, and what the last updates did
   update *           look for a new image now instead of within five minutes
+  settings *         edit the settings of the bot, then restart it with them
   backup *           copy the data of the server to backups/ on this computer
   restore <file> *   replace the data of the server with a backup`;
 
@@ -73,6 +74,7 @@ export function server([action, file], { host, run = runHere, say = console.log,
     // Without sudo: the update service writes the state of the bot to the journal each time it runs.
     status: () => here(`export ${zone}; systemctl list-timers jarvis-update.timer --no-pager | head -2; journalctl -u ${UPDATE} -t update.sh -n 10 --no-pager -o short-iso`),
     update: () => inTerminal(`sudo systemctl start ${UPDATE}; sudo journalctl -u ${UPDATE} -t update.sh -n 5 --no-pager -o cat`),
+    settings: () => inTerminal('sudo nano /opt/jarvis/.env && cd /opt/jarvis && sudo docker compose up -d --no-build'),
     backup: () =>
       withFolder((dir) => {
         // A copy made during a write can be corrupt, so the bot is stopped, unless it already was.
