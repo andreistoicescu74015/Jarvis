@@ -1,21 +1,36 @@
 version: 2
 updates:
-  # npm dependencies (active once the project has runtime/dev deps)
+  # Titles become fix(deps): ... for runtime dependencies and chore(deps-dev): ... for dev ones.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    groups:
-      npm:
-        patterns: ["*"]
     commit-message:
-      prefix: deps
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    # Minor and patch updates share one pull request; each major update gets its own.
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    # Wait two weeks after a major release before proposing it.
+    cooldown:
+      semver-major-days: 14
 
-  # GitHub Actions used in workflows
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     commit-message:
       prefix: ci
+      include: scope
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
