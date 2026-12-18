@@ -17,7 +17,7 @@ const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: 99 };
 
 /**
  * Build a logger. Messages below `level` are dropped. Each line is
- * `<iso> [<level>] <message> {<fields>}`.
+ * `<local time> [<level>] <message> {<fields>}`.
  *
  * @param {{ level?: keyof typeof LEVELS, sink?: (line: string) => void }} [opts]
  * @returns {Logger}
@@ -28,7 +28,8 @@ export function createLogger({ level = 'info', sink } = {}) {
 
   const at = (name) => (message, fields) => {
     if (LEVELS[name] < threshold) return;
-    const head = `${new Date().toISOString()} [${name}] ${message}`;
+    // Swedish writes a date and time as `2026-12-19 00:16:02`, in the time zone of the process (TZ).
+    const head = `${new Date().toLocaleString('sv-SE')} [${name}] ${message}`;
     write(fields ? `${head} ${JSON.stringify(fields)}` : head);
   };
 
