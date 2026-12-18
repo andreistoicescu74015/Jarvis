@@ -8,11 +8,10 @@ For each incoming message the adapter takes these steps, in this order:
 
 1. It ignores events that are not live, the bot's own messages, and messages older than the limit in [Messages sent while the bot was offline](#messages-sent-while-the-bot-was-offline).
 2. It stores the pair of ids the message carries for its sender. [Baileys notes](Baileys-notes#how-jarvis-learns-the-pairs) explains why.
-3. In a group, it reads the group metadata. The result is cached for five minutes and dropped when WhatsApp reports a change in the group.
-4. `normalize.js` unwraps the message (disappearing, view-once, document with caption) and takes the text, or the caption of an image, a video or a document. A message with no text stops here.
-5. `trigger.js` decides whether the message is addressed to the bot.
-6. It drops a message it has already handled.
-7. It marks the message as read and passes it to the core.
+3. `normalize.js` unwraps the message (disappearing, view-once, document with caption) and takes the text, or the caption of an image, a video or a document. A message with no text stops here.
+4. `trigger.js` decides whether the message is addressed to the bot.
+5. It drops a message it has already handled.
+6. It marks the message as read and passes it to the core.
 
 An error in one message is logged and does not affect the next one.
 
@@ -75,4 +74,4 @@ Before connecting again the adapter waits a random time, up to one second for th
 
 ## Removal from a group
 
-When the bot is removed from a group, the adapter reads the group's members again. If the bot is no longer one of them, or the list cannot be read, the core deactivates the group and deletes what it stores for it, scheduled messages included. The check is there because WhatsApp can deliver an old removal after the bot was added back.
+When the bot is removed from a group, the adapter reads the group's members again. If the bot is no longer one of them, or the list cannot be read, the messages scheduled in that group are cancelled, because they could not be delivered and would be tried again every 30 seconds. The check is there because WhatsApp can deliver an old removal after the bot was added back.

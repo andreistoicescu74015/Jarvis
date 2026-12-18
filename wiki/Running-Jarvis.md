@@ -40,7 +40,7 @@ The session is stored in the `jarvis-data` volume, so later starts need no code.
 
 Set `JARVIS_ADMINS` before the first pairing. If it is empty, the first person who sends `jarvis admin claim` to the bot in a private chat becomes its admin.
 
-Then add the bot's account to a group from WhatsApp and send `jarvis groups activate` there. [Commands](Commands#groups) describes activation.
+Then add the bot's account to a group from WhatsApp. It answers there at once; nothing has to be turned on.
 
 ## Everyday commands
 
@@ -101,7 +101,6 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 ### The bot does not answer
 
 - The message has to start with the prefix followed by a space, or mention the bot.
-- In a group, an admin has to [activate the bot](Commands#groups) first.
 - A message sent while the bot was disconnected is never answered. Send it again.
 - A reply that could not be sent leaves a line with `wa: send failed` in the log.
 

@@ -92,9 +92,9 @@ test('admins: without a store the list lives in memory', () => {
 test('wipeKeepingAdmins: clears every namespace but the admin list', () => {
   const store = memory();
   createAdmins({ store }).claim('ana');
-  store.scoped('activation').set('g@g.us', { by: 'ana' });
+  store.scoped('schedules').set('s1', { text: 'x' });
   wipeKeepingAdmins(store);
-  assert.deepEqual(store.scoped('activation').list(), []);
+  assert.deepEqual(store.scoped('schedules').list(), []);
   assert.equal(createAdmins({ store }).isAdmin('ana'), true);
   store.close();
 });

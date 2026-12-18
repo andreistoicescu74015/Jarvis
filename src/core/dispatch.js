@@ -1,7 +1,6 @@
 import { parse } from './parse.js';
 import { checkScope, sameUser } from './scope.js';
 import { createAdmins } from './admins.js';
-import { createActivation } from './activation.js';
 import { createAiUsage } from './ai-usage.js';
 import { nullLogger } from './log.js';
 import { b, code, esc } from './format.js';
@@ -28,7 +27,7 @@ const AI_MAX_CHAIN = 8;
  * @property {string[]} args                               Positional arguments.
  * @property {string} rest                                 Raw argument string.
  * @property {string} text                                 Full message text.
- * @property {'private'|'group'|'community'} level         Conversation level.
+ * @property {'private'|'group'} level                     Where the message was sent.
  * @property {string} sender                               Sender id.
  * @property {string} chatId                               Conversation id.
  * @property {string[]} mentions                           Ids @mentioned in the message (naming people).
@@ -38,76 +37,45 @@ const AI_MAX_CHAIN = 8;
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
  * @property {(token: string) => boolean} [forgetIdentity]  Drop a person's stored LID<->PN mapping (identity repair; platform capability).
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
- * @property {import('../store/index.js').ScopedStore} [store] Per-conversation scoped KV (when configured).
  * @property {{ exists: () => boolean, list: () => { id: string, fixed: boolean }[], add: (id: string) => boolean, remove: (id: string) => string, claim: () => boolean }} admins  The admin list (the `admin` command).
- * @property {{ isActive: (id: string) => boolean, activate: (id: string) => Promise<boolean>, deactivate: (id: string) => boolean, list: () => string[] }} [activation] Per-group activation (when a store is configured).
  * @property {{ kb: object, editor: { propose: (text: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured).
  * @property {import('./log.js').Logger} log               Structured logger (never posts to chat).
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
- * @property {() => Promise<{ id: string, name: string }[]>} listGroups  Groups the bot is in (platform capability; empty off a group platform).
- * @property {{ add: (when: string, text: string) => object, addNatural: (input: string) => object, list: () => object[], listAll: () => object[], cancel: (id: string) => object }} [scheduler] Schedule a message to post later, bound to this chat (when a scheduler is configured); `listAll` spans every chat.
+ * @property {() => Promise<{ id: string, name: string }[]>} listGroups  Groups the bot is in, to name a chat by more than its id (empty off a group platform).
+ * @property {{ add: (when: string, text: string) => object, addNatural: (input: string) => object, list: () => object[], cancel: (id: string) => object, clear: () => number, setEnabled: (id: string, on: boolean) => object, setEnabledAll: (on: boolean) => number }} [scheduler] Messages to post later. A new one goes to this chat; the list is the same everywhere.
  */
 
 /**
- * Build the message handler that parses `<prefix> <command>`, enforces the activation gate and the
- * command's `scope`, then dispatches. A command's error is caught, so one bad command never crashes
- * the bot. Returns a `handle(msg)` for `createApp`.
+ * Build the message handler that parses `<prefix> <command>`, enforces the command's `scope`, then
+ * dispatches. It answers in every chat a message reaches it from, and every chat works on the same data.
+ * A command's error is caught, so one bad command never crashes the bot. Returns a `handle(msg)` for
+ * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ prefix?: string, admins?: string[], store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, send?: (target: string, text: string) => unknown, scheduler?: { add: (job: object) => object, list: (chatId: string) => object[], cancel: (id: string, chatId: string) => object }, ai?: { translate: (input: { text: string, tools: object[] }) => Promise<{ commands: Array<{ command: string, args: object }> } | null> }, aiDailyCap?: number, aiProvider?: object, requireActivation?: boolean }} [opts]
+ * @param {{ prefix?: string, admins?: string[], store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, listGroups?: () => Promise<{ id: string, name: string }[]>, scheduler?: ReturnType<import('./scheduler.js').createScheduler>, ai?: { translate: (input: { text: string, tools: object[] }) => Promise<{ commands: Array<{ command: string, args: object }> } | null> }, aiDailyCap?: number, aiProvider?: object }} [opts]
  *   `admins` are the fixed admins (from the environment); they cannot be removed from chat.
- * @returns {((msg: import('./app.js').InboundMessage) => Promise<string | undefined>) & { chatRemoved: (chatId: string) => void }}
- *   The message handler, plus `chatRemoved(chatId)` - the platform's removal hook (the bot was kicked
- *   from a chat): deactivate it and run the same teardown `groups deactivate` performs.
+ * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = [], store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, send, scheduler, ai, aiDailyCap = 0, aiProvider, requireActivation = false } = {}) {
+export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = [], store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, listGroups, scheduler, ai, aiDailyCap = 0, aiProvider } = {}) {
   const admins = createAdmins({ seeds, match: match ?? sameUser, store });
-  const activation = store ? createActivation(store) : null;
-  // Token accounting for every model call (per chat + global), so an admin can see what the AI layer
-  // costs. Storage-only; a safe no-op without a store.
+  // Token accounting for every model call, so an admin can see what the AI layer costs. Storage-only; a
+  // safe no-op without a store.
   const aiUsage = store ? createAiUsage(store) : null;
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
   const kb = store?.kb;
   const today = () => dayOf(Date.now());
   const editor = kb ? createEditor(kb, { isAdmin: admins.isAdmin, today }) : null;
 
-  // Activating a group authorizes it and announces it there once. Idempotent: re-activating an
-  // already-active group does nothing.
-  const activationNotice = () =>
-    [b('Jarvis is active here.'), `Type ${code(`${prefix} help`)} to see what I can do.`].join('\n');
-
-  async function activateGroup(id, by) {
-    if (!activation || !activation.activate(id, by)) return false; // no activation, or already active
-    if (send) await send(id, activationNotice());
-    return true;
-  }
-
-  // Teardown of one chat's footprint, shared by `groups deactivate` and the platform's removal hook
-  // (`handle.chatRemoved`), so the two paths can never drift apart.
-  function teardownChat(id) {
-    scheduler?.clearChat(id); // stop the chat's scheduled messages, so a teardown truly silences it
-    if (store) {
-      store.clearNamespace(`group:${id}`); // and wipe the chat's own data
-      store.clearNamespace(`community:${id}`);
-    }
-  }
-  function deactivateGroup(id) {
-    if (!activation) return false;
-    const was = activation.deactivate(id);
-    if (was) teardownChat(id); // idempotent: deactivating an already-inactive group changes nothing
-    return was;
-  }
-
   // Translate a natural-language request via the AI client (best-effort). Returns the resolved command
   // CHAIN, each step a canonical command line ready to dispatch through every guard; empty when AI is
   // off or the call fails. AI can never reach a command the caller could not have typed by hand.
-  async function aiResolve(request, scopeCtx, context) {
+  async function aiResolve(request, scopeCtx) {
     const tools = toolCatalog(registry.all(), scopeCtx);
     if (!tools.length) return [];
     // Daily AI budget (hard cap): once the day's tokens reach the cap, stop calling the model until the
     // next server-local day - the deterministic bot keeps working. Off when aiDailyCap <= 0.
     if (aiUsage && !aiUsage.allows(aiDailyCap)) {
-      log.info('ai: daily token cap reached - skipping the model call', { context, cap: aiDailyCap });
+      log.info('ai: daily token cap reached - skipping the model call', { cap: aiDailyCap });
       return [];
     }
     // Count the ATTEMPT before the call: throttled (429) and failed requests are real provider
@@ -122,7 +90,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
       log.error('ai: translation threw', { error: err?.message ?? String(err) });
       return [];
     }
-    if (aiUsage && result?.usage) aiUsage.record(context, result.usage); // account the tokens this call cost
+    if (aiUsage && result?.usage) aiUsage.record(result.usage); // account the tokens this call cost
     if (aiUsage && result?.limit) aiUsage.noteLimit(result.limit); // remember a provider throttle (shown by `jarvis ai`)
     const proposals = Array.isArray(result?.commands) ? result.commands : [];
     const chain = [];
@@ -147,8 +115,8 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
   // A KNOWN command that could not interpret its arguments (a `misuse` reply) - ask the model what the
   // user likely meant and return a one-line suggestion (never auto-run). Best-effort: null if AI is off
   // or nothing maps. Reuses aiResolve, so the suggestion is scope-filtered and canonical.
-  async function aiSuggest(request, scopeCtx, context) {
-    const chain = await aiResolve(request, scopeCtx, context);
+  async function aiSuggest(request, scopeCtx) {
+    const chain = await aiResolve(request, scopeCtx);
     if (!chain.length) return null;
     const lines = chain.map((s) => code(`${prefix} ${s.line}`)).join(' ; ');
     return `Did you mean: ${lines}? Type it to run.`;
@@ -162,9 +130,6 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
     const level = msg.level ?? 'private';
     const sender = msg.sender ?? '';
     const chatId = msg.chatId ?? 'cli';
-    const ownNs = `${level}:${chatId}`;
-    // AI token accounting key: every private chat shares one bucket, so per-person rows never pile up.
-    const usageKey = level === 'private' ? 'private' : chatId;
     // The only role: a Jarvis admin, in every chat. WhatsApp's own group-admin flag grants nothing.
     const isAdmin = admins.isAdmin(sender);
     // The bot itself, by its trigger name or its own id forms - so a command can refuse
@@ -176,27 +141,11 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
       return s.toLowerCase() === prefix.toLowerCase() || self.some((x) => (match ?? sameUser)(s, x));
     };
 
-    // Per-group activation gate: a group is silent until an admin activates it (`jarvis groups
-    // activate`), so Jarvis acts in a group only where an admin authorized it - even if someone else
-    // added the bot there. An admin's `groups` command passes even in an inactive group, so activation
-    // can be done from inside. Private chats are never gated: anyone can talk to Jarvis there. Opt-in
-    // via requireActivation (off for the dev CLI and unit tests); fully suppressed (no reply).
-    if (
-      requireActivation &&
-      activation &&
-      level !== 'private' &&
-      !activation.isActive(chatId) &&
-      !(isAdmin && command === 'groups')
-    ) {
-      log.info('inactive group: not activated', { chatId, command, sender });
-      return undefined;
-    }
-
     if (!command) return `Try ${code(`${prefix} help`)}.`;
 
     // `capable` is message-scoped but command-independent, so it is built once and shared by every
     // command run below (a single typed command, or each step of an AI chain).
-    const capable = { store, kb, activation, scheduler, lifecycle, aiUsage, admins };
+    const capable = { kb, scheduler, lifecycle, aiUsage, admins };
 
     // Run ONE already-resolved command: its scope and capability checks, then execute it. Returns
     // the reply (or a refusal), or undefined when it produced nothing. Shared by the typed path and
@@ -207,7 +156,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
       const bootstrap = command === 'admin' && (args[0] ?? '').toLowerCase() === 'claim' && !admins.exists();
       const scoped = bootstrap ? { ok: true } : checkScope(cmd.scope, { isAdmin });
       if (!scoped.ok) return `Not allowed: ${scoped.reason}.`;
-      if (cmd.requires?.some((cap) => !capable[cap])) return "I can't do that in this chat.";
+      if (cmd.requires?.some((cap) => !capable[cap])) return "I can't do that here.";
 
       // AI invocation (aiLine set): a SENSITIVE command - one that affects the bot itself or who runs
       // it, or destroys data (a destructive SUBCOMMAND like `schedule clear`) - is only ever suggested,
@@ -236,7 +185,6 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
         isAdmin,
         commands: registry.all(),
         reply: (text) => replies.push(text),
-        store: store ? store.scoped(ownNs) : undefined,
         admins: {
           exists: () => admins.exists(),
           list: () => admins.list(),
@@ -259,20 +207,12 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
               labelOf: labeller(kb),
             }
           : undefined,
-        activation: activation
-          ? {
-              isActive: (id) => activation.isActive(id),
-              activate: (id, by = sender) => activateGroup(id, by),
-              deactivate: (id) => deactivateGroup(id),
-              list: () => activation.list(),
-            }
-          : undefined,
         // AI accounting (read-only, for the `ai` command): the cumulative summary, today's spend
         // (tokens + requests) vs the configured daily cap, the provider's documented limits (static,
         // from the composition root), and the last provider throttle seen.
         aiUsage: aiUsage
           ? {
-              summary: () => aiUsage.summary(usageKey),
+              summary: () => aiUsage.summary(),
               today: () => aiUsage.today(),
               todayCalls: () => aiUsage.todayCalls(),
               lastLimit: () => aiUsage.lastLimit(),
@@ -289,30 +229,12 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
         log,
         lifecycle,
         listGroups: listGroups ?? (() => []),
-        // No `send` here on purpose: unattended output must go through the scheduler and the
-        // activation-gated deliver path, so a command cannot post into a chat that gate would refuse.
-        // The dispatcher keeps its own `send` for the activation announce.
-        scheduler: scheduler
-          ? {
-              add: (when, text) => scheduler.add({ chatId, createdBy: sender, when, text }),
-              addNatural: (input) => scheduler.addNatural({ chatId, createdBy: sender, input }),
-              list: () => scheduler.list(chatId),
-              // Every chat's pending jobs (unbound to this chat on purpose - it answers "what will
-              // Jarvis post anywhere").
-              listAll: () => scheduler.listAll?.() ?? [],
-              cancel: (id) => scheduler.cancel(id, chatId),
-              clear: () => scheduler.clearChat(chatId),
-              setEnabled: (id, on) => scheduler.setEnabled(id, chatId, on),
-              setEnabledAll: (on) => scheduler.setEnabledAll(chatId, on),
-            }
-          : undefined,
-        // `reset`: wipe THIS chat's data - its own namespace and its scheduled messages.
-        resetContext: store
-          ? () => {
-              store.clearNamespace(ownNs);
-              if (scheduler) scheduler.clearChat(chatId);
-            }
-          : undefined,
+        // No `send` here on purpose: what is posted unattended goes through the scheduler.
+        scheduler: scheduler && {
+          ...scheduler,
+          add: (when, text) => scheduler.add({ chatId, createdBy: sender, when, text }),
+          addNatural: (input) => scheduler.addNatural({ chatId, createdBy: sender, input }),
+        },
       };
 
       try {
@@ -323,7 +245,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
           // AI, just surface the usage text.
           if (!aiLine && ai) {
             const request = rest ? `${command} ${rest}` : command;
-            const suggestion = await aiSuggest(request, { isAdmin }, usageKey);
+            const suggestion = await aiSuggest(request, { isAdmin });
             if (suggestion) return `${result.text}\n${suggestion}`;
           }
           return result.text;
@@ -363,7 +285,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
     // reply leads with the command(s) it understood, so the user sees exactly what ran.
     if (ai) {
       const request = rest ? `${command} ${rest}` : command;
-      const chain = await aiResolve(request, { isAdmin }, usageKey);
+      const chain = await aiResolve(request, { isAdmin });
       if (chain.length) {
         log.info('ai: translated a request', { to: chain.map((s) => s.line), sender });
         const understood = `${b('Understood:')} ${chain.map((s) => code(`${prefix} ${s.line}`)).join(' ; ')}`;
@@ -386,13 +308,5 @@ export function createDispatcher(registry, { prefix = 'jarvis', admins: seeds = 
     return `Unknown command ${code(esc(command))}. Try ${code(`${prefix} help`)}.`;
   }
 
-  // Platform hook: the bot was REMOVED from a chat (kicked, or the group was deleted). Same teardown
-  // as a deactivation - nothing may keep firing into, or stay silently armed for a later re-add of, a
-  // chat the bot is no longer in - but unconditional: it also covers a chat with no activation entry
-  // (activation not required), which `deactivate` alone would skip.
-  handle.chatRemoved = (chatId) => {
-    activation?.deactivate(chatId);
-    teardownChat(chatId);
-  };
   return handle;
 }

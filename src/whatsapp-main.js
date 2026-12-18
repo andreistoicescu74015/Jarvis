@@ -5,11 +5,9 @@ import { createDispatcher } from './core/dispatch.js';
 import { createLogger } from './core/log.js';
 import { createStore } from './store/index.js';
 import { createScheduler } from './core/scheduler.js';
-import { createActivation } from './core/activation.js';
 import { startProactive } from './core/proactive.js';
 import { createSqliteAuthState } from './whatsapp/auth-store.js';
 import { createWhatsAppAdapter } from './whatsapp/adapter.js';
-import { createDeliver } from './whatsapp/deliver.js';
 import { createRateLimiter } from './whatsapp/pacing.js';
 import { toUserJid } from './whatsapp/identity.js';
 import { createIdentityStore } from './whatsapp/identity-store.js';
@@ -31,7 +29,6 @@ const store = createStore({ path: process.env.JARVIS_DB ?? 'data/jarvis.db' });
 const authDb = createStore({ path: process.env.JARVIS_AUTH_DB ?? 'data/wa-auth.db' });
 const identity = createIdentityStore(store, { log });
 const scheduler = createScheduler(store);
-const activation = createActivation(store);
 // AI (an OpenAI-compatible endpoint). With GITHUB_MODELS_TOKEN set, an addressed message that is not an
 // exact command is mapped to one or more commands, each still re-checked by the dispatcher's guards. No
 // token -> the client is null and AI is simply off. The provider is a config triple, swappable to any
@@ -43,10 +40,6 @@ const ai = createAiClient({
   maxTokens: num(process.env.JARVIS_AI_MAX_TOKENS, 800), // per-completion output bound (cost discipline)
   log,
 });
-// Per-group activation gate is opt-in (default on); shared by the dispatcher (inbound) and the
-// proactive deliver path (outbound), so both honor the same authorization.
-const requireActivation = (process.env.JARVIS_REQUIRE_ACTIVATION ?? 'on') !== 'off';
-
 // libsignal (Baileys' E2E lib) prints session re-establishment straight to the console, bypassing our
 // logger: a wall of "Closing open session..." plus a dumped SessionEntry whenever the bot first
 // exchanges keys with a new contact. Harmless (normal encryption setup) but noisy, and it logs key
@@ -105,13 +98,11 @@ const adapter = createWhatsAppAdapter({
     log.error('wa: fatal disconnect', { reason });
     quit(reason === 'exhausted' ? 1 : 0);
   },
-  // The bot was removed from a group: run the dispatcher's FULL teardown (the same one `groups
-  // deactivate` performs - activation, schedules and data), so nothing keeps firing into - or stays
-  // silently armed for a later re-add of - a chat the bot is no longer in. `handle` is assigned
-  // below; group events only fire after start(), so the late binding is safe.
+  // The bot was removed from a group: what was scheduled there can no longer be delivered, and would be
+  // tried again at every tick.
   onRemoved: (chatId) => {
-    handle.chatRemoved(chatId);
-    log.info('removed group torn down', { chatId });
+    const cancelled = scheduler.clear(chatId);
+    log.info('removed from a group: its scheduled messages are cancelled', { chatId, cancelled });
   },
   // Track connection liveness for the heartbeat: stamp it immediately on connect, and the interval
   // below keeps it fresh while connected (so a disconnect lets it go stale -> unhealthy).
@@ -139,20 +130,14 @@ const lifecycle = {
   },
 };
 
-// match is LID-aware so an admin set by phone number matches a LID sender. Captured (not inlined) so
-// the removal hook above can reach `handle.chatRemoved`.
+// match is LID-aware so an admin set by phone number matches a LID sender.
 const handle = createDispatcher(registry, {
     admins: adminSeedsFromEnv(process.env, { normalize: toUserJid, log }),
-    // Per-group activation: silent in any group until an admin runs `jarvis groups activate` there (or
-    // `groups activate <name>` from another chat), even if the bot was added by someone else. Disable
-    // with JARVIS_REQUIRE_ACTIVATION=off.
-    requireActivation,
     store,
     log,
     match: identity.same,
     lifecycle,
     listGroups: () => adapter.listGroups(),
-    send: (target, message) => adapter.send(target, message),
     scheduler,
     ai,
     // Hard daily token budget for the AI layer: once the day's tokens reach it, Jarvis stops calling
@@ -179,17 +164,11 @@ const handle = createDispatcher(registry, {
   });
 const app = createApp(adapter, { handle });
 
-// Proactive output (scheduled messages) runs in the background. Delivery goes through createDeliver
-// (src/whatsapp/deliver.js): the same activation gate as inbound commands. It reuses the adapter's
-// send, which paces every message through the global spacing limiter, so output never bursts. Started
-// before the (blocking) start() so the timer is live; the first tick is after one interval, so we
-// never deliver before the socket connects.
-const deliver = createDeliver({
-  send: (chatId, message) => adapter.send(chatId, message),
-  isActive: (chatId) => activation.isActive(chatId),
-  requireActivation,
-  log,
-});
+// Proactive output (scheduled messages) runs in the background. It reuses the adapter's send, which paces
+// every message through the global spacing limiter, so output never bursts. Started before the
+// (blocking) start() so the timer is live; the first tick is after one interval, so we never deliver
+// before the socket connects.
+const deliver = (chatId, message) => adapter.send(chatId, message);
 const proactiveRunner = startProactive(
   async () => {
     await scheduler.tick(deliver, Date.now());

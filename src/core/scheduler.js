@@ -3,7 +3,7 @@
  * bot's first proactive output - a chat's authority schedules a message and the bot
  * posts it with no inbound trigger (the opt-in proactive posting the design allows).
  *
- * Pure over the KV store (ADR-0002), like `activation`: a job is one KV entry, so
+ * Pure over the KV store (ADR-0002): a job is one KV entry, so
  * schedules survive restarts and no SQL table is needed. The clock (`now`) is injected
  * and delivery is an injected callback (`deliver(chatId, text)`), so the core never
  * imports an adapter and the whole thing is unit-testable without a live connection.
@@ -18,10 +18,10 @@ import * as chrono from 'chrono-node';
 const UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 };
 
 // Bounds so scheduled jobs cannot grow the store without limit: a per-message
-// length cap and a per-chat job count. Creating jobs is admin-gated, but a cap keeps a runaway or a
+// length cap and a job count. Creating jobs is admin-gated, but a cap keeps a runaway or a
 // careless loop from filling the disk.
 const MAX_TEXT_LEN = 1000; // characters in one scheduled message
-const MAX_JOBS = 100; // scheduled jobs kept per chat
+const MAX_JOBS = 100; // scheduled jobs kept
 
 /**
  * Parse a human "when" spec into an absolute fire time (and a repeat interval for
@@ -199,12 +199,12 @@ export function createScheduler(store, { now = () => Date.now() } = {}) {
    *
    * @returns {{ ok: true, id: string, fireAt: number, repeatMs: number } | { ok: false, reason: string }}
    */
-  // Validate the message + per-chat bounds, then persist one job. Shared by `add` (a strict when-spec)
+  // Validate the message and the bounds, then persist one job. Shared by `add` (a strict when-spec)
   // and `addNatural` (free natural language) so both enforce the same caps and store the same shape.
   function persist({ chatId, createdBy = '', text, fireAt, repeatMs }) {
     if (!String(text ?? '').trim()) return { ok: false, reason: 'empty-text' };
     if (String(text).length > MAX_TEXT_LEN) return { ok: false, reason: 'too-long', max: MAX_TEXT_LEN };
-    if (list(chatId).length >= MAX_JOBS) return { ok: false, reason: 'too-many', max: MAX_JOBS };
+    if (all().length >= MAX_JOBS) return { ok: false, reason: 'too-many', max: MAX_JOBS };
     const id = nextId();
     jobs.set(id, { chatId, text, fireAt, repeatMs, createdBy, createdAt: now() });
     return { ok: true, id, fireAt, repeatMs };
@@ -224,44 +224,32 @@ export function createScheduler(store, { now = () => Date.now() } = {}) {
     return persist({ chatId, createdBy, text: p.message, fireAt: p.fireAt, repeatMs: 0 });
   }
 
-  /** This chat's jobs, soonest first. */
-  const list = (chatId) => all().filter((j) => j.chatId === chatId).sort((a, b) => a.fireAt - b.fireAt);
+  /** Every job, soonest first. */
+  const list = () => all().sort((a, b) => a.fireAt - b.fireAt);
 
-  /**
-   * EVERY chat's jobs, soonest first - the oversight view of all pending proactive output. Per-chat
-   * `list` shows one chat; this one answers "what will Jarvis post anywhere", which is the question
-   * unattended sending actually raises. Read-only.
-   */
-  const listAll = () => all().sort((a, b) => a.fireAt - b.fireAt);
+  /** Cancel one job. */
+  const cancel = (id) => (id !== SEQ && jobs.delete(id) ? { ok: true } : { ok: false, reason: 'not-found' });
 
-  /** Cancel a job, but only one that belongs to `chatId` (a chat can't cancel another's). */
-  function cancel(id, chatId) {
-    const j = jobs.get(id);
-    if (!j || j.chatId !== chatId) return { ok: false, reason: 'not-found' };
-    jobs.delete(id);
-    return { ok: true };
+  /** Cancel every job, or only those that post in `chatId` (the bot is no longer in it). Returns the count. */
+  function clear(chatId) {
+    const gone = all().filter((j) => !chatId || j.chatId === chatId);
+    for (const j of gone) jobs.delete(j.id);
+    return gone.length;
   }
 
-  /** Remove every job belonging to a chat (e.g. the bot was removed from that group). Returns the count. */
-  function clearChat(chatId) {
-    const mine = all().filter((j) => j.chatId === chatId);
-    for (const j of mine) jobs.delete(j.id);
-    return mine.length;
-  }
-
-  /** Pause (disabled=true) or resume one job, kept either way; a paused job is skipped by `tick`. */
-  function setEnabled(id, chatId, enabled) {
-    const j = jobs.get(id);
-    if (!j || j.chatId !== chatId) return { ok: false, reason: 'not-found' };
+  /** Pause or resume one job, kept either way; a paused job is skipped by `tick`. */
+  function setEnabled(id, enabled) {
+    const j = id === SEQ ? undefined : jobs.get(id);
+    if (!j) return { ok: false, reason: 'not-found' };
     jobs.set(id, { ...j, disabled: !enabled });
     return { ok: true };
   }
 
-  /** Pause or resume every job of a chat at once. Returns the count changed. */
-  function setEnabledAll(chatId, enabled) {
-    const mine = all().filter((j) => j.chatId === chatId);
-    for (const j of mine) jobs.set(j.id, { ...j, disabled: !enabled });
-    return mine.length;
+  /** Pause or resume every job at once. Returns the count. */
+  function setEnabledAll(enabled) {
+    const every = all();
+    for (const { id, ...job } of every) jobs.set(id, { ...job, disabled: !enabled });
+    return every.length;
   }
 
   /**
@@ -283,7 +271,7 @@ export function createScheduler(store, { now = () => Date.now() } = {}) {
       let declined = false;
       try {
         // `deliver` may DECLINE by returning false when the destination is currently
-        // ineligible (e.g. an inactive group, or one the bot was removed from): neither a
+        // unreachable (e.g. there is no connection): neither a
         // success nor a failure. The job is left pending and untouched - never counted as
         // fired, never advanced or dropped (which would silently lose or zombie it) - so it
         // delivers later if the destination becomes eligible again.
@@ -310,5 +298,5 @@ export function createScheduler(store, { now = () => Date.now() } = {}) {
     return { fired, failed };
   }
 
-  return { add, addNatural, list, listAll, cancel, clearChat, setEnabled, setEnabledAll, tick };
+  return { add, addNatural, list, cancel, clear, setEnabled, setEnabledAll, tick };
 }

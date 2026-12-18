@@ -14,15 +14,15 @@ const handle = (over = {}, opts = {}) => {
 
 test('whoami: shows the friendly phone number AND the normalized jid for a WhatsApp user', async () => {
   const out = await handle({ sender: '40712345678@s.whatsapp.net', level: 'group' });
-  assert.match(out, /You are \+40712345678 in a group chat/); // friendly form, for reading
+  assert.match(out, /You are \+40712345678/); // friendly form, for reading
   assert.match(out, /40712345678@s\.whatsapp\.net/); // the normalized jid, to copy into JARVIS_ADMINS
 });
 
 test('whoami: shows the bare id plus the lid for a LID, and the raw value when already friendly', async () => {
   const lid = await handle({ sender: '5678@lid' });
-  assert.match(lid, /You are 5678 in a private chat/); // friendly bare id
+  assert.match(lid, /You are 5678/); // friendly bare id
   assert.match(lid, /5678@lid/); // the normalized lid jid, exposed for an admin to copy
-  assert.match(await handle({ sender: 'cli-user' }), /You are cli-user in a private chat/);
+  assert.match(await handle({ sender: 'cli-user' }), /You are cli-user/);
 });
 
 test('whoami: tags an admin, and nobody else', async () => {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAiClient } from '../src/core/ai.js';
 
-const tools = [{ type: 'function', function: { name: 'groups', parameters: {} } }];
+const tools = [{ type: 'function', function: { name: 'schedule', parameters: {} } }];
 const EMPTY = { commands: [] };
 
 /** A fetch stub returning a canned chat-completions response; optionally records the request. */
@@ -30,10 +30,10 @@ test('ai: translate returns the tool call as commands and sends a well-formed re
   const capture = {};
   const ai = createAiClient({
     token: 't', model: 'm',
-    fetchImpl: fakeFetch(toolCall('groups', { action: 'activate' }), { capture }),
+    fetchImpl: fakeFetch(toolCall('schedule', { action: 'list' }), { capture }),
   });
-  const out = await ai.translate({ text: 'turn yourself on here', tools });
-  assert.deepEqual(out, { commands: [{ command: 'groups', args: { action: 'activate' } }] });
+  const out = await ai.translate({ text: 'show the schedule', tools });
+  assert.deepEqual(out, { commands: [{ command: 'schedule', args: { action: 'list' } }] });
   assert.match(capture.url, /\/chat\/completions$/);
   assert.equal(capture.init.headers.authorization, 'Bearer t');
   const body = JSON.parse(capture.init.body);
@@ -41,7 +41,7 @@ test('ai: translate returns the tool call as commands and sends a well-formed re
   assert.equal(body.temperature, 0); // deterministic translation
   assert.equal(body.tool_choice, 'auto'); // model may map to a tool or decline
   assert.equal(body.tools.length, 1);
-  assert.equal(body.messages.at(-1).content, 'turn yourself on here');
+  assert.equal(body.messages.at(-1).content, 'show the schedule');
 });
 
 test('ai: no tool call -> no commands', async () => {
@@ -96,13 +96,13 @@ test('ai: multiple tool calls become an ordered chain', async () => {
   const ai = createAiClient({
     token: 't',
     fetchImpl: fakeFetch(multiCall(
-      ['groups', { action: 'activate' }],
+      ['schedule', { action: 'list' }],
       ['status', {}],
     )),
   });
-  assert.deepEqual(await ai.translate({ text: 'turn yourself on here, then show the status', tools }), {
+  assert.deepEqual(await ai.translate({ text: 'show the schedule, then the status', tools }), {
     commands: [
-      { command: 'groups', args: { action: 'activate' } },
+      { command: 'schedule', args: { action: 'list' } },
       { command: 'status', args: {} },
     ],
   });
@@ -127,11 +127,11 @@ test('ai: a response without usage omits the key (unchanged shape for callers th
 
 test('ai: every request bounds the completion size (max_tokens), with an overridable default', async () => {
   const capture = {};
-  const ai = createAiClient({ token: 't', fetchImpl: fakeFetch(toolCall('groups', {}), { capture }) });
+  const ai = createAiClient({ token: 't', fetchImpl: fakeFetch(toolCall('schedule', {}), { capture }) });
   await ai.translate({ text: 'x', tools });
   assert.equal(JSON.parse(capture.init.body).max_tokens, 800); // the cost-discipline default
   const tight = {};
-  const ai2 = createAiClient({ token: 't', maxTokens: 200, fetchImpl: fakeFetch(toolCall('groups', {}), { capture: tight }) });
+  const ai2 = createAiClient({ token: 't', maxTokens: 200, fetchImpl: fakeFetch(toolCall('schedule', {}), { capture: tight }) });
   await ai2.translate({ text: 'x', tools });
   assert.equal(JSON.parse(tight.init.body).max_tokens, 200);
 });

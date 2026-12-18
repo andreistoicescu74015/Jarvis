@@ -8,7 +8,7 @@ export default {
   man:
     'Unlinks this WhatsApp device and forgets the login, then restarts and prints a fresh QR code.\n' +
     'You pair again by scanning it, the way you did the first time.\n' +
-    'Your data stays: schedules, activations and the admin list are all still there afterwards.\n' +
+    'Your data stays: the announcements, the schedules and the admin list are all still there afterwards.\n' +
     `${code('jarvis reset all')} is the opposite - it wipes the data and keeps the login.`,
   scope: { admin: true },
   confirm: true, // destructive - never auto-run from an AI translation; the user must type it

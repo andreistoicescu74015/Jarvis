@@ -5,18 +5,14 @@ import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
 import { toPlain } from '../src/core/format.js';
 import reset from '../src/commands/reset.js';
-import { createScheduler } from '../src/core/scheduler.js';
 
 const inGroup = (handle, text) => handle({ text, sender: 'boss', chatId: 'gA', level: 'group' }).then(toPlain);
 
-test("reset cmd: an admin clears this chat's data, and no other chat's", async () => {
-  const store = createStore({ path: ':memory:' });
-  const scheduler = createScheduler(store);
-  const handle = createDispatcher(createRegistry([reset]), { admins: ['boss'], store, scheduler });
-  for (const chatId of ['gA', 'gB']) scheduler.add({ chatId, createdBy: 'boss', when: 'in 1h', text: 'x' });
-  assert.match(await inGroup(handle, 'jarvis reset'), /Cleared this chat's scheduled messages/);
-  assert.equal(scheduler.list('gA').length, 0);
-  assert.equal(scheduler.list('gB').length, 1);
+test('reset cmd: without "all" it only says what it would delete', async () => {
+  let wiped = 0;
+  const handle = createDispatcher(createRegistry([reset]), { admins: ['boss'], lifecycle: { wipe: () => { wiped += 1; } } });
+  assert.match(await inGroup(handle, 'jarvis reset'), /deletes every announcement and scheduled message, for good/);
+  assert.equal(wiped, 0);
 });
 
 test('reset cmd: reset is admin-only', async () => {
@@ -32,9 +28,9 @@ test('reset cmd: "reset all" wipes the whole store and restarts (keeping the log
   const store = createStore({ path: ':memory:' });
   const lifecycle = { wipe: () => store.clearAll() }; // the real wipe also restarts; here we just wipe
   const handle = createDispatcher(createRegistry([reset]), { admins: ['boss'], store, lifecycle });
-  store.scoped('group:gA').set('k', 'data');
+  store.scoped('any').set('k', 'data');
   assert.match(toPlain(await handle({ text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' })), /Wiping all data/i);
-  assert.equal(store.scoped('group:gA').get('k'), undefined); // the store is empty
+  assert.equal(store.scoped('any').get('k'), undefined); // the store is empty
 });
 
 test('reset cmd: "reset all" reports unavailable when no wipe lifecycle is wired', async () => {

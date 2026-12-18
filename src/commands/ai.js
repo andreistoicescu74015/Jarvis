@@ -7,12 +7,9 @@ const group = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
  * and the last provider throttle seen - budget and platform limits visible from one place. */
 function usageLine(ctx) {
   if (!ctx.aiUsage) return '';
-  const { here, global } = ctx.aiUsage.summary();
-  const calls = (n) => `${group(n)} call${n === 1 ? '' : 's'}`;
+  const used = ctx.aiUsage.summary();
   let out = '';
-  if (global.total) {
-    out += `\nTokens used - here: ${group(here.total)} (${calls(here.calls)}); all chats: ${group(global.total)} (${calls(global.calls)}).`;
-  }
+  if (used.total) out += `\nTokens used: ${group(used.total)} (${group(used.calls)} call${used.calls === 1 ? '' : 's'}).`;
   const cap = ctx.aiUsage.cap ?? 0;
   if (cap > 0) {
     const today = ctx.aiUsage.today();

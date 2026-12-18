@@ -135,17 +135,16 @@ test('dispatch: a command can reply via ctx.reply (lines collected and joined)',
 test('dispatch: a command requiring an absent capability is reported unavailable', async () => {
   const needs = { name: 'needs', summary: 'needs lifecycle', requires: ['lifecycle'], run: () => 'ran' };
   const without = createDispatcher(createRegistry([needs]));
-  assert.match(await without({ text: 'jarvis needs', sender: 'x' }), /can't do that in this chat/i);
+  assert.match(await without({ text: 'jarvis needs', sender: 'x' }), /can't do that here/i);
   const withCap = createDispatcher(createRegistry([needs]), { lifecycle: {} });
   assert.equal(await withCap({ text: 'jarvis needs', sender: 'x' }), 'ran');
 });
 
 test('dispatch: a command is never handed a raw send (unattended output goes through the scheduler)', async () => {
-  // A command with `send` could post into a chat the activation gate would refuse, bypassing the
-  // deliver path every proactive message goes through. Nothing used it, so nothing gets it.
+  // Nothing uses it, so nothing gets it.
   let seen;
   const probe = { name: 'probe', summary: 'p', run: (ctx) => { seen = ctx; return 'ok'; } };
-  const handle = createDispatcher(createRegistry([probe]), { send: () => 'sent' });
+  const handle = createDispatcher(createRegistry([probe]));
   assert.equal(await handle({ text: 'jarvis probe', sender: 'u', level: 'private', chatId: 'dm' }), 'ok');
   assert.equal(seen.send, undefined);
   assert.equal(typeof seen.listGroups, 'function'); // the read-only platform capabilities stay
@@ -175,4 +174,10 @@ test('dispatch: a sentence gets the nudge; only a lone word is reported as an un
   assert.doesNotMatch(toPlain(sentence), /Unknown command/);
   const oneWord = await handle({ text: 'jarvis frobnicate', sender: 'u', level: 'private', chatId: 'dm' });
   assert.match(toPlain(oneWord), /Unknown command frobnicate/);
+});
+
+test('dispatch: it answers in every chat a message reaches it from, with no setup', async () => {
+  const handle = createDispatcher(createRegistry([ping]));
+  for (const chatId of ['g1@g.us', 'g2@g.us']) assert.equal(await handle({ text: 'jarvis ping', sender: 'u', level: 'group', chatId }), 'pong');
+  assert.equal(await handle({ text: 'jarvis ping', sender: 'u', level: 'private', chatId: 'u' }), 'pong');
 });

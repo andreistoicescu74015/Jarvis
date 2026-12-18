@@ -43,10 +43,10 @@ test('schedule: missing message shows usage', async () => {
   assert.match(await handle(msg('jarvis schedule in 2h')), /Usage: jarvis schedule in/);
 });
 
-test('schedule: cancel removes the job and only by its own chat', async () => {
+test('schedule: cancel removes the job, from any chat', async () => {
   const { handle } = setup();
   await handle(msg('jarvis schedule in 2h X'));
-  assert.match(await handle(msg('jarvis schedule cancel s1')), /Cancelled s1/);
+  assert.match(await handle(msg('jarvis schedule cancel s1', { chatId: 'B' })), /Cancelled s1/);
   assert.match(await handle(msg('jarvis schedule list')), /Nothing scheduled/);
   assert.match(await handle(msg('jarvis schedule cancel s9')), /No scheduled message "s9"/);
 });
@@ -61,10 +61,10 @@ test('schedule: only an admin can schedule, in a group or in a private chat', as
 
 test('schedule: unavailable when no scheduler is configured (e.g. without a store)', async () => {
   const handle = createDispatcher(createRegistry([schedule]), { admins: ['boss'], store: createStore({ path: ':memory:' }) });
-  assert.match(await handle(msg('jarvis schedule list')), /can't do that in this chat/i);
+  assert.match(await handle(msg('jarvis schedule list')), /can't do that here/i);
 });
 
-test('schedule: clear (and "cancel all") cancels every scheduled message here', async () => {
+test('schedule: clear (and "cancel all") cancels every scheduled message', async () => {
   const { handle } = setup();
   await handle(msg('jarvis schedule in 1h a'));
   await handle(msg('jarvis schedule in 2h b'));
@@ -99,43 +99,26 @@ test('schedule: plain-language recurrence points back to "every"', async () => {
   assert.match(await handle(msg('jarvis schedule daily standup')), /every <N>/i);
 });
 
-test('schedule: "list all" shows every chat\'s pending jobs, grouped and named', async () => {
-  const { scheduler, handle } = setup(0, {
-    listGroups: async () => [{ id: 'A', name: 'Study Group' }],
-  });
+test('schedule: the list is the same from every chat, and says where each message goes', async () => {
+  const { scheduler, handle } = setup(0, { listGroups: async () => [{ id: 'A', name: 'Study Group' }] });
   scheduler.add({ chatId: 'A', when: 'in 1h', text: 'stand up' });
   scheduler.add({ chatId: 'B', when: 'in 2h', text: 'other room' });
-  scheduler.add({ chatId: 'A', when: 'in 3h', text: 'third' });
-  const out = await handle(msg('jarvis schedule list all'));
-  assert.match(out, /Scheduled everywhere \(3 in 2 chats\)/);
-  assert.match(out, /Study Group A:/); // named from the platform's group list
-  assert.match(out, /^B:$/m); // a chat that list cannot name still shows by id
-  assert.match(out, /-> "other room"/); // another chat's job is visible from here - the point of the view
-  assert.doesNotMatch(await handle(msg('jarvis schedule list')), /other room/); // the plain list stays this chat's
+  const fromB = await handle(msg('jarvis schedule list', { chatId: 'B' }));
+  assert.match(fromB, /s1: at .+ in Study Group -> "stand up"/); // named from the platform's group list
+  assert.match(fromB, /s2: at \S+ \S+ -> "other room"/); // this chat needs no name
+  assert.match(await handle(msg('jarvis schedule list')), /s2: at .+ in B -> "other room"/); // no name known: the id
 });
 
-test('schedule: "list all" says so plainly when nothing is scheduled anywhere', async () => {
-  const { handle } = setup();
-  assert.match(await handle(msg('jarvis schedule list all')), /Nothing scheduled anywhere/);
+test('schedule: the list survives a platform that cannot name its groups (ids still answer)', async () => {
+  const { scheduler, handle } = setup(0, { listGroups: async () => { throw new Error('socket down'); } });
+  scheduler.add({ chatId: 'B', when: 'in 1h', text: 'stand up' });
+  assert.match(await handle(msg('jarvis schedule list')), /in B -> "stand up"/);
 });
 
-test('schedule: "list all" survives a platform that cannot list groups (ids still answer)', async () => {
-  const { scheduler, handle } = setup(0, {
-    listGroups: async () => { throw new Error('socket down'); },
-  });
-  scheduler.add({ chatId: 'A', when: 'in 1h', text: 'stand up' });
-  const out = await handle(msg('jarvis schedule list all'));
-  assert.match(out, /Scheduled everywhere \(1 in 1 chat\)/);
-  assert.match(out, /-> "stand up"/);
-});
-
-test('schedule: a bare "all" is still a natural-language reminder, not the global view', async () => {
-  // "schedule all hands meeting tomorrow at 9am" must schedule, not list - which is why the global
-  // view lives under the explicit `list` verb.
+test('schedule: a bare "all" is still a natural-language reminder', async () => {
   const { handle } = setup(new Date('2026-06-17T08:00').getTime());
   const out = await handle(msg('jarvis schedule all hands meeting tomorrow at 9am'));
   assert.match(out, /Scheduled s1 for 2026-06-18 09:00/);
-  assert.doesNotMatch(out, /Scheduled everywhere/);
 });
 
 test('schedule: a long list is capped to the soonest, saying what it left out', async () => {
@@ -146,13 +129,4 @@ test('schedule: a long list is capped to the soonest, saying what it left out', 
   assert.match(out, /-> "job 1"/); // the soonest is there...
   assert.doesNotMatch(out, /-> "job 25"/); // ...the far end is not
   assert.ok(out.split('\n').length <= 22);
-});
-
-test('schedule: "list all" is capped the same way, counting every chat', async () => {
-  const { scheduler, handle } = setup();
-  for (let n = 1; n <= 15; n++) scheduler.add({ chatId: 'A', when: `in ${n}h`, text: `a${n}` });
-  for (let n = 1; n <= 15; n++) scheduler.add({ chatId: 'B', when: `in ${n}h`, text: `b${n}` });
-  const out = await handle(msg('jarvis schedule list all'));
-  assert.match(out, /Scheduled everywhere \(30 in 2 chats\)/); // the totals are over everything...
-  assert.match(out, /Showing the 20 soonest/); // ...even though only a slice is printed
 });

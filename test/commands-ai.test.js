@@ -40,8 +40,7 @@ test('ai command: the status shows token usage once the AI has been used here', 
   assert.doesNotMatch(toPlain(await handle({ ...chat, text: 'jarvis ai' })), /Tokens used/i); // none yet
   await handle({ ...chat, text: 'jarvis fa un ping' }); // unknown -> translated -> records usage
   const out = toPlain(await handle({ ...chat, text: 'jarvis ai' }));
-  assert.match(out, /Tokens used - here: 60 \(1 call\)/i);
-  assert.match(out, /all chats: 60 \(1 call\)/i);
+  assert.match(out, /Tokens used: 60 \(1 call\)/);
   store.close();
 });
 

@@ -24,17 +24,12 @@ test('parseWhen: in / every / at, and rejects junk + past', () => {
   assert.equal(parseWhen('at 2026-02-30 09:00', now).ok, false); // rolls forward in JS -> rejected
 });
 
-test('scheduler: add returns an id; list is per-chat, soonest first', () => {
-  let now = 0;
-  const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
-  const a = s.add({ chatId: 'A', when: 'in 2h', text: 'later' });
-  const b = s.add({ chatId: 'A', when: 'in 1h', text: 'sooner' });
-  s.add({ chatId: 'B', when: 'in 1h', text: 'other chat' });
-  assert.equal(a.ok && b.ok, true);
-  const list = s.list('A');
-  assert.deepEqual(list.map((j) => j.id), [b.id, a.id]); // soonest first
-  assert.deepEqual(list.map((j) => j.text), ['sooner', 'later']);
-  assert.equal(s.list('B').length, 1); // bound per chat
+test('scheduler: add returns an id; the list is one for every chat, soonest first', () => {
+  const s = createScheduler(createStore(), { now: () => 0 });
+  assert.equal(s.add({ chatId: 'A', when: 'in 3h', text: 'late' }).id, 's1');
+  s.add({ chatId: 'B', when: 'in 1h', text: 'soon' });
+  s.add({ chatId: 'A', when: 'in 2h', text: 'middle' });
+  assert.deepEqual(s.list().map((j) => [j.id, j.chatId]), [['s2', 'B'], ['s3', 'A'], ['s1', 'A']]);
 });
 
 test('scheduler: add rejects an over-long message and an over-full chat (bounded storage)', () => {
@@ -46,7 +41,7 @@ test('scheduler: add rejects an over-long message and an over-full chat (bounded
   const overflow = s.add({ chatId: 'B', when: 'in 1h', text: 'one too many' });
   assert.equal(overflow.ok, false);
   assert.equal(overflow.reason, 'too-many');
-  assert.equal(s.list('B').length, 100); // capped, not 101
+  assert.equal(s.list().length, 100); // capped, not 101
 });
 
 test('scheduler: a one-time job fires once at its time, then is gone', async () => {
@@ -59,7 +54,7 @@ test('scheduler: a one-time job fires once at its time, then is gone', async () 
   assert.deepEqual(await s.tick(deliver, H), { fired: 1, failed: 0 }); // due
   assert.deepEqual(sent, [{ chatId: 'A', text: 'ping' }]);
   assert.deepEqual(await s.tick(deliver, 2 * H), { fired: 0, failed: 0 }); // gone
-  assert.equal(s.list('A').length, 0);
+  assert.equal(s.list().length, 0);
 });
 
 test('scheduler: a repeating job reschedules to its next future slot (no storm for missed)', async () => {
@@ -71,7 +66,7 @@ test('scheduler: a repeating job reschedules to its next future slot (no storm f
   // Back online at 3.5h after being down: it fires once, not three times.
   assert.deepEqual(await s.tick(deliver, 3.5 * H), { fired: 1, failed: 0 });
   assert.equal(sent.length, 1);
-  const [job] = s.list('A');
+  const [job] = s.list();
   assert.equal(job.fireAt, 4 * H); // next slot strictly after 3.5h
 });
 
@@ -86,21 +81,20 @@ test('scheduler: schedules persist; a job missed while down fires on the next ti
   assert.deepEqual(sent, ['missed']);
 });
 
-test('scheduler: cancel is chat-scoped; a failed delivery still clears a one-time job', async () => {
+test('scheduler: cancel drops one job; a failed delivery still clears a one-time job', async () => {
   let now = 0;
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   const a = s.add({ chatId: 'A', when: 'in 1h', text: 'x' });
-  assert.equal(s.cancel('#seq', 'A').ok, false); // the internal id counter is not a cancellable job
-  assert.equal(s.cancel(a.id, 'B').ok, false); // not B's job to cancel
-  assert.equal(s.cancel(a.id, 'A').ok, true);
-  assert.equal(s.list('A').length, 0);
+  assert.equal(s.cancel('#seq').ok, false); // the internal id counter is not a cancellable job
+  assert.equal(s.cancel(a.id).ok, true);
+  assert.equal(s.list().length, 0);
 
   s.add({ chatId: 'A', when: 'in 1h', text: 'boom' });
   const res = await s.tick(() => {
     throw new Error('offline');
   }, 2 * H);
   assert.deepEqual(res, { fired: 0, failed: 1 }); // best-effort
-  assert.equal(s.list('A').length, 0); // no retry storm
+  assert.equal(s.list().length, 0); // no retry storm
 });
 
 test('scheduler: a failing repeating job advances instead of re-firing forever', async () => {
@@ -111,7 +105,7 @@ test('scheduler: a failing repeating job advances instead of re-firing forever',
     throw new Error('offline');
   };
   assert.deepEqual(await s.tick(boom, H), { fired: 0, failed: 1 }); // delivery failed at 1h
-  assert.equal(s.list('A')[0].fireAt, 2 * H); // advanced despite the failure - not stuck at 1h
+  assert.equal(s.list()[0].fireAt, 2 * H); // advanced despite the failure - not stuck at 1h
   assert.deepEqual(await s.tick(boom, H), { fired: 0, failed: 0 }); // a re-tick at 1h does not re-fire
 });
 
@@ -120,9 +114,9 @@ test('scheduler: a job cancelled during its own delivery is not resurrected', as
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   const a = s.add({ chatId: 'A', when: 'every 1h', text: 'r' }); // repeating -> would normally reschedule
   // deliver cancels the job mid-flight, as an inbound `schedule cancel` would (shared store).
-  const deliver = () => s.cancel(a.id, 'A');
+  const deliver = () => s.cancel(a.id);
   assert.deepEqual(await s.tick(deliver, H), { fired: 1, failed: 0 });
-  assert.equal(s.list('A').length, 0); // stays cancelled - not rescheduled back to life
+  assert.equal(s.list().length, 0); // stays cancelled - not rescheduled back to life
 });
 
 test('scheduler: every due job fires in one tick (pacing is downstream, not here)', async () => {
@@ -134,37 +128,37 @@ test('scheduler: every due job fires in one tick (pacing is downstream, not here
   // No budget gating anymore: both due jobs go out; the platform's send limiter spaces them.
   assert.deepEqual(await s.tick((_c, t) => sent.push(t), H), { fired: 2, failed: 0 });
   assert.deepEqual(sent, ['1', '2']); // both delivered, none deferred
-  assert.equal(s.list('A').length, 0);
+  assert.equal(s.list().length, 0);
 });
 
 test('scheduler: a declined delivery (deliver returns false) leaves the job pending - not fired, not advanced', async () => {
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => 0 });
   s.add({ chatId: 'A', when: 'every 1h', text: 'r' }); // repeating, first at 1h
-  // The destination is currently ineligible (e.g. an inactive group): deliver declines.
+  // The message could not go out (e.g. there is no connection): deliver declines.
   assert.deepEqual(await s.tick(() => false, H), { fired: 0, failed: 0 }); // neither fired nor failed
-  assert.equal(s.list('A')[0].fireAt, H); // still due at 1h - NOT advanced
+  assert.equal(s.list()[0].fireAt, H); // still due at 1h - NOT advanced
   // Eligible again: it fires once and advances normally.
   const sent = [];
   assert.deepEqual(await s.tick((_c, t) => sent.push(t), H), { fired: 1, failed: 0 });
   assert.deepEqual(sent, ['r']);
-  assert.equal(s.list('A')[0].fireAt, 2 * H);
+  assert.equal(s.list()[0].fireAt, 2 * H);
 });
 
 test('scheduler: a declined one-time job is left pending, not silently dropped', async () => {
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => 0 });
   s.add({ chatId: 'A', when: 'in 1h', text: 'once' });
   await s.tick(() => false, H);
-  assert.equal(s.list('A').length, 1); // still there, will deliver when eligible again
+  assert.equal(s.list().length, 1); // still there, will deliver when eligible again
 });
 
-test('scheduler: clearChat removes only that chat\'s jobs (e.g. the bot was removed from a group)', () => {
-  const s = createScheduler(createStore({ path: ':memory:' }), { now: () => 0 });
-  s.add({ chatId: 'A', when: 'in 1h', text: 'a1' });
-  s.add({ chatId: 'A', when: 'in 2h', text: 'a2' });
-  s.add({ chatId: 'B', when: 'in 1h', text: 'b1' });
-  assert.equal(s.clearChat('A'), 2);
-  assert.equal(s.list('A').length, 0);
-  assert.equal(s.list('B').length, 1); // untouched
+test('scheduler: clear drops every job, or only those that post in one chat (the bot was removed from it)', () => {
+  const s = createScheduler(createStore(), { now: () => 0 });
+  for (const chatId of ['A', 'A', 'B']) s.add({ chatId, when: 'in 1h', text: 'x' });
+  assert.equal(s.clear('A'), 2);
+  assert.deepEqual(s.list().map((j) => j.chatId), ['B']);
+  assert.equal(s.clear(), 1);
+  assert.deepEqual(s.list(), []);
+  assert.equal(s.add({ chatId: 'A', when: 'in 1h', text: 'x' }).id, 's4'); // ids are not used again
 });
 
 test('scheduler: add reports empty text distinctly from a bad time', () => {
@@ -176,24 +170,23 @@ test('scheduler: add reports empty text distinctly from a bad time', () => {
 test('scheduler: a disabled job is kept but skipped by tick; enabling resumes it', async () => {
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => 0 });
   const a = s.add({ chatId: 'A', when: 'in 1h', text: 'x' });
-  assert.equal(s.setEnabled(a.id, 'A', false).ok, true); // pause
+  assert.equal(s.setEnabled(a.id, false).ok, true); // pause
   const sent = [];
   assert.deepEqual(await s.tick((_c, t) => sent.push(t), H), { fired: 0, failed: 0 }); // skipped while paused
-  assert.equal(s.list('A')[0].disabled, true); // still there, marked paused
-  s.setEnabled(a.id, 'A', true); // resume
+  assert.equal(s.list()[0].disabled, true); // still there, marked paused
+  s.setEnabled(a.id, true); // resume
   assert.deepEqual(await s.tick((_c, t) => sent.push(t), H), { fired: 1, failed: 0 });
   assert.deepEqual(sent, ['x']);
 });
 
-test('scheduler: setEnabledAll pauses/resumes a whole chat; another chat is untouched', () => {
-  const s = createScheduler(createStore({ path: ':memory:' }), { now: () => 0 });
-  s.add({ chatId: 'A', when: 'in 1h', text: '1' });
-  s.add({ chatId: 'A', when: 'in 2h', text: '2' });
-  s.add({ chatId: 'B', when: 'in 1h', text: 'b' });
-  assert.equal(s.setEnabledAll('A', false), 2);
-  assert.ok(s.list('A').every((j) => j.disabled));
-  assert.ok(s.list('B').every((j) => !j.disabled)); // B untouched
-  assert.equal(s.setEnabled('nope', 'A', true).ok, false); // unknown id
+test('scheduler: setEnabledAll pauses and resumes every job', () => {
+  const s = createScheduler(createStore(), { now: () => 0 });
+  for (const chatId of ['A', 'B']) s.add({ chatId, when: 'in 1h', text: 'x' });
+  assert.equal(s.setEnabledAll(false), 2);
+  assert.ok(s.list().every((j) => j.disabled));
+  s.setEnabledAll(true);
+  assert.ok(s.list().every((j) => !j.disabled));
+  for (const id of ['nope', '#seq']) assert.equal(s.setEnabled(id, true).ok, false);
 });
 
 test('parseNatural: extracts a relative time and leaves the rest as the message', () => {
@@ -226,7 +219,7 @@ test('scheduler: addNatural parses free text, stores the message, one-shot', () 
   const r = s.addNatural({ chatId: 'A', input: 'call mom in 2 hours' });
   assert.equal(r.ok, true);
   assert.equal(r.repeatMs, 0); // recurrence is not inferred from natural language
-  const [job] = s.list('A');
+  const [job] = s.list();
   assert.equal(job.text, 'call mom');
   assert.equal(job.fireAt, now + 2 * H);
 });
@@ -236,7 +229,7 @@ test('scheduler: addNatural refuses recurrence words and a line with no time', (
   const s = createScheduler(createStore({ path: ':memory:' }), { now: () => now });
   assert.equal(s.addNatural({ chatId: 'A', input: 'weekly review' }).reason, 'no-nl-recurrence');
   assert.equal(s.addNatural({ chatId: 'A', input: 'no time here' }).reason, 'no-time');
-  assert.equal(s.list('A').length, 0); // nothing stored on a rejection
+  assert.equal(s.list().length, 0); // nothing stored on a rejection
 });
 
 test('parseNatural: a mid-sentence "every" is refused, but a "daily" adjective mid-sentence is not', () => {
@@ -248,27 +241,6 @@ test('parseNatural: a mid-sentence "every" is refused, but a "daily" adjective m
   const r = parseNatural('send the daily report tomorrow at 9am', now);
   assert.equal(r.ok, true);
   assert.equal(r.message, 'send the daily report');
-});
-
-test('scheduler: listAll spans every chat, soonest first (the owner oversight view)', () => {
-  const store = createStore({ path: ':memory:' });
-  const now = new Date('2026-06-17T12:00').getTime();
-  const s = createScheduler(store, { now: () => now });
-  s.add({ chatId: 'B', when: 'in 3h', text: 'late' });
-  s.add({ chatId: 'A', when: 'in 1h', text: 'early' });
-  s.add({ chatId: 'A', when: 'in 2h', text: 'middle' });
-  const all = s.listAll();
-  assert.deepEqual(all.map((j) => j.text), ['early', 'middle', 'late']); // ordered by fire time, not by chat
-  assert.deepEqual(all.map((j) => j.chatId), ['A', 'A', 'B']);
-  assert.equal(s.list('A').length, 2); // the per-chat view is unchanged
-  assert.ok(!all.some((j) => j.id === '#seq')); // the id counter is not a job
-  store.close();
-});
-
-test('scheduler: listAll is empty with nothing scheduled anywhere', () => {
-  const store = createStore({ path: ':memory:' });
-  assert.deepEqual(createScheduler(store).listAll(), []);
-  store.close();
 });
 
 test('parseNatural: reads a Romanian line, and leaves the message in Romanian', () => {

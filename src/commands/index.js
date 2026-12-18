@@ -7,7 +7,6 @@ import anunt from './anunt.js';
 import da from './da.js';
 import nu from './nu.js';
 import admin from './admin.js';
-import groups from './groups.js';
 import ai from './ai.js';
 import schedule from './schedule.js';
 import reset from './reset.js';
@@ -30,7 +29,6 @@ export const commands = [
   nu,
   status,
   admin,
-  groups,
   ai,
   schedule,
   reset,

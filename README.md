@@ -23,6 +23,9 @@ university student series: admins record the announcements, and anyone asks abou
 Address the bot as `jarvis <command>` or by @mentioning it, in a private chat or a group. `jarvis help`
 lists what you can run; `jarvis man <command>` explains one in detail.
 
+Jarvis answers in every chat it can read, and all chats share one set of data: an announcement recorded
+in one is the answer in all of them.
+
 There are two roles. **Admins** use every command, in every chat. **Everyone else** gets the read-only
 ones. Being an admin of a WhatsApp group grants nothing.
 
@@ -37,12 +40,11 @@ ones. Being an admin of a WhatsApp group grants nothing.
 
 - `jarvis anunt` with statements on the lines below, then `jarvis da` or `jarvis nu` - record or change an announcement. The syntax is in the [wiki](https://github.com/andreistoicescu74015/Jarvis/wiki/Knowledge-base).
 - `jarvis admin [list] | admin add <@user|number> | admin remove <@user|number>` - manage the admins.
-- `jarvis groups | groups activate [<name>] | groups deactivate [<name>]` - list the groups the bot is in and turn it on or off in one. It is silent in a group until an admin activates it there.
-- `jarvis schedule <call mom tomorrow 9am> | in <2h> <msg> | at <date> <time> <msg> | every <1d> <msg> | list [all] | cancel <id|all> | disable|enable <id|all>` - post a message later; a one-off can be phrased in plain English or Romanian (`suna-l pe tata maine la 9`).
-- `jarvis status` - how Jarvis is set up in this chat.
+- `jarvis schedule <call mom tomorrow 9am> | in <2h> <msg> | at <date> <time> <msg> | every <1d> <msg> | list | cancel <id|all> | disable|enable <id|all>` - post a message later; a one-off can be phrased in plain English or Romanian (`suna-l pe tata maine la 9`).
+- `jarvis status` - how many announcements, scheduled messages and admins there are.
 - `jarvis whoami <@user|number> | whoami forget <@user|number>` - look a person up, or drop a stale identity mapping.
 - `jarvis ai` - whether an AI provider is configured, and what it has used.
-- `jarvis reset [all]` - clear this chat's scheduled messages, or wipe everything (the WhatsApp login and the admin list are kept).
+- `jarvis reset all` - delete every announcement and scheduled message (the WhatsApp login and the admin list are kept).
 - `jarvis shutdown` / `jarvis restart` / `jarvis logout` - lifecycle (details under [Admin commands](#admin-commands-in-chat)).
 
 ### The first admin
@@ -58,8 +60,7 @@ plain English or Romanian. Both work without an AI provider.
 With an AI provider configured, an addressed message that is not an exact command is mapped to one or
 more commands, each subject to the same permission check as if it had been typed. Jarvis echoes what it
 understood (`Understood: jarvis ...`) and runs it. It never runs `admin add`, `admin remove`, `anunt`,
-`da`, `reset`, `shutdown`, `restart`, `logout`, `schedule clear` or `groups deactivate` from a guess: it
-asks you to type them. `JARVIS_AI_DAILY_TOKEN_CAP` limits the tokens spent in a day.
+`da`, `reset`, `shutdown`, `restart`, `logout` or `schedule clear` from a guess: it asks you to type them. `JARVIS_AI_DAILY_TOKEN_CAP` limits the tokens spent in a day.
 
 The default provider, GitHub Models, was retired on 30 July 2026. Until `JARVIS_AI_BASE_URL` points to
 another OpenAI-compatible endpoint, only exact commands work.

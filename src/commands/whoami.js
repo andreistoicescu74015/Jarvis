@@ -45,6 +45,6 @@ export default {
     const suffix = ctx.isAdmin ? ` ${i('(admin)')}` : '';
     // Show the friendly form for readability AND the canonical id (the JID, copy-pasteable in inline
     // code) - the value to list in JARVIS_ADMINS, mirroring the person-lookup line above.
-    return `You are ${b(friendlyId(ctx.sender))} in a ${b(ctx.level)} chat${suffix} - id ${code(esc(ctx.sender))}.`;
+    return `You are ${b(friendlyId(ctx.sender))}${suffix} - id ${code(esc(ctx.sender))}.`;
   },
 };

@@ -30,7 +30,7 @@ The help article gives no way to escape a marker, so a `*` in a group name could
 ```js
 import { b, esc } from '../core/format.js';
 
-const line = `${b(esc(group.name))} is active`;
+const line = `${b(esc(group.name))}: 3 messages`;
 ```
 
 `esc` removes the control characters and puts a zero-width space after each `*`, `_`, `~` and backtick. It leaves `http` and `https` links unchanged, because an invisible character would make them open another address.

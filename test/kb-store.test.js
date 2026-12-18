@@ -465,7 +465,7 @@ test('kb undo: a node still in use outside the batch stays', () =>
     assert.deepEqual(kb.nodes().map((n) => n.key), ['a', 'b']);
   }));
 
-test('store: clearAll empties the knowledge base and its audit, clearNamespace does not', () =>
+test('store: clearAll empties the knowledge base and its audit', () =>
   withFile((store, raw) => {
     const { kb } = store;
     const fill = () =>
@@ -485,10 +485,6 @@ test('store: clearAll empties the knowledge base and its audit, clearNamespace d
     kb.setWeeks([{ n: 1, monday: '2030-09-30' }]);
     store.kv.set('ns', 'k', 1);
 
-    assert.equal(store.clearNamespace('ns'), 1);
-    assert.equal(kb.heads().length, 1);
-
-    store.kv.set('ns', 'k', 1);
     assert.equal(store.clearAll(), 4); // one kv row and three entry versions
     const tables = raw.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'kb!_%' ESCAPE '!'").all();
     for (const { name } of tables.filter((t) => !t.name.startsWith('kb_fts')))

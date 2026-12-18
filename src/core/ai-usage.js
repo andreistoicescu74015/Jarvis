@@ -1,20 +1,18 @@
 /**
  * AI token accounting: record the token usage the model API reports for each `translate` call -
- * per chat and globally - so an admin can SEE what the AI layer costs before we decide whether to
- * cap it. Storage-only and best-effort: a missing or token-less usage payload records nothing and
+ * so an admin can SEE what the AI layer costs. Storage-only and best-effort: a missing or token-less usage payload records nothing and
  * never throws. Lives behind the KV store like the scheduler (ADR-0002).
  *
- * A bucket is `{ calls, prompt, completion, total, since }` stored in the `ai-usage` namespace,
- * keyed by the chat ('private' for every DM together, else the chat id) and `*` for the running
- * global total. Totals are cumulative (with a `since` stamp). A separate self-resetting `#today`
- * bucket holds the current local day's global total, which `allows(cap)` gates for the daily budget.
+ * The running total is `{ calls, prompt, completion, total, since }`, stored under `*` in the
+ * `ai-usage` namespace. A separate self-resetting `#today` bucket holds the current local day's total,
+ * which `allows(cap)` gates for the daily budget.
  *
  * @param {import('../store/index.js').Store} store
  * @param {{ now?: () => number }} [opts]  Injected epoch-ms clock for the `since` stamp (tests pass a fixed one).
  */
 export function createAiUsage(store, { now = () => Date.now() } = {}) {
   const usage = store.scoped('ai-usage');
-  const GLOBAL = '*';
+  const TOTAL = '*';
   const TODAY = '#today'; // a single self-resetting bucket: { date, total, calls } for the current local day
   const LIMIT = '#limit'; // the last provider throttle seen (a 429): { at, type, retryAfterSec }
   const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
@@ -25,15 +23,15 @@ export function createAiUsage(store, { now = () => Date.now() } = {}) {
     const p = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   };
-  // Today's global bucket; a stale one (its date is not today) reads as empty - the day rolled over.
+  // Today's bucket; a stale one (its date is not today) reads as empty - the day rolled over.
   const todayBucket = () => {
     const cur = usage.get(TODAY);
     return cur && cur.date === dayStr(now()) ? { total: num(cur.total), calls: num(cur.calls) } : { total: 0, calls: 0 };
   };
   const todayTotal = () => todayBucket().total;
 
-  function read(key) {
-    const v = usage.get(key);
+  function read() {
+    const v = usage.get(TOTAL);
     return {
       calls: num(v?.calls),
       prompt: num(v?.prompt),
@@ -43,9 +41,9 @@ export function createAiUsage(store, { now = () => Date.now() } = {}) {
     };
   }
 
-  function add(key, u) {
-    const cur = read(key);
-    usage.set(key, {
+  function add(u) {
+    const cur = read();
+    usage.set(TOTAL, {
       calls: cur.calls + 1,
       prompt: cur.prompt + u.prompt,
       completion: cur.completion + u.completion,
@@ -56,19 +54,18 @@ export function createAiUsage(store, { now = () => Date.now() } = {}) {
 
   return {
     /**
-     * Record one model call's usage for a context. `raw` is the provider's usage object
-     * (OpenAI-compatible: `prompt_tokens` / `completion_tokens` / `total_tokens`). A nullish or
-     * token-less payload is ignored. The global and per-context buckets move together (atomic).
+     * Record one model call's usage. `raw` is the provider's usage object (OpenAI-compatible:
+     * `prompt_tokens` / `completion_tokens` / `total_tokens`). A nullish or token-less payload is
+     * ignored. The total and today's bucket move together (atomic).
      */
-    record(context, raw) {
+    record(raw) {
       const prompt = num(raw?.prompt_tokens);
       const completion = num(raw?.completion_tokens);
       const total = num(raw?.total_tokens) || prompt + completion;
       if (total <= 0) return;
       const u = { prompt, completion, total };
       store.transaction(() => {
-        add(GLOBAL, u);
-        if (context && context !== GLOBAL) add(context, u);
+        add(u);
         // Bump the daily bucket's TOKENS (the budget `allows` gates). The daily request count is
         // `noteCall`'s job - counted per ATTEMPT, before the response - so 429s/timeouts/failures
         // (real provider requests that carry no usage payload) are never missing from it.
@@ -99,10 +96,8 @@ export function createAiUsage(store, { now = () => Date.now() } = {}) {
     },
     /** Model calls made so far in the current server-local day (vs the provider's requests/day cap). */
     todayCalls: () => todayBucket().calls,
-    /** Totals for one context plus the running global total, for display. */
-    summary(context) {
-      return { here: read(context), global: read(GLOBAL) };
-    },
+    /** The running total, for display. */
+    summary: read,
     /** Total tokens spent so far in the current server-local day (the daily-budget window). */
     today: todayTotal,
     /** Is another model call within the daily token budget? `cap <= 0` means no cap (always allowed). */

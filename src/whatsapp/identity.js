@@ -1,4 +1,4 @@
-import { jidNormalizedUser, isJidGroup, isLidUser, isPnUser } from 'baileys';
+import { jidNormalizedUser, isLidUser, isPnUser } from 'baileys';
 
 /**
  * Identity / JID helpers for the WhatsApp adapter. WhatsApp v7 is LID-primary, so
@@ -34,23 +34,4 @@ export function toUserJid(token) {
   if (t.includes('@')) return '';
   const digits = t.replace(/[^0-9]/g, '').replace(/^00/, '');
   return /^[1-9][0-9]{7,14}$/.test(digits) ? `${digits}@s.whatsapp.net` : '';
-}
-
-/**
- * The conversation level of a chat. Group vs private comes from the JID; a group
- * counts as a *community* only when its metadata says so. We read the truthy flags
- * Baileys already surfaces (`isCommunity` / `linkedParent`) rather than calling the
- * community API (which v7 does expose) - classifying runs per message, and the flags
- * are enough to tell a community apart. Without metadata a group stays 'group'.
- *
- * @param {string} remoteJid
- * @param {{ isCommunity?: boolean, linkedParent?: unknown } | undefined} [groupMetadata]
- * @returns {'private'|'group'|'community'}
- */
-export function levelOf(remoteJid, groupMetadata) {
-  if (!isJidGroup(remoteJid)) return 'private';
-  if (groupMetadata && (groupMetadata.isCommunity || groupMetadata.linkedParent)) {
-    return 'community';
-  }
-  return 'group';
 }
