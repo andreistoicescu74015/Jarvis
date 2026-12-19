@@ -1,9 +1,6 @@
 /**
- * Minimal structured logger seam (the "Observability" capability from the core
- * design). Console-backed and level-filtered; it writes to **stderr** so logs
- * never mix with chat output (CLI replies go to stdout). The shape is small on
- * purpose - a richer logger (e.g. pino, needed by the WhatsApp adapter) can be
- * injected later without touching callers.
+ * A small logger: one line for each message, at or above a level, to stderr, so that it never mixes with the
+ * answers of the CLI on stdout.
  *
  * @typedef {(message: string, fields?: Record<string, unknown>) => void} LogFn
  * @typedef {Object} Logger

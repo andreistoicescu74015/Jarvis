@@ -1,7 +1,7 @@
 /**
  * Deterministic, dependency-free "did you mean?" for command tokens. Given a typed word and the known
  * command names, return the single closest name within a small edit-distance budget, or null. Used by
- * the dispatcher to turn a typo ("anounce") into a suggestion. It only ever suggests; the dispatcher never
+ * the dispatcher to turn a typo ("shutdwon") into a suggestion. It only ever suggests; the dispatcher never
  * runs the guess.
  *
  * The budget scales with length so short tokens don't over-match (a 2-char word is 1 edit from many

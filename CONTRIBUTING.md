@@ -3,6 +3,21 @@
 Jarvis has one long-lived branch, `main`. Every change reaches it through a pull request, and the
 pull request merges only when CI passes.
 
+## How the code is laid out
+
+| Folder | What it does |
+| --- | --- |
+| `src/core/` | What every message goes through: is it for the bot, who sent it, which command or question it is. |
+| `src/commands/` | One file for each command. A command never imports another. |
+| `src/kb/` | The information: the fixed form (`syntax.js`, `when.js`), changes (`edit.js`), plain words (`draft.js`), and questions (`asked.js` reads one, `answer.js` answers it). |
+| `src/store/` | The database. All SQL is here. |
+| `src/whatsapp/` | The connection to WhatsApp, and who is who on it. Nothing else knows about WhatsApp. |
+| `src/ai/` | The one call to GitHub Copilot. |
+| `deploy/`, `scripts/` | What runs on a server, and `npm run server`. |
+
+`src/whatsapp-main.js` puts it together for WhatsApp, and `src/cli.js` for the terminal. A new command is a file in
+`src/commands/`, a line in `src/commands/index.js`, and a row in `wiki/Using-Jarvis.md`.
+
 ## Branches
 
 Work on a short-lived branch off `main`. Name it `<type>/<short-slug>`, where `<type>` is one of
@@ -49,8 +64,9 @@ characters. If it closes an issue, write `Closes #<number>` in the description.
 A change in behavior comes with tests for it, in the same pull request. A bug fix comes with a test that
 fails without the fix.
 
-The author cannot approve their own pull request on GitHub, so a pull request needs passing checks
-and no approval. When every check is green, merge it with Squash and merge.
+Without write access, fork the repository and open the pull request from your fork. The maintainer merges it, with
+Squash and merge, when every check is green. The author cannot approve their own pull request on GitHub, so
+passing checks are enough.
 
 ## Local checks
 
@@ -90,8 +106,8 @@ changed and whether they have to do something.
 ## Updates of dependencies
 
 Dependabot opens pull requests for npm, GitHub Actions and Docker base image updates every week.
-Patch updates merge on their own once the required checks pass, except the ones that touch baileys.
-Every other update waits for review.
+Patch updates of development tools merge on their own once the required checks pass. Everything that runs on a
+server, and the actions that build it, waits for a person.
 
 ## Documentation
 

@@ -10,7 +10,7 @@ data
 # Not needed at runtime
 .git
 .github
-docs
 test
+wiki
 *.log
 .claude

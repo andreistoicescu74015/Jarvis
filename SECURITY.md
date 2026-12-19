@@ -32,7 +32,7 @@ WhatsApp account, which a new holder of the number does not have.
 ## Who can read the information
 
 Anyone who can send Jarvis a message, in private or in a group it is in, gets answers from the same
-information. Do not record anything that should not reach all of them.
+information. Do not save anything that should not reach all of them.
 
 ## What leaves the server
 

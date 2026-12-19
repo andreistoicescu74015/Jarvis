@@ -16,10 +16,8 @@ import { isQuestionWord, isSmallTalk, languageOf, WORDS } from '../kb/words.js';
  * The capabilities a command receives.
  *
  * @typedef {Object} Ctx
- * @property {string} command                              Invoked command name.
  * @property {string[]} args                               Positional arguments.
  * @property {string} rest                                 Raw argument string.
- * @property {string} text                                 Full message text.
  * @property {'private'|'group'} level                     Where the message was sent.
  * @property {string} sender                               Sender id.
  * @property {string} chatId                               Conversation id.
@@ -27,12 +25,10 @@ import { isQuestionWord, isSmallTalk, languageOf, WORDS } from '../kb/words.js';
  * @property {boolean} isAdmin                             Sender is an admin; the owner is one.
  * @property {boolean} isOwner                             Sender is the owner, who alone chooses the admins and controls the bot itself.
  * @property {import('./registry.js').Command[]} commands  Registered commands, for `help`.
- * @property {(text: string) => void} reply                Queue a line to send back.
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
  * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
  * @property {{ kb: object, editor: { propose: (text: string) => object, proposeCalendar: (calendar: object, source: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[], unreachable?: boolean }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
- * @property {import('./log.js').Logger} log               Structured logger (never posts to chat).
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
  */
 
@@ -105,12 +101,9 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
       if (!scoped.ok) return `Not allowed: ${scoped.reason}.`;
       if (cmd.requires?.some((need) => !can(need))) return "I can't do that here.";
 
-      const replies = [];
       const ctx = {
-        command,
         args,
         rest,
-        text: msg.text,
         level,
         sender,
         chatId,
@@ -121,7 +114,6 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
         isAdmin,
         isOwner,
         commands: registry.all(),
-        reply: (text) => replies.push(text),
         admins: {
           hasOwner: () => admins.hasOwner(),
           isOwner: (id) => admins.isOwner(id),
@@ -149,21 +141,18 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
           : undefined,
         resolveUser: canon,
         isSelf,
-        log,
         // Done after the reply is sent, or nobody would hear that it was understood.
         lifecycle: Object.fromEntries(Object.entries(lifecycle ?? {}).map(([name, run]) => [name, () => { msg.after = run; }])),
       };
 
       try {
-        const result = await cmd.run(ctx);
-        if (result != null && result !== '') replies.push(String(result));
+        return await cmd.run(ctx);
       } catch (err) {
         // The reason stays in the log, because it could leak internals. That it failed is said, because
         // silence after `yes` reads as saved.
         log.error(`command "${command}" failed`, { error: err?.message ?? String(err), level });
         return 'Something went wrong with that, and nothing was changed. The log on the server has the reason.';
       }
-      return replies.length ? replies.join('\n') : undefined;
     }
 
     // As typed on a phone: `Yes!` is `yes`. The words everybody needs are accepted in Romanian too.

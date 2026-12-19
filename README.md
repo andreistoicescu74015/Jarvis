@@ -41,12 +41,24 @@ sets this up and keeps it up to date with `main`.
 
 ## Development
 
+You need Node.js 24 or newer. No WhatsApp account and no network are involved:
+
 ```bash
 npm ci
-npm run cli     # talk to the bot in the terminal, without WhatsApp
 npm test
 npm run lint
+npm run cli     # talk to the bot in the terminal
 ```
+
+In the terminal, send `jarvis admin claim` to become the owner. `\n` stands for a line break:
+
+```
+jarvis save\nadd atlas/meeting\nwhen: every fri 10:00
+jarvis yes
+jarvis when is the atlas meeting?
+```
+
+`npm run cli` and `npm start` do not read `.env`; only Docker Compose does.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) describes the workflow, and [SECURITY.md](SECURITY.md) what is stored and
 how to report a vulnerability.

@@ -4,7 +4,7 @@ It runs on your own machine, with its own WhatsApp account, and keeps everything
 
 ## What it does
 
-- It answers questions such as "when is the atlas meeting?" from its database, and says when each thing was recorded.
+- It answers questions such as "when is the atlas meeting?" from its database, and says when each thing was saved.
 - It saves what an admin writes in chat, in plain words or in a short fixed form, after showing what it understood and waiting for a confirmation.
 - It keeps every earlier version, and can undo the last change.
 

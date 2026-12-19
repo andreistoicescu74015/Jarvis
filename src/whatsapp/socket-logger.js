@@ -3,8 +3,7 @@ import { nullLogger } from '../core/log.js';
 // Right after a FRESH pairing, Baileys does not have the account's app-state keys yet. It logs "app-state
 // page failed" for each collection, with an error marked `isMissingKey`, and syncs again when a key
 // arrives. It also ignores an online presence while the account is still unnamed. None of this stops a
-// COMMAND bot: inbound messages arrive over a separate channel (messages.upsert), group metadata is
-// fetched on demand, and sending works. So these known-harmless, alarming-looking warnings are demoted to
+// COMMAND bot: inbound messages arrive over a separate channel (messages.upsert), and sending works. So these known-harmless, alarming-looking warnings are demoted to
 // debug instead of surfacing as warnings; a genuinely new warning still comes through untouched.
 // The texts are those of Baileys 7.2.4: check them again at an update.
 const harmlessWarn = (o, msg) =>
