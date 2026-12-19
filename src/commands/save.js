@@ -5,15 +5,18 @@ import { previewText, problemsText } from '../kb/present.js';
 /** Text for a monospace block, where only the backtick is markup. What else `esc` adds would end up in the copy. */
 const copyable = (text) => esc(text).replace(/([*_~])\u200b/g, '$1');
 
+const HOW = `${code('jarvis help save')} shows how`;
+
 /** Plain words: the statements they became go the same way as typed ones, and are shown so that they can be corrected. */
-async function fromPlainWords(ctx) {
+async function fromPlainWords(ctx, text) {
   const { editor, cal, labelOf, draft } = ctx.kb;
   const dropped = editor.drop(); // `yes` after this message must not save an older change
-  const { source, questions = [] } = await draft(ctx.rest);
+  const { source, questions = [], unreachable } = await draft(text);
+  if (unreachable) return `I cannot reach GitHub Copilot now, so I cannot read plain words. Try again later, or write it in the fixed form: ${HOW}. Nothing was saved.`;
   const asked = questions.length ? `${b('I am not sure about this:')}\n${bullet(questions.map(esc))}` : '';
   if (!source) {
     if (asked) return `${asked}\nSend it again with the answer. Nothing was saved.`;
-    return `I could not turn that into a change. Try other words, or write the statements yourself: ${code('jarvis man save')} shows how. Nothing was saved.`;
+    return `I could not turn that into a change. Try other words, or write it in the fixed form: ${HOW}. Nothing was saved.`;
   }
   const plan = editor.propose(source);
   const shown = plan.problems ? problemsText(plan.problems, cal()) : previewText({ ...plan, replaces: dropped }, cal(), labelOf);
@@ -28,9 +31,9 @@ async function fromPlainWords(ctx) {
  */
 export default {
   name: 'save',
-  summary: 'Admin: add, change or retire information.',
+  summary: 'Add, change or retire information.',
   usage: 'jarvis save <what is new or changed, in plain words> | save <statements>',
-  man:
+  details:
     `Write in plain words, in English or in Romanian: ${code('jarvis save the atlas meeting moves to Friday at 15:00')}. Or write statements on the lines under the command. ` +
     `Jarvis shows what it understood and saves it only after you answer ${code('jarvis yes')}.\n` +
     `${code('add atlas/meeting')} adds, ${code('update')} changes, ${code('move')} changes the time or the place, ${code('fix')} corrects a mistake, ` +
@@ -44,9 +47,14 @@ export default {
   requires: ['kb'],
   run: (ctx) => {
     const { editor, cal, labelOf } = ctx.kb;
-    if (!ctx.rest) return `Write what is new or what changed after ${code('jarvis save')}. ${code('jarvis man save')} shows how.`;
-    if (ctx.kb.draft && !isStatement(ctx.rest)) return fromPlainWords(ctx);
-    const plan = editor.propose(ctx.rest);
+    // A change that was shown to be corrected comes back inside its block, or with the block around it.
+    const text = /```([\s\S]+?)```/.exec(ctx.rest)?.[1].trim() ?? ctx.rest;
+    if (!text) return `Write what is new or what changed after ${code('jarvis save')}. ${HOW}.`;
+    if (!isStatement(text)) {
+      if (ctx.kb.draft) return fromPlainWords(ctx, text);
+      return `Plain words are not switched on here. Write it in the fixed form: ${HOW}.`;
+    }
+    const plan = editor.propose(text);
     return plan.problems ? problemsText(plan.problems, cal()) : previewText(plan, cal(), labelOf);
   },
 };

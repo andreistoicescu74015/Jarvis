@@ -14,8 +14,10 @@ RUN npm ci --omit=dev \
   && rm -rf node_modules/@microsoft/copilot-sdk-linuxmusl-* \
   && npm cache clean --force
 
-# Application source.
+# Application source, and the commit it is from, which `jarvis status` shows.
 COPY src ./src
+ARG COMMIT=
+ENV JARVIS_COMMIT=$COMMIT
 
 # Runtime data (auth session + sqlite) lives on a mounted volume, owned by `node`.
 RUN mkdir -p /app/data && chown node:node /app/data

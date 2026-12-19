@@ -53,11 +53,9 @@ const writeHeartbeat = () => {
   }
 };
 
-const prefix = process.env.JARVIS_PREFIX || 'jarvis';
 const adapter = createWhatsAppAdapter({
   authState: createSqliteAuthState(authDb, { logger: socketLogger(log) }),
   log,
-  prefix,
   learn: (key) => identity.learnFromKey(key),
   // Single global send limiter (min spacing between any two sends) + human-timing knobs
   // (read-before-reply receipt, length-proportional typing). All optional; conservative defaults.
@@ -94,27 +92,19 @@ const adapter = createWhatsAppAdapter({
   },
 });
 
-// The lifecycle controls of the owner (the shutdown / restart / logout commands). Each defers
-// the exit briefly so the confirmation reply is sent first. A process supervisor is
-// what brings Jarvis back after a non-zero exit.
+// What the owner can do to the bot itself. Each one runs after its reply is sent (see createApp). A process
+// supervisor is what brings Jarvis back after a non-zero exit.
 const lifecycle = {
-  shutdown: () => { log.warn('the owner requested shutdown'); setTimeout(() => quit(0), 1500); },
-  restart: () => { log.warn('the owner requested restart'); setTimeout(() => quit(1), 1500); },
-  logout: () => {
-    log.warn('the owner requested logout');
-    setTimeout(async () => { await adapter.logout(); quit(1); }, 1500);
-  },
-  wipe: () => {
-    log.warn('the owner requested a full data wipe (auth, owner and admins kept)');
-    // Clear the app db (the auth db is untouched), then restart. The owner and the admins survive
-    // the wipe: without an owner the first stranger to send `admin claim` after the restart would take Jarvis over.
-    setTimeout(() => { wipeKeepingAdmins(store); quit(1); }, 1500);
-  },
+  shutdown: () => { log.warn('the owner requested shutdown'); return quit(0); },
+  restart: () => { log.warn('the owner requested restart'); return quit(1); },
+  logout: async () => { log.warn('the owner requested logout'); await adapter.logout(); return quit(1); },
+  // The session, the owner and the admins survive: without an owner, the first stranger to send
+  // `admin claim` after the restart would take Jarvis over.
+  wipe: () => { log.warn('the owner requested a full data wipe'); wipeKeepingAdmins(store); return quit(1); },
 };
 
 // match is LID-aware so an owner or admin set by phone number matches a LID sender.
 const handle = createDispatcher(registry, {
-    prefix,
     ask: copilotFromEnv(process.env, log),
     owner: ownerFromEnv(process.env, { normalize: toUserJid, log }),
     store,

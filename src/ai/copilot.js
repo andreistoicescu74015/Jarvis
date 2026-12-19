@@ -24,22 +24,24 @@ export function copilotFromEnv(env, log) {
  */
 export function createCopilot({ token, model = 'auto', timeoutMs = 60_000, log = nullLogger, load = () => import('@microsoft/copilot-sdk') }) {
   return async function ask({ system, prompt, schema }) {
-    const home = await mkdtemp(join(tmpdir(), 'jarvis-copilot-'));
-    let client;
     const started = Date.now();
+    let home;
+    let client;
     try {
+      home = await mkdtemp(join(tmpdir(), 'jarvis-copilot-'));
       // Loaded here, because it is large and most runs of the bot never need it.
       const { CopilotClient, RuntimeConnection } = await load();
-      const { PATH, SystemRoot, TEMP, TZ } = process.env;
+      const { PATH, SystemRoot, TZ } = process.env;
       client = new CopilotClient({
         mode: 'empty',
         github: { token },
+        observability: { logLevel: 'error' },
         runtime: RuntimeConnection.forSpawnedStdio({
           baseDirectory: home,
           workingDirectory: home,
           // Only what a process needs, so that the settings of the bot stay here. TZ is one of them: the
           // engine puts the current date and time in front of every question.
-          env: { PATH, SystemRoot, TEMP, TZ, COPILOT_TELEMETRY_DISABLED: 'true' },
+          env: { PATH, SystemRoot, TZ, TEMP: home, TMPDIR: home, COPILOT_TELEMETRY_DISABLED: 'true' },
         }),
       });
       await client.start();
@@ -60,7 +62,7 @@ export function createCopilot({ token, model = 'auto', timeoutMs = 60_000, log =
       return undefined;
     } finally {
       await client?.stop().catch(() => client.forceStop());
-      await rm(home, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+      if (home) await rm(home, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
     }
   };
 }

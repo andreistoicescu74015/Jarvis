@@ -8,9 +8,9 @@ import { problemsText, savedText } from '../kb/present.js';
  */
 export default {
   name: 'yes',
-  summary: 'Admin: save the change just shown.',
+  summary: 'Save the change just shown.',
   usage: 'jarvis yes',
-  man: `Saves what Jarvis has shown you after ${code('jarvis save')}, within 15 minutes and only in the chat you wrote in. ${code('jarvis da')} does the same.`,
+  details: `Saves what Jarvis has shown you after ${code('jarvis save')}, within 15 minutes and only in the chat you wrote in. ${code('jarvis da')} does the same.`,
   scope: { admin: true },
   requires: ['kb'],
   takes: (args) => !args.length,

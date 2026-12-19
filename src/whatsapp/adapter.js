@@ -4,7 +4,7 @@ import { nullLogger } from '../core/log.js';
 import { socketLogger } from './socket-logger.js';
 import { parse } from '../core/parse.js';
 import { toInbound } from './normalize.js';
-import { mentionToPrefix } from './trigger.js';
+import { mentionToName } from './trigger.js';
 import { toContent } from './render.js';
 import { createRateLimiter, typingDelayMs } from './pacing.js';
 import { disconnectAction, stopReason, backoffMs } from './connection.js';
@@ -32,7 +32,6 @@ function timestampMs(wa) {
  * @param {{
  *   authState: { state: object, saveCreds: () => void, clear: () => void },
  *   log?: import('../core/log.js').Logger,
- *   prefix?: string,
  *   rateLimiter?: ReturnType<typeof createRateLimiter>,
  *   makeSocket?: typeof makeWASocket,
  *   sleep?: (ms: number) => Promise<void>,
@@ -52,7 +51,6 @@ function timestampMs(wa) {
 export function createWhatsAppAdapter({
   authState,
   log = nullLogger,
-  prefix = 'jarvis',
   rateLimiter = createRateLimiter(),
   makeSocket = makeWASocket,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -284,8 +282,8 @@ export function createWhatsAppAdapter({
 
         const inbound = toInbound(wa);
         if (!inbound) continue;
-        const text = mentionToPrefix(inbound.text, { selfIds, prefix });
-        if (!parse(text, prefix)) continue;
+        const text = mentionToName(inbound.text, selfIds);
+        if (!parse(text)) continue;
 
         // Drop a command we've already processed: Baileys/WhatsApp can redeliver the same key.id, and a
         // redelivered command must never run twice. Deduped HERE - only on ADDRESSED commands, not all

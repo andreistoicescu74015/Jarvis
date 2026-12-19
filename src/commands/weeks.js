@@ -34,9 +34,9 @@ function readWeeks(args, today) {
 /** @type {import('../core/registry.js').Command} */
 export default {
   name: 'weeks',
-  summary: 'Admin: number the weeks, or show their dates.',
+  summary: 'Number the weeks, or show their dates.',
   usage: USAGE,
-  man:
+  details:
     `${code(EXAMPLE)} numbers the weeks: the first Monday, how many, and the breaks, which get no number.\n` +
     `${code('jarvis weeks')} alone shows the dates of each week.`,
   scope: { admin: true },

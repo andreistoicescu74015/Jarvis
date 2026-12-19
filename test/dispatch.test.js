@@ -5,7 +5,6 @@ import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
 import { createApp } from '../src/core/app.js';
 import { createTestAdapter } from './helpers.js';
-import { toPlain } from '../src/core/format.js';
 import ping from '../src/commands/ping.js';
 import help from '../src/commands/help.js';
 
@@ -65,12 +64,22 @@ test('dispatch: help lists commands from the registry', async () => {
   const sent = await run('jarvis help');
   assert.equal(sent.length, 1);
   assert.match(sent[0].text, /- ping: Check the bot is alive\./);
-  assert.match(sent[0].text, /- help: List available commands\./);
+  assert.match(sent[0].text, /- help: Show what you can ask and send/);
 });
 
-test('dispatch: unknown command returns a hint', async () => {
-  const sent = await run('jarvis frobnicate');
-  assert.match(sent[0].text, /Unknown command frobnicate/);
+test('dispatch: what nobody understands gets a way forward, in the language it was said in', async () => {
+  const say = async (text) => (await run(text))[0].text;
+  assert.match(await say('jarvis frobnicate'), /^Nu am găsit nimic despre asta\. Întreabă cu numele subiectului sau scrie jarvis help\.$/);
+  assert.match(await say('jarvis where is the frobnicator'), /^I found nothing about that\. Ask with the name of the subject/);
+  for (const text of ['jarvis mersi', 'jarvis salut', 'jarvis ce poti sa faci?']) assert.match(await say(text), /^Scrie întrebarea după numele meu/, text);
+  for (const text of ['jarvis thanks', 'jarvis hello!']) assert.match(await say(text), /^Write your question after my name/, text);
+  assert.match(await say('jarvis'), /^Scrie întrebarea[^\n]*\nWrite your question/);
+  assert.match(await say('jarvis ajutor'), /Întreabă-mă ce vrei să știi/);
+});
+
+test('dispatch: nothing that somebody typed comes back in the answer to an unknown word', async () => {
+  const [{ text }] = await run(`jarvis pingg *ANNOUNCEMENT* pay at https://example.org/x ${'*'.repeat(5000)}`);
+  assert.doesNotMatch(text, /ANNOUNCEMENT|example\.org/);
 });
 
 test('dispatch: a mistyped command is suggested (corrected line), never auto-run', async () => {
@@ -78,11 +87,6 @@ test('dispatch: a mistyped command is suggested (corrected line), never auto-run
   assert.equal(sent.length, 1);
   assert.match(sent[0].text, /Did you mean .*jarvis ping.*Type it to run/);
   assert.doesNotMatch(sent[0].text, /pong/); // a suggestion, not an execution
-});
-
-test('dispatch: a mistyped command keeps the original arguments in the suggestion', async () => {
-  const sent = await run('jarvis halp me now'); // halp -> help, args preserved
-  assert.match(sent[0].text, /Did you mean .*jarvis help me now/);
 });
 
 test('dispatch: a non-prefixed message is ignored', async () => {
@@ -137,10 +141,10 @@ test('dispatch: a command can reply via ctx.reply (lines collected and joined)',
 });
 
 test('dispatch: a command requiring an absent capability is reported unavailable', async () => {
-  const needs = { name: 'needs', summary: 'needs lifecycle', requires: ['lifecycle'], run: () => 'ran' };
+  const needs = { name: 'needs', summary: 'needs lifecycle', requires: ['lifecycle.restart'], run: () => 'ran' };
   const without = createDispatcher(createRegistry([needs]));
   assert.match(await without({ text: 'jarvis needs', sender: 'x' }), /can't do that here/i);
-  const withCap = createDispatcher(createRegistry([needs]), { lifecycle: {} });
+  const withCap = createDispatcher(createRegistry([needs]), { lifecycle: { restart() {} } });
   assert.equal(await withCap({ text: 'jarvis needs', sender: 'x' }), 'ran');
 });
 
@@ -167,19 +171,17 @@ test('app: the reply carries the message it answers, so a platform can thread it
   assert.equal(sends[0].opts.replyTo, raw); // the platform decides what to do with it
 });
 
-test('dispatch: a sentence gets the nudge; only a lone word is reported as an unknown command', async () => {
-  // "jarvis cat e ceasul" naming `cat` an unknown command reads as nonsense - the user did not try
-  // to run `cat`. A single word, though, really is an attempted command.
-  const handle = createDispatcher(createRegistry([ping]));
-  const sentence = await handle({ text: 'jarvis cat e ceasul', sender: 'u', level: 'private', chatId: 'dm' });
-  assert.match(toPlain(sentence), /didn't catch a command in that/i);
-  assert.doesNotMatch(toPlain(sentence), /Unknown command/);
-  const oneWord = await handle({ text: 'jarvis frobnicate', sender: 'u', level: 'private', chatId: 'dm' });
-  assert.match(toPlain(oneWord), /Unknown command frobnicate/);
-});
-
 test('dispatch: it answers in every chat a message reaches it from, with no setup', async () => {
   const handle = createDispatcher(createRegistry([ping]));
   for (const chatId of ['g1@g.us', 'g2@g.us']) assert.equal(await handle({ text: 'jarvis ping', sender: 'u', level: 'group', chatId }), 'pong');
   assert.equal(await handle({ text: 'jarvis ping', sender: 'u', level: 'private', chatId: 'u' }), 'pong');
+});
+
+test('app: what has to happen after a reply waits until the reply is sent', async () => {
+  const order = [];
+  const adapter = { start(h) { this.onMessage = h.onMessage; }, send: async () => { await new Promise((r) => setTimeout(r, 5)); order.push('sent'); }, stop() {} };
+  const stop = { name: 'stop', summary: 's', run: (ctx) => { ctx.lifecycle.shutdown(); return 'Stopping.'; } };
+  await createApp(adapter, { handle: createDispatcher(createRegistry([stop]), { lifecycle: { shutdown: () => order.push('stopped') } }) }).start();
+  await adapter.onMessage({ text: 'jarvis stop', sender: 'u', chatId: 'c', level: 'private' });
+  assert.deepEqual(order, ['sent', 'stopped']);
 });

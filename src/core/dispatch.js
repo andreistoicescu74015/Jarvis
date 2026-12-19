@@ -1,4 +1,4 @@
-import { parse } from './parse.js';
+import { NAME, parse } from './parse.js';
 import { checkScope, sameUser } from './scope.js';
 import { createAdmins } from './admins.js';
 import { nullLogger } from './log.js';
@@ -6,11 +6,11 @@ import { code, esc } from './format.js';
 import { closest } from './closest.js';
 import { dayOf } from '../kb/calendar.js';
 import { answer } from '../kb/answer.js';
-import { DRAFT_SCHEMA, draftToSource, instructions } from '../kb/draft.js';
+import { DRAFT_SCHEMA, draftToSource, instructions, isStatement } from '../kb/draft.js';
 import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
 import { labeller } from '../kb/present.js';
-import { isQuestionWord, languageOf, WORDS } from '../kb/words.js';
+import { isQuestionWord, isSmallTalk, languageOf, WORDS } from '../kb/words.js';
 
 /**
  * The capabilities a command receives.
@@ -26,30 +26,30 @@ import { isQuestionWord, languageOf, WORDS } from '../kb/words.js';
  * @property {string[]} mentions                           Ids @mentioned in the message (naming people).
  * @property {boolean} isAdmin                             Sender is an admin; the owner is one.
  * @property {boolean} isOwner                             Sender is the owner, who alone chooses the admins and controls the bot itself.
- * @property {import('./registry.js').Command[]} commands  Registered commands (for help/man).
+ * @property {import('./registry.js').Command[]} commands  Registered commands, for `help`.
  * @property {(text: string) => void} reply                Queue a line to send back.
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
  * @property {(token: string) => boolean} [forgetIdentity]  Drop a person's stored LID<->PN mapping (identity repair; platform capability).
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
  * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
- * @property {{ kb: object, editor: { propose: (text: string) => object, proposeCalendar: (calendar: object, source: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[] }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
+ * @property {{ kb: object, editor: { propose: (text: string) => object, proposeCalendar: (calendar: object, source: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[], unreachable?: boolean }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
  * @property {import('./log.js').Logger} log               Structured logger (never posts to chat).
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
  */
 
 /**
- * Build the message handler that parses `<prefix> <command>`, enforces the command's `scope`, then
+ * Build the message handler that parses `jarvis <command>`, enforces the command's `scope`, then
  * dispatches. It answers in every chat a message reaches it from, and every chat works on the same data.
  * A command's error is caught, so one bad command never crashes the bot. Returns a `handle(msg)` for
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ prefix?: string, owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, ask?: ReturnType<import('../ai/copilot.js').createCopilot> }} [opts]
+ * @param {{ owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, ask?: ReturnType<import('../ai/copilot.js').createCopilot> }} [opts]
  *   `owner` is the one from the environment; without it the first `admin claim` takes the role. `ask` is the
  *   language model, which only the plain language of an admin reaches.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { prefix = 'jarvis', owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, ask } = {}) {
+export function createDispatcher(registry, { owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, ask } = {}) {
   const admins = createAdmins({ owner, match: match ?? sameUser, store });
   if (!admins.hasOwner()) log.warn('no owner yet: the first person to send `admin claim` in a private chat becomes the owner');
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
@@ -63,7 +63,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     // Asked again once when the answer cannot be read: the model does not answer the same way every time.
     for (let tries = 0; tries < 2; tries++) {
       const answer = await ask({ system, prompt: text, schema: DRAFT_SCHEMA });
-      if (!answer) break;
+      if (!answer) return { unreachable: true };
       const read = draftToSource(answer, { today: today() });
       if (read) return read;
       log.warn('kb: the model gave statements that cannot be read');
@@ -72,7 +72,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
   }
 
   async function handle(msg) {
-    const parsed = parse(msg.text, prefix);
+    const parsed = parse(msg.text);
     if (!parsed) return undefined; // not for the bot
 
     const { command, args, rest, text: question } = parsed;
@@ -88,12 +88,13 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
     const isSelf = (id) => {
       if (!id || id === '*') return false;
       const s = String(id);
-      return s.toLowerCase() === prefix.toLowerCase() || self.some((x) => (match ?? sameUser)(s, x));
+      return s.toLowerCase() === NAME || self.some((x) => (match ?? sameUser)(s, x));
     };
 
-    if (!command) return `Try ${code(`${prefix} help`)}.`;
+    if (!command) return `${WORDS.ro.ask}\n${WORDS.en.ask}`;
 
-    const capable = { kb, lifecycle, admins };
+    const can = (need) => (need.startsWith('lifecycle.') ? lifecycle?.[need.slice(10)] : { kb }[need]);
+    const allowed = (cmd) => checkScope(cmd.scope, { isAdmin, isOwner }).ok;
 
     // Run one known command: check its scope and capabilities, then execute it. Returns the reply or a
     // refusal, or undefined when it produced nothing.
@@ -103,7 +104,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
       const bootstrap = cmd.name === 'admin' && (args[0] ?? '').toLowerCase() === 'claim' && !admins.hasOwner();
       const scoped = bootstrap ? { ok: true } : checkScope(cmd.scope, { isAdmin, isOwner });
       if (!scoped.ok) return `Not allowed: ${scoped.reason}.`;
-      if (cmd.requires?.some((cap) => !capable[cap])) return "I can't do that here.";
+      if (cmd.requires?.some((need) => !can(need))) return "I can't do that here.";
 
       const replies = [];
       const ctx = {
@@ -153,7 +154,8 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
         forgetIdentity: forgetIdentity ?? undefined,
         isSelf,
         log,
-        lifecycle,
+        // Done after the reply is sent, or nobody would hear that it was understood.
+        lifecycle: Object.fromEntries(Object.entries(lifecycle ?? {}).map(([name, run]) => [name, () => { msg.after = run; }])),
       };
 
       try {
@@ -168,28 +170,29 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
       return replies.length ? replies.join('\n') : undefined;
     }
 
-    // As typed on a phone: `Yes!` is `yes`. The confirmation is accepted in Romanian too.
+    // As typed on a phone: `Yes!` is `yes`. The words everybody needs are accepted in Romanian too.
     const typed = fold(command).replace(/[.,!?]+$/, '');
-    const known = registry.get(command) ?? registry.get({ da: 'yes', nu: 'no' }[typed] ?? typed);
-    if (known && (known.takes?.(args) ?? true)) return runOne(known);
+    const known = registry.get({ da: 'yes', nu: 'no', ajutor: 'help' }[typed] ?? typed);
+    if (known && (known.takes?.(args, registry.all()) ?? true)) return runOne(known);
 
-    // Not a command: a question for the knowledge base, before any guess at a mistyped command.
+    if (isAdmin && kb && isStatement(question)) {
+      return `To change what is saved, start with ${code('jarvis save')}, such as ${code(`jarvis save ${esc(question.split('\n')[0])}`)}.`;
+    }
+
+    // Not a command: a question for the knowledge base.
     const reply = kb ? answer(question, kb, { today: today() }) : undefined;
     if (reply) return reply;
 
-    // A near-miss of a real command (a typo): suggest the correction and never run it, because a mistyped
-    // `logout` must not fire. The line is rebuilt with the corrected name plus the original args, so it is
-    // ready to send. A question word is no typo: "unde" (where) is one letter away from `undo`.
-    const names = registry.all().filter((c) => checkScope(c.scope, { isAdmin, isOwner }).ok).map((c) => c.name);
-    const guess = isQuestionWord(typed) ? null : closest(command, names);
-    if (guess) return `Did you mean ${code(`${prefix} ${guess}${rest ? ` ${rest}` : ''}`)}? Type it to run.`;
+    if (known && allowed(known)) return `${code(`jarvis ${known.name}`)} does not go with those words. ${code(`jarvis help ${known.name}`)} explains it.`;
 
-    // Only a lone word reads as an attempted command. Anything longer is a sentence, and calling its
-    // first word an unknown command ("Unknown command `cat`" for "cat e ceasul") is nonsense to the
-    // reader.
-    if (rest && kb?.heads().length) return WORDS[languageOf(question)].unknown;
-    if (rest) return `I didn't catch a command in that. Try ${code(`${prefix} help`)} to see what I can do.`;
-    return `Unknown command ${code(esc(command))}. Try ${code(`${prefix} help`)}.`;
+    // A near-miss of a real command, when it is the only word: suggest the correction and never run it, because
+    // a mistyped `logout` must not fire. A question word is no typo: "unde" (where) is one letter from `undo`.
+    const guess = rest || isQuestionWord(typed) ? null : closest(command, registry.all().filter(allowed).map((c) => c.name));
+    if (guess) return `Did you mean ${code(`jarvis ${guess}`)}? Type it to run.`;
+
+    const w = WORDS[languageOf(question)];
+    if (isSmallTalk(question)) return w.ask;
+    return kb && !kb.heads().length ? w.empty : w.unknown;
   }
 
   return handle;

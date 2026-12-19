@@ -13,11 +13,11 @@ import { copilotFromEnv } from './ai/copilot.js';
 const registry = createRegistry(commands);
 const store = createStore({ path: process.env.JARVIS_DB || 'data/jarvis.db' });
 const log = createLogger({ level: process.env.LOG_LEVEL || 'info' });
-// On the CLI, shutdown/restart just end the dev process; logout has no session.
+// On the CLI, shutdown and restart end the process; there is no session to log out of.
 const lifecycle = {
-  shutdown: () => setTimeout(() => process.exit(0), 50),
-  restart: () => setTimeout(() => process.exit(1), 50),
-  wipe: () => setTimeout(() => { wipeKeepingAdmins(store); process.exit(1); }, 50),
+  shutdown: () => process.exit(0),
+  restart: () => process.exit(1),
+  wipe: () => { wipeKeepingAdmins(store); process.exit(1); },
 };
 const adapter = createCliAdapter();
 const app = createApp(adapter, {

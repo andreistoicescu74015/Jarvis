@@ -1,5 +1,6 @@
+import { code } from '../core/format.js';
 import { fold } from './fold.js';
-import { KINDS } from './label.js';
+import { isEverydayWord, KINDS } from './label.js';
 
 /**
  * The words answers are made of, in the two languages people ask in. The commands and the syntax of the
@@ -31,7 +32,9 @@ export const WORDS = {
     or: 'or',
     known: 'What I know about',
     some: (shown, all) => `These are ${shown} of ${all}. Ask for something more precise.`,
-    unknown: 'I found nothing about that.',
+    unknown: `I found nothing about that. Ask with the name of the subject, or send ${code('jarvis help')}.`,
+    empty: 'Nothing is saved yet.',
+    ask: `Write your question after my name, such as ${code('jarvis when is the atlas meeting?')}`,
   },
   ro: {
     days: ['luni', 'marți', 'miercuri', 'joi', 'vineri', 'sâmbătă', 'duminică'],
@@ -55,7 +58,9 @@ export const WORDS = {
     or: 'sau',
     known: 'Ce știu despre',
     some: (shown, all) => `Acestea sunt ${shown} din ${all}. Întreabă mai precis.`,
-    unknown: 'Nu am găsit nimic despre asta.',
+    unknown: `Nu am găsit nimic despre asta. Întreabă cu numele subiectului sau scrie ${code('jarvis help')}.`,
+    empty: 'Încă nu am nimic salvat.',
+    ask: `Scrie întrebarea după numele meu, de exemplu ${code('jarvis când e ședința atlas?')}`,
   },
 };
 
@@ -80,6 +85,11 @@ const LANGUAGE = Object.fromEntries(['en', 'ro'].map((lang) => [lang, new Set([.
 
 /** Whether a folded word says nothing about the subject of a question, in either language. */
 export const isQuestionWord = (word) => SETS.en.has(word) || SETS.ro.has(word);
+
+const SMALL_TALK = new Set('ok okay bine foarte super bravo ms mersi multam gata esti faci poti stii thx thank you good nice great well haha lol seara dimineata ziua noapte pa papa robot bot'.split(' '));
+
+/** Whether nothing in a message says what it is about: "mersi", "hello", "ce poți să faci?". */
+export const isSmallTalk = (text) => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean).every((w) => isQuestionWord(w) || isEverydayWord(w) || SMALL_TALK.has(w));
 
 /**
  * The language a question is asked in, by its small words and the names of things. One without any ("atlas")

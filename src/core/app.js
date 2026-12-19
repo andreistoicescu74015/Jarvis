@@ -14,6 +14,7 @@
  * @property {boolean} fromMe                       True if sent by the bot's own account.
  * @property {string[]} [self]                      The bot's own id forms, so a command can avoid acting on the bot.
  * @property {unknown} [raw]                        Platform-native payload (escape hatch).
+ * @property {() => unknown} [after]                Set by the handler: what to do once the reply has been sent, such as stopping.
  *
  * @typedef {string | { text: string }} OutboundMessage
  *
@@ -52,6 +53,7 @@ export function createApp(adapter, { handle } = {}) {
       // it) uses this; one that cannot ignores it.
       await adapter.send(msg.chatId, reply, { replyTo: msg.raw });
     }
+    await msg.after?.();
   };
 
   return {

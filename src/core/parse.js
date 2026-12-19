@@ -1,17 +1,19 @@
+/** What every message for the bot starts with. */
+export const NAME = 'jarvis';
+
 /**
  * Parse a raw message into a command invocation. A message is for the bot only when it starts with its
- * name: the prefix, also written `@jarvis`, with whitespace or punctuation after it (`Jarvis, when ...`).
+ * name, also written `@jarvis`, with whitespace or punctuation after it (`Jarvis, when ...`).
  * Returns null for every other message.
  *
  * @param {string} text
- * @param {string} [prefix='jarvis']
  * @returns {{ command: string, args: string[], rest: string, text: string } | null}  `text`: everything after
  *   the name, as typed.
  */
-export function parse(text, prefix = 'jarvis') {
+export function parse(text) {
   const said = (text ?? '').trim().replace(/^@/, '');
-  if (said.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return null;
-  const tail = said.slice(prefix.length);
+  if (said.slice(0, NAME.length).toLowerCase() !== NAME) return null;
+  const tail = said.slice(NAME.length);
   // The punctuation has to end the word, so that `jarvis.com` and `jarvis-ul` are not calls.
   const end = /^[,:;.!?]*(?=\s|$)/.exec(tail);
   if (!end) return null;
