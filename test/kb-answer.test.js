@@ -57,7 +57,8 @@ to: new office`;
 
 function setup(text = BASE) {
   const { kb } = createStore();
-  kb.setWeeks(buildWeeks('2026-10-05', 14, [{ from: '2026-12-21', to: '2027-01-03' }]));
+  const breaks = [{ from: '2026-12-21', to: '2027-01-03' }];
+  kb.batch({ by: 'a', chatId: 'a', source: '' }, (tx) => tx.setCalendar({ weeks: buildWeeks('2026-10-05', 14, breaks), breaks }));
   const editor = createEditor(kb, { isAdmin: () => true, today: () => TODAY });
   const save = (t) => {
     assert.equal(editor.propose({ by: 'a', chatId: 'a' }, t).problems, undefined);

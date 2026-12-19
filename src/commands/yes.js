@@ -1,5 +1,5 @@
 import { code } from '../core/format.js';
-import { problemsText } from '../kb/present.js';
+import { problemsText, savedText } from '../kb/present.js';
 
 /**
  * Save the change Jarvis has just shown to this person, in this chat.
@@ -17,6 +17,6 @@ export default {
   run: (ctx) => {
     const { steps, problems } = ctx.kb.editor.confirm();
     if (problems) return problemsText(problems, ctx.kb.cal());
-    return `Saved${steps.length > 1 ? ` (${steps.length} changes)` : ''}. ${code('jarvis undo')} takes it back.`;
+    return `${savedText(steps, ctx.kb.cal(), ctx.kb.labelOf)}\n${code('jarvis undo')} takes it back.`;
   },
 };

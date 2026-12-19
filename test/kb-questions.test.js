@@ -96,7 +96,8 @@ to: informatica aplicata`;
 
 function setup({ weeks = true, text = BASE } = {}) {
   const { kb } = createStore();
-  if (weeks) kb.setWeeks(buildWeeks('2026-10-05', 14, [{ from: '2026-12-21', to: '2027-01-03' }]));
+  const breaks = [{ from: '2026-12-21', to: '2027-01-03' }];
+  if (weeks) kb.batch({ by: 'a', chatId: 'a', source: '' }, (tx) => tx.setCalendar({ weeks: buildWeeks('2026-10-05', 14, breaks), breaks }));
   const editor = createEditor(kb, { isAdmin: () => true, today: () => TODAY });
   const who = { by: 'a', chatId: 'a' };
   for (const part of text.split(/\n\n(?=cancel)/).flatMap((p) => (p.startsWith('cancel') ? [p.split('\n\n')[0], p.split('\n\n').slice(1).join('\n\n')] : [p]))) {

@@ -15,6 +15,8 @@ const ENTRY_FIELDS = ['kind', 'when', 'where', 'for', 'certainty', 'until', 'poi
 const FIELDS = [...ENTRY_FIELDS, 'to', 'was'];
 const REPEATABLE = ['when', 'url'];
 const MULTILINE = ['text', 'note'];
+// What `-` takes away in a change, with the name of the field in an op.
+const REMOVABLE = { where: 'where', for: 'groups', until: 'until', points: 'points', text: 'text', note: 'note', url: 'urls' };
 
 const CLOSED = {
   kind: ['event', 'deadline', 'rule', 'link', 'info'],
@@ -53,6 +55,7 @@ const FIELD_LINE = /^(?:\*(\p{L}+)(?:\*\s*:|\s*:\*)|(\p{L}+)\s*:)\s*(.*)$/u;
  *   a field with no statement above, or a second line under a field that takes one
  * - bad-target: not a key, nor `#12` where the verb allows it; `verb`
  * - unknown-field: `value` is the name
+ * - one-line: `value` is the statement whose fields stand on the line of its verb
  * - field-not-allowed: `value` is the name; `verb`
  * - duplicate-field: `value` is the name of a field that takes one value
  * - missing-field: `value` is the verb; `anyOf` lists the fields of which it needs one
@@ -72,7 +75,8 @@ const FIELD_LINE = /^(?:\*(\p{L}+)(?:\*\s*:|\s*:\*)|(\p{L}+)\s*:)\s*(.*)$/u;
  * @returns {{ ops: import('./types.js').Op[], errors: { line: number, code: string, value: string }[] }}
  */
 export function parseStatements(text, { today }) {
-  const statements = splitStatements(String(text ?? ''));
+  // Control characters would cut a text short in the database, where nobody sees it.
+  const statements = splitStatements(String(text ?? '').replace(/(?![\n\r\t])\p{Cc}/gu, ''));
   const ops = [];
   for (const statement of statements) {
     const op = readStatement(statement, today);
@@ -145,6 +149,11 @@ function readStatement({ line, verb, target, fields, errors }, today) {
   const rules = VERBS.get(verb);
   if (rules) {
     op.target = readTarget(target, rules.keyOnly);
+    const inline = new RegExp(`^(\\S.*?)\\s+(?:${FIELDS.join('|')})\\s*:`, 'i').exec(target);
+    if (inline) {
+      errors.push({ line, code: 'one-line', value: `${verb} ${inline[1]}` });
+      return op;
+    }
     if (!op.target) errors.push({ line, code: 'bad-target', value: target, verb });
     if (rules.needs.length && !fields.some((f) => rules.needs.includes(f.name))) {
       errors.push({ line, code: 'missing-field', value: verb, anyOf: rules.needs });
@@ -160,7 +169,9 @@ function readStatement({ line, verb, target, fields, errors }, today) {
       errors.push({ line, code: 'duplicate-field', value: name });
     } else {
       const value = MULTILINE.includes(name) ? lines.join('\n').trim() : lines.join(' ').replace(/\s+/g, ' ').trim();
-      const problem = value ? readValue(op, name, value, today) : { code: 'empty-value' };
+      const removes = value === '-' && rules === CHANGE && REMOVABLE[name];
+      if (removes) op.fields[removes] = null;
+      const problem = removes ? undefined : value ? readValue(op, name, value, today) : { code: 'empty-value' };
       if (problem) errors.push({ line, value, field: name, ...problem });
     }
   }
@@ -256,6 +267,7 @@ function readTo(op, value) {
 export function formatOp({ verb, target, fields, to, was }) {
   // Every line after the first is indented, so that one that looks like a field or a verb stays text.
   const block = (text) => text?.replaceAll('\n', '\n  ');
+  const removed = Object.entries(REMOVABLE).filter(([, f]) => fields[f] === null).map(([name]) => [name, '-']);
   const lines = [
     ['was', was?.when ? formatSlot(was.when[0]) : was?.where],
     ['kind', fields.kind],
@@ -269,7 +281,8 @@ export function formatOp({ verb, target, fields, to, was }) {
     ['note', block(fields.note)],
     ...(fields.urls ?? []).map(({ label, url }) => ['url', label ? `${label} = ${url}` : url]),
     ['to', to?.join(', ')],
+    ...removed,
   ];
-  const written = lines.filter(([, value]) => value !== undefined).map(([name, value]) => `${name}: ${value}`);
+  const written = lines.filter(([, value]) => value !== undefined && value !== null).map(([name, value]) => `${name}: ${value}`);
   return [`${verb} ${target.key ?? `#${target.lineage}`}`, ...written].join('\n');
 }

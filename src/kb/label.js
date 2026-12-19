@@ -52,8 +52,6 @@ const top = (segment) => (segment.length <= ACRONYM_MAX ? segment.toUpperCase() 
  */
 export function describeKey(key) {
   const [first, ...rest] = key.split('/');
-  if (first === 'room' && rest.length) return { key, kind: 'room', label: rest.join(' ').toUpperCase() };
-  if (first === 'group' && rest.length) return { key, kind: 'group', label: `Group ${rest.join('/')}` };
   if (!rest.length) return { key, kind: 'subject', label: top(first) };
   const kind = KINDS.some((names) => names.includes(rest[0].split('-')[0])) ? 'activity' : 'topic';
   return { key, kind, label: `${capital(rest.map(spelled).join(' '))} ${top(first)}` };

@@ -5,7 +5,6 @@ import { fold } from '../kb/fold.js';
  * @typedef {import('../kb/types.js').NodeKind} NodeKind
  * @typedef {import('../kb/types.js').Entry} Entry
  * @typedef {import('../kb/types.js').EntryFields} EntryFields
- * @typedef {import('../kb/types.js').Week} Week
  * @typedef {'part_of'|'related'|'held_in'|'for_group'} Relation
  */
 
@@ -40,21 +39,8 @@ const toEntry = (row) =>
     urls: JSON.parse(row.urls),
   });
 
-/**
- * The key this one extends, or ''. `room` and `group` only sort the keys: as nodes they would put
- * every room two steps away from every other room.
- */
-function parentOf(key) {
-  const parent = key.split('/').slice(0, -1).join('/');
-  return parent === 'room' || parent === 'group' ? '' : parent;
-}
-
-/** The kind of a parent nobody described, from its key alone. */
-function parentKind(key) {
-  const [first, second] = key.split('/');
-  if (first === 'room' || first === 'group') return first;
-  return second ? 'topic' : 'subject';
-}
+/** The key this one extends, or ''. */
+const parentOf = (key) => key.split('/').slice(0, -1).join('/');
 
 /**
  * The knowledge base: a graph of keywords, and entries (the saved facts) kept on its nodes. Every
@@ -91,6 +77,9 @@ export function createKb(db, { transaction, now }) {
   const selWeeks = db.prepare('SELECT n, monday FROM kb_week ORDER BY n');
   const delWeeks = db.prepare('DELETE FROM kb_week');
   const insWeek = db.prepare('INSERT INTO kb_week (n, monday) VALUES (?, ?)');
+  const selBreaks = db.prepare('SELECT start AS "from", end AS "to" FROM kb_break ORDER BY start');
+  const delBreaks = db.prepare('DELETE FROM kb_break');
+  const insBreak = db.prepare('INSERT INTO kb_break (start, end) VALUES (?, ?)');
 
   const selHead = db.prepare(`${ENTRIES} WHERE e.lineage = ? ORDER BY e.version DESC LIMIT 1`);
   const selHistory = db.prepare(`${ENTRIES} WHERE e.lineage = ? ORDER BY e.version`);
@@ -126,6 +115,16 @@ export function createKb(db, { transaction, now }) {
   function head(lineage) {
     const row = selHead.get(lineage);
     return row && toEntry(row);
+  }
+
+  /** @returns {import('../kb/types.js').Calendar} */
+  const calendar = () => ({ weeks: selWeeks.all().map(plain), breaks: selBreaks.all().map(plain) });
+
+  function replaceCalendar({ weeks, breaks }) {
+    delWeeks.run();
+    delBreaks.run();
+    for (const { n, monday } of weeks) insWeek.run(n, monday);
+    for (const { from, to } of breaks) insBreak.run(from, to);
   }
 
   function openBatch({ by, chatId, source, undoes = null }) {
@@ -190,7 +189,7 @@ export function createKb(db, { transaction, now }) {
       const existing = node(key);
       if (existing) return existing;
       const parent = parentOf(key);
-      if (parent) ensureNode({ key: parent, kind: parentKind(parent), label: parent });
+      if (parent) ensureNode({ key: parent, kind: parent.includes('/') ? 'topic' : 'subject', label: parent });
       insNode.run(key, kind, label);
       audit(batchId, 'node', null, { key, kind, label });
       if (parent) addEdge(key, 'part_of', parent);
@@ -253,7 +252,14 @@ export function createKb(db, { transaction, now }) {
       return writeVersion(batchId, current, current.key, change, fields, status);
     }
 
-    return { ensureNode, addAlias, addEdge, add, revise };
+    /** Replace the numbered weeks and the breaks between them. @param {import('../kb/types.js').Calendar} next */
+    function setCalendar(next) {
+      const before = calendar();
+      replaceCalendar(next);
+      audit(batchId, 'weeks', before, calendar());
+    }
+
+    return { ensureNode, addAlias, addEdge, add, revise, setCalendar };
   }
 
   return {
@@ -281,18 +287,7 @@ export function createKb(db, { transaction, now }) {
       return walk.all(JSON.stringify(keys), depth).map(plain);
     },
 
-    /** Replace the numbered weeks. @param {Week[]} weeks */
-    setWeeks(weeks) {
-      transaction(() => {
-        delWeeks.run();
-        for (const { n, monday } of weeks) insWeek.run(n, monday);
-      });
-    },
-
-    /** @returns {Week[]} */
-    weeks() {
-      return selWeeks.all().map(plain);
-    },
+    calendar,
 
     head,
 
@@ -358,8 +353,12 @@ export function createKb(db, { transaction, now }) {
           writeVersion(batchId, current, current.key, 'undo', before ?? current, before?.status ?? 'retired');
         }
 
-        for (const { subject, after } of changes) {
+        for (const { subject, before, after } of changes) {
           let removed = 0;
+          if (subject === 'weeks') {
+            replaceCalendar(before);
+            audit(batchId, subject, after, before);
+          }
           if (subject === 'alias') removed = delAlias.run(after.form).changes;
           if (subject === 'edge') removed = delEdge.run(after.src, after.rel, after.dst).changes;
           if (subject === 'node') removed = delNode.run(after.key).changes;
@@ -393,6 +392,7 @@ export function wipeKb(db) {
     DELETE FROM kb_edge;
     DELETE FROM kb_node;
     DELETE FROM kb_week;
+    DELETE FROM kb_break;
     DELETE FROM kb_batch;
   `);
   return changes;

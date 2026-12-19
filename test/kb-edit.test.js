@@ -95,6 +95,58 @@ test('edit: update keeps the other fields, move changes the time, cancel keeps i
   assert.equal(kb.history(1).length, 6);
 });
 
+test('edit: a cancelled entry stays cancelled until it gets a new time, and the preview says which', () => {
+  const { kb, editor, save } = setup();
+  const cal = { weeks: [], breaks: [], today: TODAY };
+  const preview = (text) => toPlain(previewText(editor.propose(ANA, text), cal, labeller(kb)));
+  save('add atlas/meeting\nwhen: 19.11 10:00\nwhere: Room 2');
+  save('cancel #1\nnote: The room is closed.');
+  for (const text of ['fix #1\nnote: The room is closed for repairs.', 'update #1\nwhere: Room 4', 'move #1\nwhere: Room 5']) {
+    assert.match(preview(text), /\n {3}it stays cancelled\n/, text);
+    editor.confirm(ANA);
+    assert.equal(kb.head(1).status, 'cancelled', text);
+  }
+  assert.match(preview('move #1\nwhen: 20.11 10:00'), /\n {3}no longer cancelled\n/);
+  editor.confirm(ANA);
+  assert.equal(kb.head(1).status, 'active');
+});
+
+test('edit: a dash takes a field away in a change, and only there', () => {
+  const { kb, codes, save } = setup();
+  save('add atlas/invoice\nwhen: 19.11\nwhere: B1\nfor: 101\nuntil: 20.11\npoints: 5\ntext: x\nnote: y\nurl: https://example.org');
+  save('update #1\nwhere: -\nfor: -\nuntil: -\npoints: -\ntext: -\nnote: -\nurl: -');
+  const { where, groups, until, points, text, note, urls, when } = kb.head(1);
+  assert.deepEqual([where, groups, until, points, text, note, urls], Array(7).fill(undefined));
+  assert.equal(when.length, 1);
+  assert.deepEqual(codes('move #1\nwhere: -'), []); // the same words, so a place too
+  assert.deepEqual(codes('add atlas/x\ntext: a\nuntil: -'), ['bad-date']);
+  save('add atlas/rule\ntext: only this');
+  assert.deepEqual(codes('fix #2\ntext: -'), ['nothing-left']);
+});
+
+test('edit: small traps of writing on a phone', () => {
+  const { kb, editor, codes, save } = setup();
+  assert.deepEqual(editor.propose(ANA, 'add atlas/review when: 22.12 14:00 where: Room 3').problems, [{ line: 1, code: 'one-line', value: 'add atlas/review' }]);
+  save('add atlas/info\ntext: before\u0000after\u0007 the end');
+  assert.equal(kb.head(1).text, 'beforeafter the end');
+  save('alias atlas\nto: base\n\nadd base/rules\ntext: x'); // an alias counts at once
+  assert.equal(kb.head(2).key, 'atlas/rules');
+  save('add atlas/training\nwhen: 17.11 12:00 (101, 103)');
+  assert.deepEqual(codes('move #3\nwas: 17.11 12:00\nwhen: 18.11 12:00'), []); // the groups need not be repeated
+  assert.deepEqual(codes('move #3\nwas: 17.11 12:00 (102)\nwhen: 18.11 12:00'), ['was-mismatch']);
+  save('add room\ntext: The big room is upstairs.\n\nadd group\ntext: Groups have numbers.'); // ordinary words
+  assert.equal(kb.heads().length, 5);
+});
+
+test('present: the preview shows every field that will be saved, the year of every date, and what is past', () => {
+  const { kb, editor } = setup();
+  const cal = { weeks: [], breaks: [], today: TODAY };
+  const shown = toPlain(previewText(editor.propose(ANA, 'add atlas/x\nkind: rule\nwhen: 01.10 14:00\nwhere: B1\nfor: 101\ncertainty: tentative\nuntil: 20.11\npoints: 5\ntext: t\nnote: n\nurl: L = https://example.org/x'), cal, labeller(kb)));
+  for (const line of ['kind: rule', 'when: Thursday, 1 October 2026, 14:00 (past)', 'where: B1', 'for: 101', 'certainty: tentative', 'until: 20 November 2026', 'points: 5', 'text: t', 'note: n', 'url: L: https://example.org/x']) {
+    assert.ok(shown.includes(`\n   ${line}\n`), line);
+  }
+});
+
 test('edit: the guard refuses a change based on an old value', () => {
   const { codes, save } = setup();
   save('add atlas/training\nwhen: 17.11 12:00-14:00\nwhen: 17.11 14:00-16:00\nwhere: B25');
@@ -163,8 +215,8 @@ test('edit: undo takes back the last saved message', () => {
 
 test('present: the preview shows old and new values, new subjects and possible duplicates', () => {
   const { kb, editor, save } = setup();
-  const cal = { weeks: [{ n: 13, monday: '2027-01-11' }, { n: 14, monday: '2027-01-18' }], today: TODAY };
-  const preview = (text) => toPlain(previewText(editor.propose(ANA, text).steps, cal, labeller(kb)));
+  const cal = { weeks: [{ n: 13, monday: '2027-01-11' }, { n: 14, monday: '2027-01-18' }], breaks: [], today: TODAY };
+  const preview = (text) => toPlain(previewText(editor.propose(ANA, text), cal, labeller(kb)));
   const first = preview('add orion/report-3\nwhen: week 13-14 (101)\ncertainty: tentative');
   assert.match(first, /1\. Add to Report 3 Orion \(orion\/report-3\)/);
   assert.match(first, /when: weeks 13-14 \(11-24 January 2027\) \(group 101\)/);
@@ -172,7 +224,7 @@ test('present: the preview shows old and new values, new subjects and possible d
   assert.match(first, /new: orion, orion\/report-3/);
   editor.confirm(ANA);
   assert.match(preview('add orion/report-3\nwhen: 20.11'), /#1 \(event\) is already there/);
-  assert.match(preview('move #1\nwhen: 27.11 14:00'), /when: Friday, 27 November, 14:00 \(was: weeks 13-14/);
+  assert.match(preview('move #1\nwhen: 27.11 14:00'), /when: Friday, 27 November 2026, 14:00 \(was: weeks 13-14/);
   assert.match(preview('fix #1\ncertainty: tentative'), /nothing changes/);
   save('retire #1');
 });
@@ -186,7 +238,7 @@ test('present: every problem the parser and the planner can report has a text', 
     'add atlas/a', 'add atlas/a\ntext:', 'add atlas/a\ntext: x\nkind: y', 'add atlas/a\ntext: x\npoints: y', 'add atlas/a\nurl: y', 'alias atlas\nto: a,,b', 'add atlas/a\ntext: x\nfor: A',
     'add atlas/a\nwhen: maine', 'add atlas/a\nwhen: 31.11', 'add atlas/a\nwhen: joi 20.11', 'add atlas/a\nwhen: 20.11 14', 'add atlas/a\nwhen: 20.11 16:00-14:00', 'add atlas/a\nwhen: week 0',
     'alias xx\nto: y', 'alias orion\nto: office', 'update #99\npoints: 1', 'cancel orion/test', 'cancel atlas/invoice', 'cancel #1\n\nretire #1',
-    'move #1\nwas: 20.11\nwhen: 21.11', 'move #3\nwas: C1\nwhere: C2', 'move #2\nwas: 20.11\nwhen: 21.11', '',
+    'add atlas/a text: x', 'update #3\ntext: -', 'move #1\nwas: 20.11\nwhen: 21.11', 'move #3\nwas: C1\nwhere: C2', 'move #2\nwas: 20.11\nwhen: 21.11', '',
   ];
   const seen = new Set();
   for (const text of wrong) {
@@ -196,7 +248,7 @@ test('present: every problem the parser and the planner can report has a text', 
     const shown = toPlain(problemsText(problems, cal));
     assert.doesNotMatch(shown, /undefined|\[object/, text);
   }
-  assert.equal(seen.size, 27, [...seen].join(' '));
+  assert.equal(seen.size, 29, [...seen].join(' '));
   for (const code of ['not-admin', 'expired', 'nothing-pending', 'changed-meanwhile', 'nothing-to-undo']) {
     assert.match(toPlain(problemsText([{ code }], cal)), /^\p{Lu}.+\.$/u);
   }

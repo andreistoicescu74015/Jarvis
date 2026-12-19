@@ -1,12 +1,5 @@
 import { b, i, code, esc } from '../core/format.js';
-
-/** A readable id for a sender: the phone number for a WhatsApp user, else the bare user part. */
-function friendlyId(sender) {
-  const s = String(sender || 'unknown');
-  if (!s.includes('@')) return s; // already friendly (e.g. the CLI 'cli-user')
-  const user = s.split('@')[0].split(':')[0]; // drop the domain and any :device suffix
-  return s.includes('@s.whatsapp.net') ? `+${user}` : user; // a phone JID -> +number; a LID -> bare id
-}
+import { friendlyId } from '../core/people.js';
 
 /** @type {import('../core/registry.js').Command} */
 export default {

@@ -10,8 +10,6 @@ test('describeKey: names a node from the key an admin typed', () => {
     ['atlas/sedinta', 'activity', 'Ședință Atlas'],
     ['hr/cleaning', 'topic', 'Cleaning HR'],
     ['atlas/plan/draft', 'activity', 'Plan draft Atlas'],
-    ['room/b12', 'room', 'B12'],
-    ['group/101/2', 'group', 'Group 101/2'],
   ];
   for (const [key, kind, label] of cases) assert.deepEqual(describeKey(key), { key, kind, label });
 });

@@ -79,7 +79,7 @@ verb:
 - retire: the entry should disappear. No field may be given.
 - alias: one more name for a subject. The names go in to, exactly as written.
 - link: connects a subject to others. Their keys go in to.
-For a change, target is the number from the list, such as #12. In a change give only the fields that change; what stays the same ("same room", "aceeași oră") is null. If the message changes something that is not in the list, use add. Make one change for each entry.
+For a change, target is the number from the list, such as #12. In a change give only the fields that change; what stays the same ("same room", "aceeași oră") is null, and - takes away a where, until, text or note that is no longer true. If the message changes something that is not in the list, use add. Make one change for each entry.
 
 fields, null or empty when the message does not say:
 - when: one item for each time, usually only one. type at: date as YYYY-MM-DD, start and end as HH:MM (24 hours). type week: week_from and week_to, for a numbered week. type weekly: weekday from 1 (Monday) to 7, start, end, only for something that repeats every week; a new day for a weekly entry is weekly too. type tbd: the date is said to be unknown. groups: the group numbers this time is for, only when the times differ between groups. When only the day changes, take the hours from the list; when the hour changes, there is an end only if the message gives one.
@@ -130,6 +130,7 @@ function toOp({ verb, target, to, ...c }) {
     note: block(c.note),
     urls: c.urls.map((u) => ({ label: line(u.label), url: line(u.url) })),
   });
+  if (verb === 'update' || verb === 'fix') for (const f of ['where', 'until', 'text', 'note']) if (fields[f] === '-') fields[f] = null;
   // A move that says more than when and where is an update.
   const isMove = verb === 'move' && Object.keys(fields).every((f) => f === 'when' || f === 'where');
   return { ...op, verb: verb === 'move' && !isMove ? 'update' : verb, fields };

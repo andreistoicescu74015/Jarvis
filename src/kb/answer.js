@@ -1,6 +1,6 @@
 import { b, esc, i } from '../core/format.js';
 import { means, readQuestion, sameWord } from './asked.js';
-import { addDays, dayOf, weekDates, weekOf, weekdayOf } from './calendar.js';
+import { addDays, dayOf, weekDates, weekdayOf } from './calendar.js';
 import { fold } from './fold.js';
 import { isEverydayWord, KINDS, spelled } from './label.js';
 import { dayText, labeller, rangeText, slotText } from './present.js';
@@ -64,20 +64,17 @@ function span(slot, weeks) {
   return from && to ? { from: from.from, to: to.to } : undefined;
 }
 
-/** Whether a day falls between two numbered weeks, where what happens every week does not. */
-const isBreak = (day, weeks) => weeks.length > 0 && weeks[0].monday <= day && day <= weeks.at(-1).monday && !weekOf(day, weeks);
-
-/** The first day from `from` on that a weekly time takes place, at the latest on `to`. */
-function nextWeekly(slot, from, to, weeks) {
-  for (let d = addDays(from, (slot.weekday - weekdayOf(from) + 7) % 7); d <= to; d = addDays(d, 7)) if (!isBreak(d, weeks)) return d;
+/** The first day from `from` on that a weekly time takes place, at the latest on `to`. Not in a break. */
+function nextWeekly(slot, from, to, breaks) {
+  for (let d = addDays(from, (slot.weekday - weekdayOf(from) + 7) % 7); d <= to; d = addDays(d, 7)) if (!breaks.some((x) => x.from <= d && d <= x.to)) return d;
   return undefined;
 }
 
 /** Whether a time of an entry is in the asked one. */
-function isIn(slot, time, entry, weeks) {
+function isIn(slot, time, entry, { weeks, breaks }) {
   if (time.week && slot.type === 'week' && slot.weekFrom <= time.week && time.week <= slot.weekTo) return true;
   if (!time.from) return false;
-  if (slot.type === 'weekly') return !!nextWeekly(slot, time.from, entry.until && entry.until < time.to ? entry.until : time.to, weeks);
+  if (slot.type === 'weekly') return !!nextWeekly(slot, time.from, entry.until && entry.until < time.to ? entry.until : time.to, breaks);
   const s = span(slot, weeks);
   return !!s && s.from <= time.to && s.to >= time.from;
 }
@@ -99,9 +96,9 @@ function isPast(entry, { weeks, today }) {
 }
 
 /** Sorts by day, then by hour. What lasts a whole week comes after what has an hour on the same day. */
-function order(entry, from, weeks) {
+function order(entry, from, { weeks, breaks }) {
   const starts = (entry.when ?? []).map((s) => {
-    const day = s.type === 'weekly' ? nextWeekly(s, from, addDays(from, 60), weeks) : span(s, weeks)?.from;
+    const day = s.type === 'weekly' ? nextWeekly(s, from, addDays(from, 60), breaks) : span(s, weeks)?.from;
     return day && `${day < from && s.type === 'week' ? from : day} ${s.type === 'week' ? '~' : (s.start ?? '')}`;
   });
   return starts.filter(Boolean).sort()[0] ?? '~';
@@ -148,9 +145,9 @@ function entryText(entry, cal, labelOf, alone) {
  * @returns {string | undefined}  undefined when the question names nothing the base knows.
  */
 export function answer(question, kb, { today }) {
-  const weeks = kb.weeks();
+  const { weeks, breaks } = kb.calendar();
   const said = question.slice(0, ASKED);
-  const cal = { weeks, today, lang: languageOf(said) };
+  const cal = { weeks, breaks, today, lang: languageOf(said) };
   const w = WORDS[cal.lang];
   const labelOf = labeller(kb);
   const entries = kb.heads().filter((e) => !e.until || e.until >= today);
@@ -208,7 +205,7 @@ export function answer(question, kb, { today }) {
 
   if (deadlines && (!named || found.some((e) => e.kind === 'deadline'))) found = found.filter((e) => e.kind === 'deadline');
   if (time) {
-    const then = found.map((e) => ({ ...e, when: e.when?.filter((s) => isIn(s, time, e, weeks)) })).filter((e) => e.when?.length);
+    const then = found.map((e) => ({ ...e, when: e.when?.filter((s) => isIn(s, time, e, cal)) })).filter((e) => e.when?.length);
     if (then.length) {
       found = then;
       byDate = true;
@@ -224,7 +221,7 @@ export function answer(question, kb, { today }) {
 
   if (byDate) {
     const from = time?.from ?? today;
-    const keys = new Map(found.map((e) => [e, order(e, from, weeks)]));
+    const keys = new Map(found.map((e) => [e, order(e, from, cal)]));
     found = [...found].sort((x, y) => (keys.get(x) < keys.get(y) ? -1 : keys.get(x) > keys.get(y) ? 1 : x.lineage - y.lineage));
   }
   const shown = time ? SHOWN_OF_A_DAY : SHOWN;

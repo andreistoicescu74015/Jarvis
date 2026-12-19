@@ -1,5 +1,7 @@
 import { b, code, i, page } from '../core/format.js';
+import { canonicalKey } from '../kb/edit.js';
 import { toKey } from '../kb/fold.js';
+import { friendlyId } from '../core/people.js';
 import { entriesText, historyText } from '../kb/present.js';
 
 const PAGE = 20; // entries in one listing
@@ -18,18 +20,21 @@ export default {
   run: (ctx) => {
     const { kb, cal } = ctx.kb;
     const typed = ctx.args[0] ?? '';
-    const number = /^#(\d+)$/.exec(typed);
+    const number = /^#?(\d+)$/.exec(typed);
     if (number) {
       const versions = kb.history(Number(number[1]));
-      if (!versions.length) return `There is no ${code(typed)}.`;
-      return [`${b(`History of ${typed}`)} ${code(versions[0].key)}`, historyText(versions, cal())].join('\n');
+      if (!versions.length) return `There is no ${code(`#${number[1]}`)}.`;
+      return [`${b(`History of #${number[1]}`)} ${code(versions[0].key)}`, historyText(versions, cal(), friendlyId)].join('\n');
     }
-    const key = toKey(typed);
+    const key = canonicalKey(toKey(typed), kb);
     const all = kb.heads().filter((e) => !key || e.key === key || e.key.startsWith(`${key}/`));
     if (!all.length) return key ? `Nothing is saved about ${code(key)}.` : 'Nothing is saved yet.';
     const { shown, hidden } = page(all.reverse(), { limit: PAGE });
     const out = [b(`Saved (${all.length})`), entriesText(shown, cal())];
-    if (hidden) out.push(i(`The newest ${shown.length}. Narrow it down with ${code('jarvis list atlas')}.`));
+    if (hidden) {
+      const subjects = [...new Set(all.map((e) => e.key.split('/')[0]))].sort();
+      out.push(i(`The newest ${shown.length}. For the others, ask for a subject with ${code('jarvis list <subject>')}: ${subjects.join(', ')}.`));
+    }
     return out.join('\n');
   },
 };

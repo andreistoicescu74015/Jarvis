@@ -1,7 +1,7 @@
 /**
  * Ordered, idempotent schema migrations, tracked with SQLite's `PRAGMA user_version`.
  * Each entry is one forward step; the runner applies only the steps the database has not seen yet, so
- * calling `migrate` again is a no-op.
+ * calling `migrate` again is a no-op. A step that has run somewhere is never edited: a change is a new step.
  */
 
 /** @type {Array<(db: import('node:sqlite').DatabaseSync) => void>} */
@@ -127,6 +127,31 @@ export const MIGRATIONS = [
   },
   // v3 - questions are matched against the entries themselves, which knows the endings of words.
   (db) => db.exec('DROP TABLE kb_fts;'),
+  // v4 - the breaks between numbered weeks, and the calendar as something a batch changes and undo restores.
+  (db) => {
+    db.exec(`
+      CREATE TABLE kb_break (
+        start TEXT PRIMARY KEY,
+        end   TEXT NOT NULL CHECK (start <= end)
+      ) STRICT;
+
+      ALTER TABLE kb_audit RENAME TO kb_audit_old;
+      CREATE TABLE kb_audit (
+        id      INTEGER PRIMARY KEY,
+        batch   INTEGER NOT NULL REFERENCES kb_batch (id),
+        subject TEXT NOT NULL CHECK (subject IN ('node', 'alias', 'edge', 'entry', 'weeks')),
+        before  TEXT,
+        after   TEXT
+      ) STRICT;
+      INSERT INTO kb_audit SELECT id, batch, subject, before, after FROM kb_audit_old;
+      DROP TABLE kb_audit_old;
+      CREATE INDEX kb_audit_batch ON kb_audit (batch);
+      CREATE TRIGGER kb_audit_no_update BEFORE UPDATE ON kb_audit
+        BEGIN SELECT RAISE(ABORT, 'the audit is append-only'); END;
+      CREATE TRIGGER kb_audit_no_delete BEFORE DELETE ON kb_audit
+        BEGIN SELECT RAISE(ABORT, 'the audit is append-only'); END;
+    `);
+  },
 ];
 
 /**
