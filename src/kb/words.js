@@ -72,7 +72,7 @@ const ASKED_IN = {
   ro:
     'e este sunt era erau fi avem aveti aveam aveau are au vrea vreau vrem stie stii stiti stim poate pot putem puteti care cand unde cum cine cat cate cati cata ce la de din pe in cu sa se si sau nu despre pentru prin pana mai bun buna dar daca acum iar tot toate toti ' +
     'tu el ea noi voi eu imi iti mi ti ne va ma te asta acesta aceasta ala aia cumva oare rog mersi multumesc salut buna inca deja doar numai loc ora ' +
-    'incepe incep termina tine tin afla gasesc gaseste gasim trimit trimite trimitem trebuie merge merg face fac facem faceti spune spui spuneti zi zici dai dati dau arata exista urmeaza urmatorul urmatoarea ultimul ultima',
+    'incepe incep termina tine tin afla gasesc gaseste gasim trimit trimite trimitem trebuie merge merg face fac facem faceti spune spui spuneti zi zici dai dati dau arata exista urmeaza programat programata programate stabilit stabilita stabilite urmatorul urmatoarea ultimul ultima',
 };
 const SETS = { en: new Set(ASKED_IN.en.split(' ')), ro: new Set(ASKED_IN.ro.split(' ')) };
 const TIMES = {

@@ -62,6 +62,22 @@ test('draft: what a verb cannot take is left out, and the hour of a deadline may
   assert.equal(read([change({ verb: 'move', target: '#3', when, text: 'x' })]).source, 'update #3\nwhen: mon 21.12.2026 17:00\ntext: x');
 });
 
+test('draft: a new day without an hour keeps the hour of the entry, when it has one hour', () => {
+  const entries = [
+    { lineage: 1, when: [{ type: 'weekly', weekday: 2, start: '14:00', end: '16:00' }] },
+    { lineage: 2, when: [{ type: 'at', date: '2027-01-22', start: '17:00' }] },
+    { lineage: 3, when: [{ type: 'at', date: '2027-01-22' }] },
+    { lineage: 4, when: [{ type: 'weekly', weekday: 2, start: '14:00' }, { type: 'weekly', weekday: 3, start: '15:00' }] },
+  ];
+  const move = (target, ...when) => draftToSource({ changes: [change({ verb: 'move', target, when })], questions: [] }, { today, entries }).source;
+  const friday = slot({ type: 'weekly', weekday: 5 });
+  assert.equal(move('#1', friday), 'move #1\nwhen: every fri 14:00-16:00');
+  assert.equal(move('#1', slot({ type: 'weekly', weekday: 5, start: '09:00' })), 'move #1\nwhen: every fri 09:00');
+  assert.equal(move('#2', slot({ type: 'at', date: '2027-01-29' })), 'move #2\nwhen: fri 29.01.2027 17:00');
+  assert.equal(move('#2', slot({ type: 'week', week_from: 3 })), 'move #2\nwhen: week 3');
+  for (const target of ['#3', '#4', '#9', 'atlas/meeting']) assert.equal(move(target, friday), `move ${target}\nwhen: every fri`);
+});
+
 test('draft: a time with nothing in it is dropped, and so is the certainty every new entry has', () => {
   const when = [slot({ type: 'at', date: '2026-12-21' }), slot({ type: 'weekly' }), slot({ type: 'week' })];
   assert.equal(read([change({ verb: 'add', target: 'x', when, certainty: 'confirmed' })]).source, 'add x\nwhen: mon 21.12.2026');

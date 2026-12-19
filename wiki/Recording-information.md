@@ -66,7 +66,7 @@ In a change, `-` removes a field, such as `until: -`. It works for `where`, `for
 
 - A day, with or without the weekday and the hours: `19.11`, `19.11.2026`, `20.11 14:00`, `20 november 14-16`, `fri 20.11.2026 14:00`. The names of days and months can be in English or in Romanian. A weekday that does not match the date is an error. Without a year, Jarvis takes the date between 90 days ago and 275 days from now.
 - Numbered weeks: `week 7`, `week 13-14`.
-- Every week: `every fri 16:00-18:00`.
+- Every week: `every fri 16:00-18:00`. When one week is different, keep the entry and write it in a note, such as `note: not on 12 January`. The answers show the note.
 - `tbd`, when the date is not known yet.
 
 A time can end with the groups it is for: `(101, 102/1)`.

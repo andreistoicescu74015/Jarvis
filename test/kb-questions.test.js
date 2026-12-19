@@ -235,6 +235,9 @@ test('questions: an unknown subject is said to be unknown before its kind is lis
     'when is the safety training': 'safety/training',
     'cand incepe examenul': 'algebra/examen, fizica/examen',
     'cand e nunta': '?',
+    'cand e examenul chimie': '! algebra/examen, fizica/examen',
+    'cand e examenul programat': 'algebra/examen, fizica/examen',
+    'cand e examenul algebra': 'algebra/examen',
   });
   assert.match(ask('cand e examenul la chimie'), /^Nu am nimic salvat despre chimie\. Ce știu despre examen:/);
   assert.equal(ask('when is the review'), 'Nothing is saved about review.');
