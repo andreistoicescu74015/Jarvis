@@ -77,7 +77,7 @@ function setup(text = BASE) {
 test('answer: one subject and one kind of thing, in the words people use', () => {
   const { ask, titles } = setup();
   for (const q of ['when is the atlas review', 'When is the review for the new office?', 'review Atlas', 'ATLAS REVIEWS???']) {
-    assert.deepEqual(titles(q), ['Review Atlas'], q);
+    assert.deepEqual(titles(q), ['Atlas: review'], q);
   }
   const out = ask('when is the atlas review');
   assert.match(out, /When: weeks 13-14 \(11-24 January 2027\)/);
@@ -89,18 +89,18 @@ test('answer: one subject and one kind of thing, in the words people use', () =>
 
 test('answer: Romanian endings and missing diacritics do not matter', () => {
   const { titles } = setup();
-  for (const q of ['când e ședința la sigma?', 'cand e sedinta sigma', 'ședințele de la sigma']) assert.deepEqual(titles(q), ['Ședință Sigma'], q);
+  for (const q of ['când e ședința la sigma?', 'cand e sedinta sigma', 'ședințele de la sigma']) assert.deepEqual(titles(q), ['Sigma: ședință'], q);
 });
 
 test('answer: the same question in two languages gets the same facts in each', () => {
   const { ask } = setup();
   assert.equal(
     ask('when and where is the atlas review?').replace(/ on \d.*/, ''),
-    'Review Atlas\nWhen: weeks 13-14 (11-24 January 2027)\nWhere: main office\nPoints: 10\nTeams of two at most.\nsaved',
+    'Atlas: review\nWhen: weeks 13-14 (11-24 January 2027)\nWhere: main office\nPoints: 10\nTeams of two at most.\nsaved',
   );
   assert.equal(
     ask('când și unde e review la atlas?').replace(/ pe \d.*/, ''),
-    'Review Atlas\nCând: săptămânile 13-14 (11-24 ianuarie 2027)\nUnde: main office\nPunctaj: 10\nTeams of two at most.\nsalvat',
+    'Atlas: review\nCând: săptămânile 13-14 (11-24 ianuarie 2027)\nUnde: main office\nPunctaj: 10\nTeams of two at most.\nsalvat',
   );
   assert.match(ask('cand e delta training pentru 102'), /marți, 12 ianuarie 2027, ora 13:30 \(grupa 102\)/);
   assert.match(ask('when is the delta training for 102'), /Tuesday, 12 January 2027, 13:30 \(group 102\)/);
@@ -108,14 +108,14 @@ test('answer: the same question in two languages gets the same facts in each', (
 
 test('answer: "report 2" is one report, "reports" are all of them, and past ones only show when nothing else is left', () => {
   const { titles, ask } = setup();
-  assert.deepEqual(titles('when was the orion report 2'), ['Report 2 Orion (past)']);
-  assert.deepEqual(titles('orion reports'), ['Report 3 Orion']);
+  assert.deepEqual(titles('when was the orion report 2'), ['Orion: report 2 (past)']);
+  assert.deepEqual(titles('orion reports'), ['Orion: report 3']);
   assert.match(ask('when is the orion report 3'), /not confirmed, saved/);
 });
 
 test('answer: says what it does not know before showing what is close', () => {
   const { ask } = setup();
-  assert.match(ask('when is the orion exam'), /^Nothing is saved about exam\. What I know about Orion:\n\nReport 3 Orion/);
+  assert.match(ask('when is the orion exam'), /^Nothing is saved about exam\. What I know about Orion:\n\nOrion: report 3/);
   assert.match(ask('cand e orion report 5'), /^Nu am nimic salvat despre report 5\. Ce știu despre Orion:/);
 });
 
@@ -125,35 +125,35 @@ test('answer: a group sees its own times and what is meant for it', () => {
   assert.match(out, /13:30/);
   assert.doesNotMatch(out, /12:00/);
   assert.match(ask('delta training 101/2'), /12:00/); // a part of a group has the times of the group
-  assert.deepEqual(titles('atlas workshop 102/1'), ['Workshop Atlas']);
-  assert.deepEqual(titles('atlas workshop 102'), ['Workshop Atlas']); // and the group has to know about its parts
-  assert.ok(!titles('atlas workshop 101').includes('Workshop Atlas'));
+  assert.deepEqual(titles('atlas workshop 102/1'), ['Atlas: workshop']);
+  assert.deepEqual(titles('atlas workshop 102'), ['Atlas: workshop']); // and the group has to know about its parts
+  assert.ok(!titles('atlas workshop 101').includes('Atlas: workshop'));
 });
 
 test('answer: a day or a week, by name and by number, in Romanian and in English', () => {
   const { ask, titles } = setup();
   for (const q of ['what is on in week 13', 'ce avem in saptamana 13']) {
-    assert.deepEqual(titles(q).sort(), ['Meeting Atlas', 'Plan Delta', 'Report 3 Orion', 'Review Atlas', 'Training Delta'], q);
+    assert.deepEqual(titles(q).sort(), ['Atlas: meeting', 'Atlas: review', 'Delta: plan', 'Delta: training', 'Orion: report 3'], q);
   }
   assert.equal(ask('what is tomorrow'), 'Nothing is saved for 19 December.');
   assert.equal(ask('ce e maine'), 'Nu am nimic salvat pentru 19 decembrie.');
-  assert.deepEqual(titles('anything tomorrow?', '2027-01-11'), ['Training Delta', 'Review Atlas', 'Report 3 Orion']); // what has an hour comes first
-  for (const q of ['what is on thursday', 'ce e joi']) assert.deepEqual(titles(q, '2027-01-11').sort(), ['Meeting Atlas', 'Report 3 Orion', 'Review Atlas'], q);
-  assert.match(ask('atlas thursday'), /^Nothing is saved about Atlas for 24 December\. What I know about Atlas:\n\nMeeting Atlas/); // no meeting in the break
+  assert.deepEqual(titles('anything tomorrow?', '2027-01-11'), ['Delta: training', 'Atlas: review', 'Orion: report 3']); // what has an hour comes first
+  for (const q of ['what is on thursday', 'ce e joi']) assert.deepEqual(titles(q, '2027-01-11').sort(), ['Atlas: meeting', 'Atlas: review', 'Orion: report 3'], q);
+  assert.match(ask('atlas thursday'), /^Nothing is saved about Atlas for 24 December\. What I know about Atlas:\n\nAtlas: meeting/); // no meeting in the break
   assert.equal(ask('next week'), 'Nothing is saved for 21-27 December.');
   assert.equal(ask('saptamana viitoare'), 'Nu am nimic salvat pentru 21-27 decembrie.');
 });
 
 test('answer: deadlines, links and free text', () => {
   const { ask, titles } = setup();
-  assert.deepEqual(titles('what deadlines are there'), ['Plan Delta']);
+  assert.deepEqual(titles('what deadlines are there'), ['Delta: plan']);
   assert.match(ask('where are the shared files?'), /Shared files: https:\/\/example\.org\/shared_files\n/);
-  assert.deepEqual(titles('what is in B30'), ['Meeting Atlas']);
+  assert.deepEqual(titles('what is in B30'), ['Atlas: meeting']);
 });
 
 test('answer: a name that is also a word counts only in capitals', () => {
   const { ask, titles } = setup();
-  assert.deepEqual(titles('is there parking in LA?'), ['Parking LA']);
+  assert.deepEqual(titles('is there parking in LA?'), ['LA: parking']);
   assert.equal(ask('merg la munte'), undefined);
   assert.equal(ask('LAMA'), undefined);
 });
@@ -166,10 +166,10 @@ test('answer: nothing known, nothing said', () => {
 test('answer: a cancelled entry is shown as cancelled, a retired or expired one is not shown', () => {
   const { ask, save, titles } = setup();
   save('cancel delta/training\nnote: Moved to spring.');
-  assert.match(ask('when is the delta training'), /^Training Delta - CANCELLED\n[\s\S]*Moved to spring\./);
+  assert.match(ask('when is the delta training'), /^Delta: training - CANCELLED\n[\s\S]*Moved to spring\./);
   save('retire delta/training');
-  assert.deepEqual(titles('delta'), ['Plan Delta']);
-  assert.equal(titles('atlas workshop 102/1', '2027-01-11').includes('Workshop Atlas'), false); // after its `until`
+  assert.deepEqual(titles('delta'), ['Delta: plan']);
+  assert.equal(titles('atlas workshop 102/1', '2027-01-11').includes('Atlas: workshop'), false); // after its `until`
 });
 
 test('answer: a subject with nothing of its own shows what it is linked to', () => {

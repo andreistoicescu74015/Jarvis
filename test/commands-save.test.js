@@ -15,9 +15,9 @@ function setup(opts = {}) {
 
 test('save: preview, confirmation, question, undo', async () => {
   const { store, say } = setup();
-  assert.match(await say('JARVIS Save!\nadd atlas/invoice\nkind: deadline\ntext: Sent by email.'), /1\. Add to Invoice Atlas[\s\S]*jarvis yes/);
+  assert.match(await say('JARVIS Save!\nadd atlas/invoice\nkind: deadline\ntext: Sent by email.'), /1\. Add to Atlas: invoice[\s\S]*jarvis yes/);
   assert.doesNotMatch(await say('jarvis atlas invoice', 'guest'), /email/);
-  assert.match(await say('jarvis Yes!'), /^Saved: Invoice Atlas added\.\njarvis undo takes it back\.$/);
+  assert.match(await say('jarvis Yes!'), /^Saved: Atlas: invoice added\.\njarvis undo takes it back\.$/);
   assert.match(await say('jarvis where is the atlas invoice?', 'guest'), /Sent by email/);
   assert.match(await say('jarvis undo'), /Took back the last save:\nadd atlas\/invoice/);
   assert.equal(store.kb.heads().length, 0);
@@ -70,7 +70,7 @@ test('list: entries with their numbers, one subject, one history', async () => {
 test('list: a long list shows the newest', async () => {
   const { store, say } = setup();
   await say(`jarvis save\n${Array.from({ length: 25 }, (_, n) => `add s${n}/info\ntext: t${n}`).join('\n\n')}`);
-  assert.match(await say('jarvis yes'), /^Saved 25 changes:\n- Info S0 added\n[\s\S]*and 20 more/);
+  assert.match(await say('jarvis yes'), /^Saved 25 changes:\n- S0: info added\n[\s\S]*and 20 more/);
   const out = await say('jarvis list');
   assert.match(out, /The newest 20\. For the others, ask for a subject with jarvis list <subject>: s0, s1, s10/);
   assert.match(out, /- #25 /);
@@ -90,7 +90,7 @@ test('weeks: numbered after a confirmation, shown, and taken back', async () => 
   await say('jarvis save\nadd atlas/review\nwhen: week 13-14');
   await say('jarvis yes');
   const moves = await say('jarvis weeks 22.02.2027 14'); // the entries of the old weeks move with them
-  assert.match(moves, /these move with them:\n {3}#1, Review Atlas: weeks 13-14 \(17-30 May 2027\) \(was: weeks 13-14 \(11-24 January 2027\)\)/);
+  assert.match(moves, /these move with them:\n {3}#1, Atlas: review: weeks 13-14 \(17-30 May 2027\) \(was: weeks 13-14 \(11-24 January 2027\)\)/);
   await say('jarvis yes');
   assert.match(await say('jarvis undo'), /Took back the last save:\nweeks 22\.02\.2027 14/);
   assert.equal(store.kb.calendar().weeks[12].monday, '2027-01-11');
@@ -183,7 +183,7 @@ test('plain words: become statements, are shown with them, and wait for yes', as
   const { ask, asked } = fakeModel({ changes: [{ ...NOTHING, verb: 'add', target: 'atlas/invoice', text: 'Sent by *email*, see a_b.' }], questions: ['By when?'] });
   const { store, say } = setup({ ask });
   const out = await say('jarvis save the atlas invoices are sent by email');
-  assert.match(out, /^1\. Add to Invoice Atlas[\s\S]*jarvis yes[\s\S]*I am not sure about this:\n- By when\?/);
+  assert.match(out, /^1\. Add to Atlas: invoice[\s\S]*jarvis yes[\s\S]*I am not sure about this:\n- By when\?/);
   assert.ok(out.endsWith('send them after jarvis save:\nadd atlas/invoice\ntext: Sent by *email*, see a_b.')); // can be copied as it is
   assert.equal(asked[0].prompt, 'the atlas invoices are sent by email');
   assert.equal(store.kb.heads().length, 0);
@@ -202,7 +202,7 @@ test('plain words: `yes` never saves something older than the last answer', asyn
 
   await say('jarvis save the meeting is on friday');
   assert.match(await say('jarvis save the report is second'), /The change you had not confirmed is dropped\./);
-  assert.match(await say('jarvis yes'), /^Saved: Report Atlas added/); // and it says which one
+  assert.match(await say('jarvis yes'), /^Saved: Atlas: report added/); // and it says which one
   store.close();
 });
 
@@ -222,7 +222,7 @@ test('plain words: an answer that cannot be read is asked for once more', async 
   const good = { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/invoice', text: 'x' }], questions: [] };
   const { ask, asked } = fakeModel(bad, good, bad, bad, good);
   const { store, say } = setup({ ask });
-  assert.match(await say('jarvis save the invoices'), /Add to Invoice Atlas/);
+  assert.match(await say('jarvis save the invoices'), /Add to Atlas: invoice/);
   assert.match(await say('jarvis save the invoices'), /I could not turn that into a change/);
   assert.equal(asked.length, 4);
   store.close();
@@ -249,7 +249,7 @@ test('plain words: without a model, or with one that does not answer, the admin 
 
 test('save: a change sent back inside the block it was shown in', async () => {
   const { store, say } = setup();
-  assert.match(await say('jarvis save\nTo correct it:\n```add atlas/invoice\ntext: x```'), /Add to Invoice Atlas/);
+  assert.match(await say('jarvis save\nTo correct it:\n```add atlas/invoice\ntext: x```'), /Add to Atlas: invoice/);
   store.close();
 });
 
@@ -258,6 +258,6 @@ test('save: a change without `save` in front is not answered as a question', asy
   await say('jarvis save\nadd atlas/meeting\ntext: x');
   await say('jarvis yes');
   assert.match(await say('jarvis cancel atlas/meeting'), /^To change what is saved, start with jarvis save, such as jarvis save cancel atlas\/meeting\.$/);
-  assert.match(await say('jarvis cancel atlas/meeting', 'guest'), /Meeting Atlas/); // for others it is a question
+  assert.match(await say('jarvis cancel atlas/meeting', 'guest'), /Atlas: meeting/); // for others it is a question
   store.close();
 });

@@ -1,9 +1,4 @@
-import { fold } from './fold.js';
-
-/**
- * Names for the nodes an admin creates by typing a key. `atlas/report-2` becomes "Report 2 Atlas", so an
- * entry never has to define its subject first.
- */
+import { fold, toKey } from './fold.js';
 
 /**
  * Things people ask about by kind, each with its names in English and in Romanian. They mean the same in a
@@ -38,23 +33,24 @@ export const KINDS = [
 // Keys have no diacritics; these are the usual words that need them back.
 const SPELLED = { sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', factura: 'factură', pregatire: 'pregătire', informatii: 'informații' };
 
-// A name up to this length is read as an acronym (HR, IT); a longer one is a word.
-const ACRONYM_MAX = 4;
-
 /** A key segment as it is read: 'sedinta-noua' is 'ședință noua'. */
 export const spelled = (segment) => segment.split('-').map((w) => SPELLED[w] ?? w).join(' ');
-const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const top = (segment) => (segment.length <= ACRONYM_MAX ? segment.toUpperCase() : capital(spelled(segment)));
 
 /**
+ * What a reader sees for a key: the subject, then what it is about, as in "Atlas: ședință săptămânală". It is
+ * made when the key is first used, from what the admin typed.
+ *
  * @param {string} key
- * @returns {{ key: string, kind: import('./types.js').NodeKind, label: string }}
+ * @param {{ typed?: string, parent?: string }} [opts]  `typed`: the target as written, with its capitals and
+ *   diacritics. `parent`: the label of the key this one extends.
+ * @returns {string}
  */
-export function describeKey(key) {
-  const [first, ...rest] = key.split('/');
-  if (!rest.length) return { key, kind: 'subject', label: top(first) };
-  const kind = KINDS.some((names) => names.includes(rest[0].split('-')[0])) ? 'activity' : 'topic';
-  return { key, kind, label: `${capital(rest.map(spelled).join(' '))} ${top(first)}` };
+export function labelFor(key, { typed = key, parent } = {}) {
+  const depth = key.split('/').length;
+  const written = typed.split('/').at(-1).trim();
+  const name = toKey(written) === written ? spelled(written) : written;
+  if (depth === 1) return name.length <= 2 ? name.toUpperCase() : name.charAt(0).toUpperCase() + name.slice(1);
+  return `${parent ?? labelFor(key.split('/').slice(0, -1).join('/'))}: ${name}`;
 }
 
 // Short words that could also be the name of a subject: "LA" and "IT" may be one, "la" and "it" are not.

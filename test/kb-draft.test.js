@@ -29,7 +29,7 @@ test('draft: every field becomes the line an admin would have typed', () => {
   });
   assert.equal(
     read([all, change({ verb: 'alias', target: 'atlas', to: ['New Office'] }), change({ verb: 'link', target: 'atlas', to: ['Orion'] })]).source,
-    `add atlas/sedinta
+    `add Atlas/Ședință
 kind: event
 when: mon 11.01.2027 10:00-12:00 (101)
 when: week 13

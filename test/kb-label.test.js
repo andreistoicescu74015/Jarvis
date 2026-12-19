@@ -1,17 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeKey, isEverydayWord } from '../src/kb/label.js';
+import { isEverydayWord, labelFor } from '../src/kb/label.js';
 
-test('describeKey: names a node from the key an admin typed', () => {
+test('labelFor: the subject, then what it is about, as the admin wrote them', () => {
   const cases = [
-    ['hr', 'subject', 'HR'],
-    ['atlas', 'subject', 'Atlas'],
-    ['atlas/report-2', 'activity', 'Report 2 Atlas'],
-    ['atlas/sedinta', 'activity', 'Ședință Atlas'],
-    ['hr/cleaning', 'topic', 'Cleaning HR'],
-    ['atlas/plan/draft', 'activity', 'Plan draft Atlas'],
+    ['hr', undefined, 'HR'],
+    ['atlas', undefined, 'Atlas'],
+    ['atlas/report-2', undefined, 'Atlas: report 2'],
+    ['atlas/sedinta', undefined, 'Atlas: ședință'], // the usual words get their diacritics back
+    ['atlas/sedinta-saptamanala', 'ședință săptămânală', 'Atlas: ședință săptămânală'],
+    ['resurse-umane', 'Resurse Umane', 'Resurse Umane'],
+    ['room', undefined, 'Room'],
+    ['atlas/plan/draft', undefined, 'Atlas: plan: draft'],
   ];
-  for (const [key, kind, label] of cases) assert.deepEqual(describeKey(key), { key, kind, label });
+  for (const [key, typed, label] of cases) assert.equal(labelFor(key, { typed }), label, key);
+  assert.equal(labelFor('atlas/plan', { parent: 'The Atlas project' }), 'The Atlas project: plan');
 });
 
 test('isEverydayWord: a name that is also a common word, however it is typed', () => {

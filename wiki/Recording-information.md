@@ -14,7 +14,7 @@ A language model reads these messages, and it can misunderstand. Nothing is save
 
 ## Keys and numbers
 
-The information is kept as entries. An entry is one thing to know, such as a meeting or a deadline, and is stored under a key, such as `atlas/meeting` or `atlas/report-2`: first the subject, then what it is about. A key is created the first time an admin uses it. Upper case and diacritics do not matter, and a space becomes a dash, so `Atlas/Report 2` is the same key as `atlas/report-2`.
+The information is kept as entries. An entry is one thing to know, such as a meeting or a deadline, and is stored under a key, such as `atlas/meeting` or `atlas/report-2`: first the subject, then what it is about. A key is created the first time an admin uses it. Upper case and diacritics do not matter, and a space becomes a dash, so `Atlas/Report 2` is the same key as `atlas/report-2`. Answers show a subject and what it is about the way they were written the first time, such as "Atlas: Report 2".
 
 An entry has a number, such as `#12`, and keeps all its versions. A subject can have more names: with `alias atlas` and `to: new office`, both work everywhere.
 
