@@ -36,7 +36,7 @@ test('auth-store: listIds enumerates one key type, through the cache wrapper too
   const store = createStore({ path: ':memory:' });
   const a = createSqliteAuthState(store);
   await a.state.keys.set({
-    'message-secret': { m1: { secret: Buffer.from([1]) }, m2: { secret: Buffer.from([2]) } },
+    'session-memory': { m1: { secret: Buffer.from([1]) }, m2: { secret: Buffer.from([2]) } },
     'sender-key': { 'g1::u1::0': { k: 1 } },
     'sender-key-memory': { g1: { u1: true } },
     session: { 'u1.0': { s: 1 } },
@@ -47,7 +47,7 @@ test('auth-store: listIds enumerates one key type, through the cache wrapper too
     for await (const id of a.state.keys.listIds(type)) out.push(id);
     return out.sort();
   };
-  assert.deepEqual(await ids('message-secret'), ['m1', 'm2']);
+  assert.deepEqual(await ids('session-memory'), ['m1', 'm2']);
   assert.deepEqual(await ids('sender-key'), ['g1::u1::0']); // not the sender-key-memory record
   assert.deepEqual(await ids('sender-key-memory'), ['g1']);
   assert.deepEqual(await ids('pre-key'), []);
@@ -61,5 +61,15 @@ test('auth-store: clear() wipes the persisted namespace', () => {
   assert.ok(store.scoped('wa-auth').list().length > 0);
   a.clear();
   assert.equal(store.scoped('wa-auth').list().length, 0);
+  store.close();
+});
+
+test('auth-store: keeps no record of who wrote where', async () => {
+  const store = createStore({ path: ':memory:' });
+  store.scoped('wa-auth').set('message-secret-old', '"x"');
+  const { state } = createSqliteAuthState(store);
+  await state.keys.set({ 'message-secret': { 'g@g.us_1@lid_ID': { secret: 'x' } }, session: { a: { b: 1 } } });
+  const kept = store.scoped('wa-auth').list().map((e) => e.key);
+  assert.deepEqual(kept.filter((k) => k !== 'creds'), ['session-a']);
   store.close();
 });

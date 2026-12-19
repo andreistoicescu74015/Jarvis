@@ -25,7 +25,9 @@ Everyone else can ask questions and use the read-only commands. Being an admin o
 nothing.
 
 While Jarvis has no owner, the first person to send it `jarvis admin claim` in a private chat becomes the
-owner. Set `JARVIS_OWNER` before you pair the account to close that window.
+owner. Set `JARVIS_OWNER` before you pair the account to close that window. The owner is recognized by the phone
+number in that setting, so change the setting before you give up the number. An admin is recognized by the
+WhatsApp account, which a new holder of the number does not have.
 
 ## Who can read the information
 
@@ -54,11 +56,12 @@ only become a change that the admin has to confirm. Without the token Jarvis con
 By default Jarvis keeps its state in the `data/` directory, which is the `jarvis-data` volume under
 Docker:
 
-- `wa-auth.db` is the WhatsApp session: the keys of the linked device. Whoever copies it can connect
+- `wa-auth.db` is the WhatsApp session: the keys of the linked device, and the ids of the people and groups it
+  has exchanged keys with. It holds no messages. Whoever copies it can connect
   as the bot's number, receive its messages and send messages as it, until the linked device is
   removed in WhatsApp on the phone.
 - `jarvis.db` holds the app data: the information with its earlier versions and who wrote each one,
-  the owner and the admins, and the WhatsApp ids and phone numbers of the people Jarvis has seen.
+  the owner and the admins, and the WhatsApp ids and phone numbers of the people who have written to Jarvis.
 
 Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, an archive made by
 `scripts/backup.sh`, or the copies a server keeps in `/opt/jarvis/backups` can read both. Restrict access to the host and to the backups, and keep

@@ -1,3 +1,6 @@
+export const HEALTH_FILE = 'data/health';
+export const MAX_AGE_MS = 120_000;
+
 /**
  * Liveness heartbeat shared by the running bot (which writes it) and the container HEALTHCHECK
  * (which reads it). While connected to WhatsApp, the composition root writes the current epoch ms

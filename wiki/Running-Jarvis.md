@@ -21,6 +21,7 @@ cp .env.example .env
 | `JARVIS_OWNER` | empty | The phone number of the [owner](Using-Jarvis#roles), with its country code. |
 | `TZ` | `Europe/Bucharest` | The time zone that decides which day is today, also used in the log. |
 | `COPILOT_GITHUB_TOKEN` | empty | Turns on [plain language for admins](#plain-language-for-admins). |
+| `JARVIS_COPILOT_MODEL` | `auto` | The model Copilot uses. |
 | `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
 | `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |
 
@@ -90,7 +91,6 @@ The service uses `restart: on-failure`: Docker starts the container again only w
 | `docker compose stop` or `down`, or `jarvis shutdown` | 0 | Stays down. |
 | `jarvis restart` or `jarvis reset all` | 1 | Restarts. |
 | `jarvis logout` | 1 | Deletes the session, restarts and prints a new QR code. |
-| The connection was lost and ten reconnects failed | 1 | Restarts. |
 | The device was unlinked on the phone, or WhatsApp rejected the pairing | 1 | Deletes the session, restarts and prints a new QR code. |
 | An unexpected error | 1 | Restarts. |
 | The process went over the 512 MB memory limit | 137 | Restarts. |
@@ -116,12 +116,12 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 ### The bot does not answer
 
 - The message has to start with `jarvis` or with a mention of the bot, in private chats too.
-- A message sent while the bot was disconnected is never answered. Send it again.
+- A message sent while the bot was away for more than five minutes is not answered. Send it again.
+- Ten messages a minute are answered for one person, and thirty for one chat. The log says when more arrive.
 - A reply that could not be sent leaves a line with `wa: send failed` in the log.
 
 ### Senders do not see that their message was read
 
-- `JARVIS_READ_RECEIPTS` has to be `on`, which is the default.
 - If the log has a line with `could not verify/repair read-receipts privacy`, turn on read receipts in the privacy settings of WhatsApp on the phone.
 - The account needs a profile name, because Baileys does not report an unnamed account as online. Jarvis sets one, but this can fail right after pairing. In that case set the name on the phone and restart the bot.
 

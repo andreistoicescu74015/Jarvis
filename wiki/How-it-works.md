@@ -9,7 +9,7 @@ Jarvis is a program that is logged in to WhatsApp as a linked device, the way Wh
 
 Jarvis waits a moment, marks the message as read and shows that it is typing before it answers. Answers leave one at a time, with a pause between them.
 
-A message sent while Jarvis is disconnected is not answered later.
+After a short interruption, such as an update, Jarvis answers what was sent in the last five minutes. Older messages stay without an answer. It answers at most ten messages a minute from one person and thirty in one chat, so that nobody can keep it busy for everybody else.
 
 ## How it finds an answer
 
@@ -40,7 +40,7 @@ An admin writes a change in plain words or as a few short lines. Plain words go 
 
 Two files on the machine Jarvis runs on:
 
-- `jarvis.db`: the information, the owner and the admins, and the pairs of WhatsApp ids of the people Jarvis has seen. WhatsApp knows a person by a phone number and by a second id, and Jarvis needs both to recognize the same person.
+- `jarvis.db`: the information, the owner and the admins, and the pairs of WhatsApp ids of the people who have written to Jarvis. WhatsApp knows a person by a phone number and by a second id, and Jarvis needs both to recognize the same person.
 - `wa-auth.db`: the WhatsApp session. Whoever has this file can connect as Jarvis's account.
 
 Jarvis does not store the questions it gets. The files are not encrypted.

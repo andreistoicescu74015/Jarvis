@@ -29,7 +29,6 @@ import { isQuestionWord, isSmallTalk, languageOf, WORDS } from '../kb/words.js';
  * @property {import('./registry.js').Command[]} commands  Registered commands, for `help`.
  * @property {(text: string) => void} reply                Queue a line to send back.
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
- * @property {(token: string) => boolean} [forgetIdentity]  Drop a person's stored LID<->PN mapping (identity repair; platform capability).
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
  * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
  * @property {{ kb: object, editor: { propose: (text: string) => object, proposeCalendar: (calendar: object, source: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[], unreachable?: boolean }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
@@ -44,13 +43,13 @@ import { isQuestionWord, isSmallTalk, languageOf, WORDS } from '../kb/words.js';
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, forgetIdentity?: (token: string) => boolean, ask?: ReturnType<import('../ai/copilot.js').createCopilot> }} [opts]
+ * @param {{ owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, locked?: boolean, accountOf?: (id: string) => string, ask?: ReturnType<import('../ai/copilot.js').createCopilot> }} [opts]
  *   `owner` is the one from the environment; without it the first `admin claim` takes the role. `ask` is the
  *   language model, which only the plain language of an admin reaches.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { owner = '', store, log = nullLogger, match, lifecycle, resolveUser, forgetIdentity, ask } = {}) {
-  const admins = createAdmins({ owner, match: match ?? sameUser, store });
+export function createDispatcher(registry, { owner = '', locked = false, store, log = nullLogger, match, accountOf, lifecycle, resolveUser, ask } = {}) {
+  const admins = createAdmins({ owner, locked, match: match ?? sameUser, accountOf, store });
   if (!admins.hasOwner()) log.warn('no owner yet: the first person to send `admin claim` in a private chat becomes the owner');
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
   const kb = store?.kb;
@@ -149,9 +148,6 @@ export function createDispatcher(registry, { owner = '', store, log = nullLogger
             }
           : undefined,
         resolveUser: canon,
-        // Identity repair (the `whoami forget` escape hatch): drop a person's stored LID<->PN mapping
-        // so it re-learns fresh. Platform capability - absent where there is no identity store.
-        forgetIdentity: forgetIdentity ?? undefined,
         isSelf,
         log,
         // Done after the reply is sent, or nobody would hear that it was understood.
@@ -164,7 +160,7 @@ export function createDispatcher(registry, { owner = '', store, log = nullLogger
       } catch (err) {
         // The reason stays in the log, because it could leak internals. That it failed is said, because
         // silence after `yes` reads as saved.
-        log.error(`command "${command}" failed`, { error: err?.message ?? String(err), sender, level });
+        log.error(`command "${command}" failed`, { error: err?.message ?? String(err), level });
         return 'Something went wrong with that, and nothing was changed. The log on the server has the reason.';
       }
       return replies.length ? replies.join('\n') : undefined;

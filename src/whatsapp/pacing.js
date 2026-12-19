@@ -56,3 +56,23 @@ export function typingDelayMs(textLength, { perCharMs = 50, maxMs = 2500 } = {})
   const cap = Math.max(0, Number(maxMs) || 0);
   return Math.min(cap, Math.floor(len * per));
 }
+
+/**
+ * How many messages a minute are answered for one person or one chat.
+ *
+ * @param {{ perMinute: number, now?: () => number }} opts
+ * @returns {{ allow: (key: string) => boolean }}
+ */
+export function createBudget({ perMinute, now = () => Date.now() }) {
+  const seen = new Map(); // key -> times of the last minute
+  return {
+    allow(key) {
+      const since = now() - 60_000;
+      for (const [k, times] of seen) if (times.at(-1) <= since) seen.delete(k);
+      const times = (seen.get(key) ?? []).filter((t) => t > since);
+      if (times.length >= perMinute) return false;
+      seen.set(key, [...times, now()]);
+      return true;
+    },
+  };
+}
