@@ -75,7 +75,8 @@ verb:
 - update: changes or completes an entry that is in the list below.
 - move: only the time or the place of an entry in the list changes.
 - fix: the message says that something was written wrong.
-- cancel: it no longer takes place. Only note may be given.
+- cancel: it no longer takes place at all. Only note may be given.
+- When only one occurrence of a weekly entry is cancelled, moved or otherwise different (this week, next Friday at 12 instead), the entry itself stays as it is: use update with nothing but a note. It says what is different and names the date, such as "not on 12 January". A note is written in the language of the message, so in Romanian for a Romanian message and in English for an English one.
 - retire: the entry should disappear. No field may be given.
 - alias: one more name for a subject. The names go in to, exactly as written.
 - link: connects a subject to others. Their keys go in to.
@@ -137,17 +138,26 @@ function toOp({ verb, target, to, ...c }) {
   return { ...op, verb: verb === 'move' && !isMove ? 'update' : verb, fields };
 }
 
+/** A new day without an hour keeps the hour of the entry: the model forgets it now and then. */
+function keepHours(op, entries) {
+  const old = entries.find((e) => e.lineage === op.target.lineage)?.when ?? [];
+  const same = old.every((s) => s.start === old[0].start && s.end === old[0].end);
+  if (!op.fields.when || !old[0]?.start || !same) return op;
+  const when = op.fields.when.map((s) => ((s.type === 'at' || s.type === 'weekly') && !s.start ? some({ ...s, start: old[0].start, end: old[0].end }) : s));
+  return { ...op, fields: { ...op.fields, when } };
+}
+
 /**
  * The statements a draft stands for, as text. A draft that the parser would not read back as the very same
  * statements is refused: it has a value that is not valid, or one that would change the meaning of the text.
  *
  * @param {{ changes: object[], questions: string[] }} draft  JSON of DRAFT_SCHEMA.
- * @param {{ today: string }} opts
+ * @param {{ today: string, entries?: import('./types.js').Entry[] }} opts  `entries`: what the model was shown.
  * @returns {{ source: string, questions: string[] } | undefined}  `source` is empty when there is no change.
  */
-export function draftToSource(draft, { today }) {
+export function draftToSource(draft, { today, entries = [] }) {
   try {
-    const ops = draft.changes.map(toOp);
+    const ops = draft.changes.map((change) => keepHours(toOp(change), entries));
     const source = ops.map(formatOp).join('\n\n');
     const read = parseStatements(source, { today });
     const same = isDeepStrictEqual(read.ops.map(({ line: _, ...op }) => some(op)), ops.map(some));

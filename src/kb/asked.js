@@ -2,7 +2,7 @@ import { addDays, isDate, weekdayOf } from './calendar.js';
 import { fold } from './fold.js';
 import { isEverydayWord, KINDS } from './label.js';
 import { MONTHS, nearDate, WEEKDAYS } from './when.js';
-import { isQuestionWord } from './words.js';
+import { isQuestionWord, languageOf } from './words.js';
 
 /**
  * What a question asks for, read from its words: a time, groups, the names of subjects, the kinds of thing,
@@ -131,7 +131,7 @@ function readTime(take, today) {
  *   kinds: { name: string, typed: string, number?: string }[],
  *   others: { word: string, typed: string, named: boolean }[],
  * }} `others`: the words that mean something and are none of the rest. `named`: it stands where the name of a
- *   subject would, as "chemistry" in "the chemistry exam".
+ *   subject would, as "chemistry" in "the chemistry exam". In Romanian the name comes after: "examenul chimie".
  */
 export function readQuestion(question, { today, names: subjects, kinds, groups: inUse }) {
   const text = fold(question);
@@ -197,12 +197,13 @@ export function readQuestion(question, { today, names: subjects, kinds, groups: 
   for (const { at, size } of asked) use(at, size);
 
   const isKind = (n) => asked.some((k) => k.at === n);
+  const nameIsAfter = languageOf(question) === 'ro';
   const others = [...tokens.entries()]
     .filter(([n, { word }]) => !used.has(n) && !isQuestionWord(word) && !isEverydayWord(word) && word.length > 1 && (!/^\d+$/.test(word) || isPlace(n)))
     .map(([n, { word }]) => ({
       word,
       typed: typed[n],
-      named: /^(?:la|de|din|pentru|despre|for|of|about)$/.test(tokens[n - 1]?.word ?? '') || isKind(n + 1),
+      named: /^(?:la|de|din|pentru|despre|for|of|about)$/.test(tokens[n - 1]?.word ?? '') || isKind(n + 1) || (nameIsAfter && isKind(n - 1)),
     }));
   return { time, deadlines, groups, about: [...about], kinds: asked.map(({ name, typed: t, number }) => ({ name, typed: t, number })), others };
 }
