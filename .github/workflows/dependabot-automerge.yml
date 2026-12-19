@@ -1,7 +1,8 @@
 name: Dependabot auto-merge
 
-# Turns on auto-merge for Dependabot patch updates. The merge still waits for every required
-# check. Updates that touch baileys always need a human review.
+# Turns on auto-merge for Dependabot patch updates of development tools. The merge still waits for every
+# required check. What runs on a server, next to the WhatsApp session, and the actions that build it are
+# merged by a person, because a server installs whatever is merged.
 on:
   pull_request:
 
@@ -22,7 +23,8 @@ jobs:
       - name: Enable auto-merge for patch updates
         if: >-
           steps.metadata.outputs.update-type == 'version-update:semver-patch' &&
-          !contains(steps.metadata.outputs.dependency-names, 'baileys')
+          steps.metadata.outputs.dependency-type == 'direct:development' &&
+          steps.metadata.outputs.package-ecosystem == 'npm_and_yarn'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}

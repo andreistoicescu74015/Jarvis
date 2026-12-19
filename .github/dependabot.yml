@@ -10,13 +10,18 @@ updates:
       prefix: fix
       prefix-development: chore
       include: scope
-    # Minor and patch updates share one pull request; each major update gets its own.
+    # Minor and patch updates share one pull request for what runs on a server and one for the tools; each
+    # major update gets its own.
     groups:
-      npm-minor-patch:
-        patterns: ["*"]
+      npm-production:
+        dependency-type: production
         update-types: [minor, patch]
-    # Wait two weeks after a major release before proposing it.
+      npm-development:
+        dependency-type: development
+        update-types: [minor, patch]
+    # A release that turns out to be broken or hostile is usually found within days.
     cooldown:
+      default-days: 7
       semver-major-days: 14
 
   - package-ecosystem: github-actions
@@ -26,6 +31,8 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: docker
     directory: /

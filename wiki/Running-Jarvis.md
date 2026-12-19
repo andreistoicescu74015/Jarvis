@@ -76,11 +76,7 @@ Docker keeps at most three log files of 10 MB each.
 
 ## Health check
 
-While it is connected to WhatsApp, the bot writes the current time to `data/health` every 20 seconds. Every 30 seconds Docker runs `src/health-check.js`, which fails when that time is missing or older than two minutes. After three failures in a row `docker compose ps` shows the container as `unhealthy`.
-
-A container that waits for its first pairing also becomes `unhealthy`, because only the first 90 seconds are exempt. It becomes `healthy` after the scan.
-
-Docker does not restart an unhealthy container. The bot handles lost connections itself, as the next section describes.
+The container is `healthy` while the bot is connected to WhatsApp, and `unhealthy` after about two minutes without a connection, so also while it waits for its first pairing. Docker does not restart an unhealthy container: the bot connects again by itself, and waits longer between its attempts the longer the trouble lasts.
 
 ## Restarts
 

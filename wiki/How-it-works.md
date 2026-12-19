@@ -22,15 +22,15 @@ Jarvis compares the words of the question with the entries. It looks for:
 - a group number
 - a day, a week or a month, such as "tomorrow", "21 December", "Thursday", "week 13" or "in January"
 
-It then shows the entries that fit, as they were written, with the day each one was recorded. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing you asked, it says so before it shows anything else about the subject.
+It then shows the entries that fit, as they were written, with the day each one was saved. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing you asked, it says so before it shows anything else about the subject.
 
 No language model takes part in answering. The same question always gets the same answer, and Jarvis cannot make one up.
 
 ## One set of data
 
-All chats share the same information and the same roles. What an admin records in a private chat is the answer in every group.
+All chats share the same information and the same roles. What an admin saves in a private chat is the answer in every group.
 
-Anyone who can write to Jarvis can ask about everything that is recorded. Do not record what should not reach all of them.
+Anyone who can write to Jarvis can ask about everything that is saved. Do not save what should not reach all of them.
 
 ## Changes
 
@@ -38,16 +38,11 @@ An admin writes a change in plain words or as a few short lines. Plain words go 
 
 ## What is stored, and where
 
-Two files on the machine Jarvis runs on:
+Everything is in two files on the machine Jarvis runs on: one with the information and the roles, one with the WhatsApp session. Jarvis does not store the questions it gets. The files are not encrypted.
 
-- `jarvis.db`: the information, the owner and the admins, and the pairs of WhatsApp ids of the people who have written to Jarvis. WhatsApp knows a person by a phone number and by a second id, and Jarvis needs both to recognize the same person.
-- `wa-auth.db`: the WhatsApp session. Whoever has this file can connect as Jarvis's account.
-
-Jarvis does not store the questions it gets. The files are not encrypted.
-
-Nothing leaves the machine except the messages to WhatsApp and, if the owner has set up GitHub Copilot, the changes that admins write in plain words. [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) has the details.
+Nothing leaves the machine except the messages to WhatsApp and, if the owner has set up GitHub Copilot, the changes that admins write in plain words. [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) lists exactly what is stored and sent.
 
 ## Limits
 
 - Jarvis is not an official WhatsApp client. WhatsApp can ban accounts that use one, so run it on a separate account.
-- It understands questions by the words in them. If it does not find something that is recorded, ask with the name of the subject, or ask an admin to add another name for it.
+- It understands questions by the words in them. If it does not find something that is saved, ask with the name of the subject, or ask an admin to add another name for it.

@@ -13,7 +13,7 @@ const holds = (numRuns, ...args) => fc.assert(fc.property(...args), { numRuns })
 // --- markup ---
 
 const ZWSP = '\u200b';
-const SENTINELS = ['\x01', '\x02', '\x03', '\x04', '\x05'];
+const SENTINELS = ['\x01', '\x02', '\x04', '\x05'];
 const MARKERS = ['*', '_', '~', '`', '```'];
 
 const userText = fc.string({

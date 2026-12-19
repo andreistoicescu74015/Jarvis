@@ -2,7 +2,8 @@ import { createInterface } from 'node:readline';
 import { toPlain } from '../core/format.js';
 
 /**
- * CLI adapter: each stdin line becomes an inbound message; replies go to stdout.
+ * CLI adapter: each stdin line becomes an inbound message; replies go to stdout. A typed `\n` is a line break,
+ * because a change in the fixed form has several lines.
  * A dependency-free dev/test harness implementing the Adapter contract. Inbound
  * lines are handled one at a time (serialized) so replies stay ordered.
  *
@@ -20,7 +21,7 @@ export function createCliAdapter({ input = process.stdin, output = process.stdou
       let queue = Promise.resolve();
 
       rl.on('line', (line) => {
-        const text = line.trim();
+        const text = line.trim().replaceAll('\\n', '\n');
         if (!text) return;
         queue = queue
           .then(() =>

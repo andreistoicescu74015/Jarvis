@@ -23,7 +23,7 @@ How Jarvis chooses what to show:
 ## Roles
 
 - The owner can run every command, and is the only one who can run those in [For the owner](#for-the-owner). There is one owner.
-- An admin records and changes the information.
+- An admin saves and changes the information.
 - Everyone else can ask questions and run the commands in [For everyone](#for-everyone).
 
 The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis. An admin keeps the role after changing the phone number, and the number does not bring the role to its next owner. [Running Jarvis](Running-Jarvis#the-owner) explains how the owner is set.
