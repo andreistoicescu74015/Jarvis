@@ -15,15 +15,17 @@ DIR=/opt/jarvis
 # Asked first, so that the rest runs unattended.
 owner=
 if [ ! -f "$DIR/.env" ]; then
-  read -r -p "Phone number of the owner, with country code (40712345678): " owner </dev/tty
-  owner=${owner//[^0-9]/}
-  [ "${#owner}" -ge 8 ] || { echo "that is not a phone number with its country code" >&2; exit 1; }
+  until [[ $owner =~ ^[1-9][0-9]{7,14}$ ]]; do
+    read -r -p "Your phone number, with the country code (40712345678, not 0712345678): " owner </dev/tty
+    owner=${owner//[^0-9]/}
+    owner=${owner#00}
+  done
 fi
 
 if ! command -v docker >/dev/null; then
   echo "Installing Docker from its own apt repository..."
-  apt-get update -qq
-  apt-get install -y -qq ca-certificates curl
+  apt-get -o DPkg::Lock::Timeout=300 update -qq
+  apt-get -o DPkg::Lock::Timeout=300 install -y -qq ca-certificates curl
   install -m 0755 -d /etc/apt/keyrings
   curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
   chmod a+r /etc/apt/keyrings/docker.asc
@@ -36,37 +38,38 @@ Components: stable
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/docker.asc
 REPO
-  apt-get update -qq
-  apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  apt-get -o DPkg::Lock::Timeout=300 update -qq
+  apt-get -o DPkg::Lock::Timeout=300 install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
 
-install -m 0755 -d "$DIR"
-curl -fsSL "$SOURCE/docker-compose.yml" -o "$DIR/docker-compose.yml"
-curl -fsSL "$SOURCE/deploy/update.sh" -o "$DIR/update.sh"
-curl -fsSL "$SOURCE/scripts/backup.sh" -o "$DIR/backup.sh"
-curl -fsSL "$SOURCE/scripts/restore.sh" -o "$DIR/restore.sh"
-chmod 755 "$DIR"/*.sh
-for unit in jarvis.service jarvis-update.service jarvis-update.timer; do
-  curl -fsSL "$SOURCE/deploy/$unit" -o "/etc/systemd/system/$unit"
+# Everything is downloaded before anything is created, so a download that fails changes nothing.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+for file in .env.example docker-compose.yml deploy/docker-compose.override.yml deploy/update.sh scripts/backup.sh \
+  scripts/restore.sh deploy/jarvis.service deploy/jarvis-update.service deploy/jarvis-update.timer; do
+  curl -fsSL "$SOURCE/$file" -o "$tmp/${file##*/}"
 done
-
+# `install` puts a new file in the place of the old one, so an update.sh that is running reads its own to the end.
+install -m 0755 -d "$DIR"
+install -m 0644 "$tmp"/docker-compose*.yml "$DIR"
+install -m 0755 "$tmp"/*.sh "$DIR"
+install -m 0644 "$tmp"/jarvis* /etc/systemd/system
 if [ ! -f "$DIR/.env" ]; then
   install -m 0600 /dev/null "$DIR/.env"
-  curl -fsSL "$SOURCE/.env.example" | sed "s/^JARVIS_OWNER=.*/JARVIS_OWNER=$owner/" >"$DIR/.env"
-  printf '\n# The image to run; docker-compose.yml reads this.\nJARVIS_IMAGE=ghcr.io/andreistoicescu74015/jarvis:main\n' >>"$DIR/.env"
+  sed "s/^JARVIS_OWNER=.*/JARVIS_OWNER=$owner/" "$tmp/.env.example" >"$DIR/.env"
+  printf '\n# The image to follow; update.sh reads this.\nJARVIS_IMAGE=ghcr.io/andreistoicescu74015/jarvis:main\n' >>"$DIR/.env"
 fi
 
-cd "$DIR"
-docker compose pull
 systemctl daemon-reload
-systemctl enable jarvis.service jarvis-update.timer
-systemctl start jarvis.service jarvis-update.timer # on its own: `enable --now` hides a start that failed
+systemctl reenable jarvis.service jarvis-update.timer # also drops what an older version of a unit was enabled for
+systemctl start jarvis-update.timer
+"$DIR/update.sh" start # with the lock of update.sh, and with the image it has checked
 
 cat <<DONE
 
 Jarvis is running. On the first start it prints a QR code; scan it with the WhatsApp account of the bot:
 
-  sudo docker compose -f $DIR/docker-compose.yml logs -f
+  cd $DIR && sudo docker compose logs -f
 
-Settings are in $DIR/.env. After a change: cd $DIR && sudo docker compose up -d --no-build
+Settings are in $DIR/.env. After a change: sudo $DIR/update.sh start
 DONE

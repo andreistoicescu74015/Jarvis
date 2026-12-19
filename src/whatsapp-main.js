@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { createApp } from './core/app.js';
 import { createRegistry } from './core/registry.js';
 import { createDispatcher } from './core/dispatch.js';
@@ -31,6 +31,8 @@ const identity = createIdentityStore(store);
 // connected to WhatsApp we stamp the current time here on a short interval, so a stale heartbeat
 // (process wedged, or disconnected too long) reports the container unhealthy.
 let connected = false;
+// The one of the last run would make a bot that never connects look healthy, and update.sh would keep it.
+rmSync(HEALTH_FILE, { force: true });
 const writeHeartbeat = () => {
   try {
     writeFileSync(HEALTH_FILE, String(Date.now()));

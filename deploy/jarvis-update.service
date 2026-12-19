@@ -7,3 +7,5 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/opt/jarvis/update.sh
+# A download that hangs would hold the lock, and no later run could start. The next run finishes the work.
+TimeoutStartSec=20min

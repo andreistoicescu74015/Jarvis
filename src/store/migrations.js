@@ -162,6 +162,8 @@ export const MIGRATIONS = [
  */
 export function migrate(db) {
   let version = db.prepare('PRAGMA user_version').get().user_version;
+  // An older version of the bot on the data of a newer one: it would misread what it does not know.
+  if (version > MIGRATIONS.length) throw new Error(`the database is of a newer version of Jarvis (${version}, this one knows ${MIGRATIONS.length})`);
   for (let i = version; i < MIGRATIONS.length; i++) {
     // Each step and its version bump run as one transaction, so a multi-statement migration that
     // fails (or a crash) part-way rolls back cleanly instead of leaving a half-applied schema that

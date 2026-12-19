@@ -1,26 +1,21 @@
 #!/usr/bin/env sh
-# Back up the Jarvis data volume (WhatsApp creds + SQLite databases) to a timestamped tar.gz.
-# The volume lives on one disk, so it is NOT a backup on its own - run this and copy the archive
-# OFF this machine (ideally on a schedule: cron, or Windows Task Scheduler).
+# Copy the data of Jarvis (the WhatsApp session and the database) into a tar.gz, and print its name. Stop the
+# bot first: a copy made during a write can be corrupt. The archive is on the same disk as the data, so copy
+# it to another machine.
 #
-# Usage:   scripts/backup.sh [output-dir]      (default output dir: ./backups)
-# Volume:  override with JARVIS_VOLUME=... if your compose project name is not "jarvis".
+# Usage: scripts/backup.sh [folder], in the folder of docker-compose.yml. The default folder is ./backups.
 set -eu
 
 # Git Bash on Windows would rewrite the container paths below into Windows ones.
 export MSYS_NO_PATHCONV=1
 
-VOLUME="${JARVIS_VOLUME:-jarvis_jarvis-data}"
-OUT_DIR="${1:-./backups}"
-mkdir -p "$OUT_DIR"
-OUT_ABS="$(cd "$OUT_DIR" && pwd)"
-ARCHIVE="jarvis-$(date +%Y%m%d-%H%M%S).tar.gz"
-
-# Read-only mount of the volume; tar its contents into the archive via a throwaway busybox.
-docker run --rm \
-  -v "$VOLUME":/data:ro \
-  -v "$OUT_ABS":/backup \
-  busybox tar czf "/backup/$ARCHIVE" -C /data .
-
-echo "Backed up $VOLUME -> $OUT_DIR/$ARCHIVE"
-echo "Now copy it OFF this machine - a copy on the same disk is not a backup."
+out="${1:-backups}/jarvis-$(date +%Y%m%d-%H%M%S).tar.gz"
+mkdir -p "${1:-backups}"
+umask 077 # the archive holds the WhatsApp session
+trap 'rm -f "$out.part"' EXIT
+# The image of the bot has tar, so nothing else is downloaded. The heartbeat is deleted, not copied: the next
+# start has to write its own before the bot counts as connected.
+docker compose run --rm -T --no-deps --user 0 --entrypoint sh jarvis \
+  -c 'rm -f /app/data/health && tar czf - -C /app/data .' >"$out.part"
+mv "$out.part" "$out"
+echo "$out"

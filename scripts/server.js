@@ -24,19 +24,23 @@ const USAGE = `npm run server <action>
   log *              follow the log, which also shows the QR code for the first pairing
   status             is it connected, what it runs, and what the last updates did
   update *           look for a new image now instead of within five minutes
-  stop *             stop the bot, until it is started again or the server restarts
+  stop *             stop the bot, until it is started again or Docker restarts
   start *            start the bot
   set <name> *       change one setting of the bot, such as COPILOT_GITHUB_TOKEN, and restart it
   backup *           copy the data of the server to backups/ on this computer
   restore <file> *   replace the data of the server with a backup`;
 
-/** A script for `sudo bash` on the server. It holds the lock of update.sh, so the two never overlap. */
+/** A script for `sudo bash` on the server. Whatever stops or starts the bot goes through update.sh, which holds a lock. */
 const asRoot = (script) => `sudo bash -c '
 set -euo pipefail
 cd /opt/jarvis
-exec 9>.lock
-flock 9
 ${script}'`;
+
+/** The bot recognizes nobody by a number without its country code. */
+const OWNER_CHECK = `value=\${value//[^0-9]/}
+value=\${value#00}
+[[ -z $value || $value =~ ^[1-9][0-9]{7,14}$ ]] || { echo "Write the number with its country code, such as 40712345678. Nothing was changed."; exit 1; }
+`;
 
 /**
  * Run a program in this terminal. With `capture` its output is returned instead of shown; without `check`
@@ -76,26 +80,26 @@ export function server([action, argument], { host, run = runHere, say = console.
     // Without sudo: the update service writes the state of the bot to the journal each time it runs.
     status: () => here(`export ${zone}; systemctl list-timers jarvis-update.timer --no-pager | head -2; journalctl -u ${UPDATE} -t update.sh -n 10 --no-pager -o short-iso`),
     update: () => inTerminal(`sudo systemctl start ${UPDATE}; sudo journalctl -u ${UPDATE} -t update.sh -n 5 --no-pager -o cat`),
-    stop: () => inTerminal('cd /opt/jarvis && sudo docker compose stop'),
-    start: () => inTerminal('sudo systemctl start jarvis.service'),
+    stop: () => inTerminal('sudo /opt/jarvis/update.sh stop'),
+    start: () => inTerminal('sudo /opt/jarvis/update.sh start'),
     // The value is typed on the server and not shown: it can be a token, and a command line can be read by others.
     set: () =>
       inTerminal(asRoot(`read -rsp "Value of ${argument} (not shown; empty removes it): " value
 echo
+${argument === 'JARVIS_OWNER' ? OWNER_CHECK : ''}if [[ $value =~ [^A-Za-z0-9_./:@+=?%~,-] ]]; then
+  q=$(printf "\\047") # in quotes Compose takes the value as it is
+  case $value in *$q*) echo "A value cannot have a single quote in it."; exit 1 ;; esac
+  value=$q$value$q
+fi
 umask 077
-grep -v "^${argument}=" .env >.env.new || true
+grep -v "^${argument}=" .env >.env.new || [ $? = 1 ] # 1: no other line. Anything else, such as a full disk, ends here.
 if [ -n "$value" ]; then printf "%s\\n" "${argument}=$value" >>.env.new; fi
 mv .env.new .env
-echo "Stored \${#value} characters. Restarting the bot."
-docker compose up -d --no-build`)),
+echo "Stored. Starting the bot with it."
+./update.sh start`)),
     backup: () =>
       withFolder((dir) => {
-        // A copy made during a write can be corrupt, so the bot is stopped, unless it already was.
-        inTerminal(asRoot(`if [ -n "$(docker compose ps -q jarvis)" ]; then
-  docker compose stop
-  trap "docker compose start" EXIT
-fi
-./backup.sh ${dir}
+        inTerminal(asRoot(`./update.sh backup ${dir}
 chown "$SUDO_UID" ${dir}/*`));
         mkdirSync(backups, { recursive: true });
         run('scp', ['-q', `${host}:${dir}/*`, backups]);
@@ -104,9 +108,7 @@ chown "$SUDO_UID" ${dir}/*`));
     restore: () =>
       withFolder((dir) => {
         run('scp', ['-q', argument, `${host}:${dir}/restore.tar.gz`]);
-        inTerminal(asRoot(`docker compose down
-trap "docker compose up -d --no-build" EXIT
-./restore.sh ${dir}/restore.tar.gz`));
+        inTerminal(`sudo /opt/jarvis/update.sh restore ${dir}/restore.tar.gz`);
       }),
   };
 
