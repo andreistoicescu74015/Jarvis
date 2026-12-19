@@ -9,7 +9,7 @@ import { MIGRATIONS } from '../src/store/migrations.js';
 
 const BY = 'admin-a';
 const META = { by: BY, chatId: 'chat-1', source: 'add atlas/review' };
-const REVIEW = { key: 'atlas/review', kind: 'activity', label: 'Review Atlas' };
+const REVIEW = { key: 'atlas/review', kind: 'activity', label: 'Atlas: review' };
 
 /** Run fn with a store kept in a file and a second connection to it, for what the store does not expose. */
 function withFile(fn) {
@@ -237,7 +237,7 @@ test('kb entries: an unknown lineage, node or closed-set value is refused', () =
 test('kb heads: the current versions that are not retired, all or on some keys', () => {
   const { kb } = withEntry();
   kb.batch(META, (tx) => {
-    tx.ensureNode({ key: 'orion/report-2', kind: 'activity', label: 'Report 2 Orion' });
+    tx.ensureNode({ key: 'orion/report-2', kind: 'activity', label: 'Orion: report 2' });
     tx.add('orion/report-2', { text: 'doi' });
     tx.add('orion/report-2', { text: 'trei' });
     tx.add('orion', { text: 'patru' });

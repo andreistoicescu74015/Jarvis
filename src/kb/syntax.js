@@ -148,7 +148,7 @@ function readStatement({ line, verb, target, fields, errors }, today) {
   const op = { verb, target: undefined, fields: {}, line };
   const rules = VERBS.get(verb);
   if (rules) {
-    op.target = readTarget(target, rules.keyOnly);
+    op.target = readTarget(target, verb, rules.keyOnly);
     const inline = new RegExp(`^(\\S.*?)\\s+(?:${FIELDS.join('|')})\\s*:`, 'i').exec(target);
     if (inline) {
       errors.push({ line, code: 'one-line', value: `${verb} ${inline[1]}` });
@@ -181,11 +181,24 @@ function readStatement({ line, verb, target, fields, errors }, today) {
 /** A key as toKey gives it. toKey would turn '#12' into the key '12', so a number is refused here. */
 const readKey = (text) => (text.startsWith('#') ? '' : toKey(text));
 
-function readTarget(text, keyOnly) {
+/**
+ * The key a written target means, with the way it was written when that says more than the key: the first
+ * use of a key gives it its name.
+ *
+ * @param {string} text
+ * @returns {{ key: string, name?: string } | undefined}
+ */
+export function keyTarget(text) {
+  const name = text.replace(/\s+/g, ' ').trim();
+  const key = readKey(name);
+  return key ? { key, ...(name !== key && { name }) } : undefined;
+}
+
+function readTarget(text, verb, keyOnly) {
   const number = !keyOnly && /^#([1-9]\d{0,8})$/.exec(text);
   if (number) return { lineage: Number(number[1]) };
-  const key = readKey(text);
-  return key ? { key } : undefined;
+  const target = keyTarget(text);
+  return target && (verb === 'add' ? target : { key: target.key });
 }
 
 /** Put one value into the op. Returns `{ code, ...details }` when it cannot be read. */
@@ -284,5 +297,5 @@ export function formatOp({ verb, target, fields, to, was }) {
     ...removed,
   ];
   const written = lines.filter(([, value]) => value !== undefined && value !== null).map(([name, value]) => `${name}: ${value}`);
-  return [`${verb} ${target.key ?? `#${target.lineage}`}`, ...written].join('\n');
+  return [`${verb} ${target.name ?? target.key ?? `#${target.lineage}`}`, ...written].join('\n');
 }

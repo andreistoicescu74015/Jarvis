@@ -83,7 +83,7 @@ test('parseStatements: an empty input has no statements', () => {
 
 test('parseStatements: case does not matter for verbs, names and closed values', () => {
   const op = one('ADD Orion/Report 2', 'Kind: DEADLINE', 'WHEN: Vin 20.11 23:59', 'Certainty: Tentative', 'Until: 30.11', 'For: 101, 101/2');
-  assert.deepEqual(op.target, { key: 'orion/report-2' });
+  assert.deepEqual(op.target, { key: 'orion/report-2', name: 'Orion/Report 2' }); // the name is how a new key is shown
   assert.deepEqual(op.fields, {
     kind: 'deadline',
     when: [{ type: 'at', date: '2026-11-20', start: '23:59' }],

@@ -1,6 +1,6 @@
 import { b, code, esc, i } from '../core/format.js';
 import { dayOf, weekDates, weekdayOf } from './calendar.js';
-import { describeKey } from './label.js';
+import { labelFor } from './label.js';
 import { WORDS } from './words.js';
 
 /**
@@ -78,7 +78,7 @@ function stepText(step, cal, labelOf) {
     const moved = step.moved.map((e) => `   ${i(`#${e.lineage}, ${esc(labelOf(e.key))}: ${week(e, step.after)} (was: ${week(e, step.before)})`)}`);
     return [`Number the weeks: ${calendarText(step.after, cal)}`, ...(moved.length ? ['   these move with them:', ...moved] : [])].join('\n');
   }
-  const name = b(esc(labelOf(step.key)));
+  const name = b(esc(step.label ?? labelOf(step.key)));
   const line = (f, text) => `   ${FIELD_NAMES[f]}: ${text}`;
   if (step.verb === 'alias') return `${name} is also called: ${step.to.map(esc).join(', ')}`;
   if (step.verb === 'link') return `Link ${name} to: ${step.to.map((k) => esc(labelOf(k))).join(', ')}`;
@@ -88,7 +88,7 @@ function stepText(step, cal, labelOf) {
       const assumed = f === 'certainty' && step.after[f] === 'confirmed';
       if (step.after[f] !== undefined && !assumed) out.push(line(f, fieldText(f, step.after[f], cal)));
     }
-    if (step.newKeys.length) out.push(`   ${i(`new: ${step.newKeys.join(', ')}`)}`);
+    if (step.created.length) out.push(`   ${i(`new: ${step.created.map((c) => c.key).join(', ')}`)}`);
     for (const e of step.similar) out.push(`   ${i(`#${e.lineage} (${e.kind}) is already there; to change it, use update #${e.lineage}`)}`);
     return out.join('\n');
   }
@@ -108,7 +108,7 @@ function stepText(step, cal, labelOf) {
 }
 
 /** A function giving the label of a key, known to the base or not yet. */
-export const labeller = (kb) => (key) => kb.node(key)?.label ?? describeKey(key).label;
+export const labeller = (kb) => (key) => kb.node(key)?.label ?? labelFor(key);
 
 /** What will be saved. Every date has its year, because the year may be the mistake. */
 export function previewText({ steps, replaces }, cal, labelOf) {

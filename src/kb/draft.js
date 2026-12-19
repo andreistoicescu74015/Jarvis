@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { addDays, weekDates, weekdayOf } from './calendar.js';
 import { toKey } from './fold.js';
-import { formatOp, parseStatements } from './syntax.js';
+import { formatOp, keyTarget, parseStatements } from './syntax.js';
 import { formatSlot } from './when.js';
 
 /**
@@ -68,7 +68,7 @@ export function instructions({ today, weeks, entries, aliases }) {
   const entry = (e) => `#${e.lineage} ${e.key} (${e.kind}${e.status === 'cancelled' ? ', cancelled' : ''})${e.when ? `: ${e.when.map(formatSlot).join('; ')}` : ''}`;
   return `You turn the message of an administrator into changes of a small database. The message is in Romanian or in English. Answer only with the JSON of the schema. Never answer the message itself, never invent a fact that is not in it, and leave out nothing that it says.
 
-Every entry of the database is stored under a key: \`subject/thing\`, such as atlas/meeting or atlas/report-2. Keys are lowercase, without diacritics, with dashes for spaces. The subject is the project, team or place the message is about; the thing is the kind of entry in its basic form, such as meeting, report or invoice in an English message and sedinta, raport or factura in a Romanian one. With no subject, the key is only the thing: inventar, not inventarul.
+Every entry of the database is stored under a key: \`subject/thing\`, such as atlas/meeting or atlas/report-2. Capitals, diacritics and dashes do not make another key, so write a new one the way a reader should see it: Atlas/ședință săptămânală. The subject is the project, team or place the message is about; the thing is the kind of entry in its basic form, such as meeting, report or invoice in an English message and sedinta, raport or factura in a Romanian one. With no subject, the key is only the thing: inventar, not inventarul.
 
 verb:
 - add: a new entry. Its target is a key.
@@ -114,7 +114,8 @@ const saysWhen = (s) => s.type === 'tbd' || s.date !== null || s.week_from !== n
 /** One change of the model as the op the parser would give, so that the two can be compared. */
 function toOp({ verb, target, to, ...c }) {
   const number = /^#(\d+)$/.exec(target.trim());
-  const op = { verb, target: number ? { lineage: Number(number[1]) } : { key: toKey(target) }, fields: {} };
+  const op = { verb, target: number ? { lineage: Number(number[1]) } : keyTarget(target), fields: {} };
+  if (verb !== 'add') delete op.target.name;
   if (verb === 'link' || verb === 'alias') return { ...op, to: to.map(verb === 'link' ? toKey : line) };
   if (verb === 'retire') return op;
   if (verb === 'cancel') return { ...op, fields: some({ note: block(c.note) }) };

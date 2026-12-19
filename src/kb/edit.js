@@ -1,5 +1,5 @@
 import { fold, toKey } from './fold.js';
-import { describeKey, isEverydayWord } from './label.js';
+import { isEverydayWord, labelFor } from './label.js';
 import { parseStatements } from './syntax.js';
 import { weekDates } from './calendar.js';
 import { formatSlot } from './when.js';
@@ -57,11 +57,11 @@ function kindOf({ kind, when, urls, text }) {
 export function planOps(ops, kb) {
   const steps = [];
   const problems = [];
-  const created = new Set(); // keys earlier statements of this message create
+  const labels = new Map(); // the keys this message creates, with their labels
   const touched = new Set(); // lineages they revise
   const named = new Map(kb.aliases().map((a) => [fold(a.form), a.key])); // folded form -> key, with the ones this message adds
   const keyOf = (key) => canonicalKey(key, kb, named);
-  const missing = (key) => !kb.node(key) && !created.has(key);
+  const missing = (key) => !kb.node(key) && !labels.has(key);
 
   for (const op of ops) {
     const problem = (code, details = {}) => problems.push({ code, line: op.line, ...details });
@@ -69,9 +69,18 @@ export function planOps(ops, kb) {
     if (op.verb === 'add') {
       const key = keyOf(op.target.key);
       const fields = { certainty: 'confirmed', ...op.fields, kind: kindOf(op.fields) };
-      const newKeys = key.split('/').map((_, n, all) => all.slice(0, n + 1).join('/')).filter(missing);
-      for (const k of newKeys) created.add(k);
-      steps.push({ verb: 'add', key, newKeys, after: fields, similar: kb.heads({ keys: [key] }).filter((e) => e.kind === fields.kind) });
+      // The last parts of what was written name the new keys; an alias may have replaced the first.
+      const parts = key.split('/');
+      const written = (op.target.name ?? op.target.key).split('/');
+      const created = [];
+      for (let n = 1; n <= parts.length; n++) {
+        const k = parts.slice(0, n).join('/');
+        if (!missing(k)) continue;
+        const label = labelFor(k, { typed: written.at(n - 1 - parts.length), parent: labels.get(parts.slice(0, n - 1).join('/')) ?? kb.node(parts.slice(0, n - 1).join('/'))?.label });
+        labels.set(k, label);
+        created.push({ key: k, label });
+      }
+      steps.push({ verb: 'add', key, label: labels.get(key) ?? kb.node(key).label, created, after: fields, similar: kb.heads({ keys: [key] }).filter((e) => e.kind === fields.kind) });
       continue;
     }
 
@@ -148,7 +157,7 @@ function write(tx, steps) {
   for (const s of steps) {
     if (s.verb === 'weeks') tx.setCalendar(s.after);
     else if (s.verb === 'add') {
-      for (const k of s.newKeys) tx.ensureNode(describeKey(k));
+      for (const { key, label } of s.created) tx.ensureNode({ key, kind: key.includes('/') ? 'topic' : 'subject', label });
       tx.add(s.key, s.after);
     } else if (s.verb === 'alias') {
       for (const form of s.to) tx.addAlias(form, s.key, { exact: isEverydayWord(form) });

@@ -53,7 +53,7 @@
  *
  * @typedef {Object} Op                  One parsed statement.
  * @property {Verb} verb
- * @property {{ key: string } | { lineage: number }} target
+ * @property {{ key: string, name?: string } | { lineage: number }} target  `name`: a new key as it was written.
  * @property {EntryFields} fields
  * @property {string[]} [to]             'link': keys; 'alias': the forms, as written.
  * @property {{ when?: Slot[], where?: string }} [was]  What the admin believes is stored now.

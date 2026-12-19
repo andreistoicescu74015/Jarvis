@@ -35,7 +35,7 @@ test('edit: nothing is written before the confirmation, and the confirmation wri
   assert.equal(entry.key, 'atlas/review');
   assert.equal(entry.kind, 'event');
   assert.equal(entry.by, 'ana');
-  assert.deepEqual(kb.nodes().map((n) => n.label), ['Atlas', 'Review Atlas']);
+  assert.deepEqual(kb.nodes().map((n) => n.label), ['Atlas', 'Atlas: review']);
   assert.deepEqual(editor.confirm(ANA).problems, [{ code: 'nothing-pending' }]); // once
 });
 
@@ -93,6 +93,19 @@ test('edit: update keeps the other fields, move changes the time, cancel keeps i
   save('retire #1');
   assert.deepEqual(kb.heads(), []);
   assert.equal(kb.history(1).length, 6);
+});
+
+test('edit: a subject is called the way it was first written, also behind an alias', () => {
+  const { kb, save } = setup();
+  save('add Resurse Umane/Întâlnire  lunară\ntext: x\n\nadd resurse-umane/plăți\ntext: y');
+  assert.deepEqual(kb.nodes().map((n) => [n.key, n.label]), [
+    ['resurse-umane', 'Resurse Umane'],
+    ['resurse-umane/intalnire-lunara', 'Resurse Umane: Întâlnire lunară'],
+    ['resurse-umane/plati', 'Resurse Umane: plăți'],
+  ]);
+  save('alias resurse-umane\nto: HR Team');
+  save('add HR Team/Politica nouă\ntext: z'); // the subject keeps its name
+  assert.equal(kb.node('resurse-umane/politica-noua').label, 'Resurse Umane: Politica nouă');
 });
 
 test('edit: a cancelled entry stays cancelled until it gets a new time, and the preview says which', () => {
@@ -218,7 +231,7 @@ test('present: the preview shows old and new values, new subjects and possible d
   const cal = { weeks: [{ n: 13, monday: '2027-01-11' }, { n: 14, monday: '2027-01-18' }], breaks: [], today: TODAY };
   const preview = (text) => toPlain(previewText(editor.propose(ANA, text), cal, labeller(kb)));
   const first = preview('add orion/report-3\nwhen: week 13-14 (101)\ncertainty: tentative');
-  assert.match(first, /1\. Add to Report 3 Orion \(orion\/report-3\)/);
+  assert.match(first, /1\. Add to Orion: report 3 \(orion\/report-3\)/);
   assert.match(first, /when: weeks 13-14 \(11-24 January 2027\) \(group 101\)/);
   assert.match(first, /certainty: tentative/);
   assert.match(first, /new: orion, orion\/report-3/);
