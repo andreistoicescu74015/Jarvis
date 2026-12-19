@@ -233,21 +233,24 @@ test('parseStatements: takes any text, and every op reads back from its canonica
     }
   }));
 
-const line = words.map((text) => text.replace(/\s+/g, ' ').trim()).filter(Boolean);
-const textBlock = block.map((lines) => lines.map((text) => text.trim()).filter(Boolean).join('\n')).filter(Boolean);
+// In a change a dash takes the field away, which an op says with null.
+const isText = (text) => text && text !== '-';
+const line = words.map((text) => text.replace(/\s+/g, ' ').trim()).filter(isText);
+const textBlock = block.map((lines) => lines.map((text) => text.trim()).filter(Boolean).join('\n')).filter(isText);
+const orGone = (value) => fc.oneof({ weight: 4, arbitrary: value }, { weight: 1, arbitrary: fc.constant(null) });
 const folded = key.map(toKey);
 const label = fc.oneof(fc.constant(''), line, fc.tuple(line, line).map((parts) => parts.join(' = ')));
 const entryFields = fc.record(
   {
     kind: fc.constantFrom('event', 'deadline'),
     when: fc.array(slotOf(anyDay), { minLength: 1, maxLength: 2 }),
-    where: line,
-    groups,
+    where: orGone(line),
+    groups: orGone(groups),
     certainty: fc.constantFrom('confirmed', 'tentative'),
-    until: anyDay,
-    points: fc.nat(999_999).map((n) => n / 100),
-    text: textBlock,
-    note: textBlock,
+    until: orGone(anyDay),
+    points: orGone(fc.nat(999_999).map((n) => n / 100)),
+    text: orGone(textBlock),
+    note: orGone(textBlock),
     urls: fc.array(fc.record({ label, url: address }, { noNullPrototype: true }), { minLength: 1, maxLength: 2 }),
   },
   { requiredKeys: ['when'], noNullPrototype: true },

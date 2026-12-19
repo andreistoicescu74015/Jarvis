@@ -32,7 +32,7 @@ import { isQuestionWord, languageOf, WORDS } from '../kb/words.js';
  * @property {(token: string) => boolean} [forgetIdentity]  Drop a person's stored LID<->PN mapping (identity repair; platform capability).
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
  * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
- * @property {{ kb: object, editor: { propose: (text: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[] }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
+ * @property {{ kb: object, editor: { propose: (text: string) => object, proposeCalendar: (calendar: object, source: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[] }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
  * @property {import('./log.js').Logger} log               Structured logger (never posts to chat).
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
  */
@@ -59,7 +59,7 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
 
   /** What an admin wrote in plain words, as statements. Nothing is saved by it. */
   async function draft(text) {
-    const system = instructions({ today: today(), weeks: kb.weeks(), entries: kb.heads(), aliases: kb.aliases() });
+    const system = instructions({ today: today(), weeks: kb.calendar().weeks, entries: kb.heads(), aliases: kb.aliases() });
     // Asked again once when the answer cannot be read: the model does not answer the same way every time.
     for (let tries = 0; tries < 2; tries++) {
       const answer = await ask({ system, prompt: text, schema: DRAFT_SCHEMA });
@@ -137,11 +137,12 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
               kb,
               editor: {
                 propose: (text) => editor.propose({ by: sender, chatId }, text),
+                proposeCalendar: (calendar, source) => editor.proposeCalendar({ by: sender, chatId }, calendar, source),
                 confirm: () => editor.confirm({ by: sender, chatId }),
                 drop: () => editor.drop({ by: sender, chatId }),
                 undo: () => editor.undo({ by: sender, chatId }),
               },
-              cal: () => ({ weeks: kb.weeks(), today: today() }),
+              cal: () => ({ ...kb.calendar(), today: today() }),
               labelOf: labeller(kb),
               draft: ask && draft,
             }
@@ -159,10 +160,10 @@ export function createDispatcher(registry, { prefix = 'jarvis', owner = '', stor
         const result = await cmd.run(ctx);
         if (result != null && result !== '') replies.push(String(result));
       } catch (err) {
-        // A command failure is logged internally and never surfaced in chat: it would be noise and
-        // could leak internals. Any partial replies are dropped.
+        // The reason stays in the log, because it could leak internals. That it failed is said, because
+        // silence after `yes` reads as saved.
         log.error(`command "${command}" failed`, { error: err?.message ?? String(err), sender, level });
-        return undefined;
+        return 'Something went wrong with that, and nothing was changed. The log on the server has the reason.';
       }
       return replies.length ? replies.join('\n') : undefined;
     }

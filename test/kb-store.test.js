@@ -97,18 +97,6 @@ test('kb ensureNode: an existing node keeps its kind and label', () => {
   assert.deepEqual(kb.nodes(), [result]);
 });
 
-test('kb ensureNode: rooms and groups are not tied together through their prefix', () => {
-  const { kb } = createStore();
-  kb.batch(META, (tx) => {
-    tx.ensureNode({ key: 'room/x101', kind: 'room', label: 'X101' });
-    tx.ensureNode({ key: 'room/x102', kind: 'room', label: 'X102' });
-    tx.ensureNode({ key: 'group/101/2', kind: 'group', label: '101, part 2' });
-  });
-  assert.deepEqual(kb.nodes().map((n) => n.key), ['group/101', 'group/101/2', 'room/x101', 'room/x102']);
-  assert.equal(kb.node('group/101').kind, 'group');
-  assert.deepEqual(kb.neighbours(['room/x101']), [{ key: 'room/x101', distance: 0 }]);
-});
-
 test('kb addAlias: folds the form unless it is exact, and refuses a form that names another node', () => {
   const { kb } = createStore();
   kb.batch(META, (tx) => {
@@ -146,15 +134,21 @@ test('kb neighbours: walks edges both ways, gives the shortest distance and surv
   assert.equal(near(['nimic']), '');
 });
 
-test('kb weeks: setWeeks replaces the calendar, all of it or nothing', () => {
+test('kb calendar: replaced as a whole or not at all, and undone like any other change', () => {
   const { kb } = createStore();
-  assert.deepEqual(kb.weeks(), []);
-  kb.setWeeks([{ n: 1, monday: '2030-09-30' }, { n: 2, monday: '2030-10-07' }]);
-  const second = [{ n: 1, monday: '2031-09-29' }];
-  kb.setWeeks(second);
-  assert.deepEqual(kb.weeks(), second);
-  assert.throws(() => kb.setWeeks([{ n: 1, monday: '2032-10-04' }, { n: 1, monday: '2032-10-11' }]), /UNIQUE/);
-  assert.deepEqual(kb.weeks(), second);
+  const set = (next) => kb.batch(META, (tx) => tx.setCalendar(next));
+  const first = { weeks: [{ n: 1, monday: '2030-09-30' }, { n: 2, monday: '2030-10-07' }], breaks: [{ from: '2030-12-23', to: '2031-01-05' }] };
+  const second = { weeks: [{ n: 1, monday: '2031-09-29' }], breaks: [] };
+  assert.deepEqual(kb.calendar(), { weeks: [], breaks: [] });
+  set(first);
+  set(second);
+  assert.deepEqual(kb.calendar(), second);
+  assert.throws(() => set({ weeks: [{ n: 1, monday: '2032-10-04' }, { n: 1, monday: '2032-10-11' }], breaks: [] }), /UNIQUE/);
+  assert.deepEqual(kb.calendar(), second);
+  kb.undo(META);
+  assert.deepEqual(kb.calendar(), first);
+  kb.undo(META);
+  assert.deepEqual(kb.calendar(), { weeks: [], breaks: [] });
 });
 
 test('kb entries: every field comes back as it was given, in order', (t) => {
@@ -414,7 +408,7 @@ test('store: clearAll empties the knowledge base and its audit', () =>
     fill();
     kb.undo(META);
     fill();
-    kb.setWeeks([{ n: 1, monday: '2030-09-30' }]);
+    kb.batch(META, (tx) => tx.setCalendar({ weeks: [{ n: 1, monday: '2030-09-30' }], breaks: [{ from: '2030-12-23', to: '2031-01-05' }] }));
     store.kv.set('ns', 'k', 1);
 
     assert.equal(store.clearAll(), 4); // one kv row and three entry versions

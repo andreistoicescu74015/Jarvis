@@ -4,8 +4,7 @@
  * move that.
  *
  * Keys name the nodes of the keyword graph, folded and dash-separated: a subject is `atlas`, something
- * about it is `atlas/meeting` or `atlas/report-2`, a room is `room/b12`, a group is `group/101` and a
- * part of it `group/101/2`. A key is `part_of` the key it extends.
+ * about it is `atlas/meeting` or `atlas/report-2`. A key is `part_of` the key it extends.
  *
  * @typedef {'subject'|'activity'|'room'|'group'|'topic'} NodeKind
  *
@@ -22,7 +21,7 @@
  * @property {number} [weekday]          'weekly': 1 = Monday ... 7 = Sunday.
  * @property {string} [start]            'at' and 'weekly': start time, or the deadline hour.
  * @property {string} [end]              'at' and 'weekly': end time.
- * @property {string[]} [groups]         Group keys without the 'group/' prefix ('101', '101/2') this time is for.
+ * @property {string[]} [groups]         The groups ('101', '101/2') this time is for.
  *
  * @typedef {'event'|'deadline'|'rule'|'link'|'info'} EntryKind
  *
@@ -61,6 +60,8 @@
  * @property {number} line               1-based line the statement starts on.
  *
  * @typedef {{ n: number, monday: string }} Week  One numbered week. Numbers skip the breaks.
+ *
+ * @typedef {{ weeks: Week[], breaks: { from: string, to: string }[] }} Calendar
  */
 
 export {};

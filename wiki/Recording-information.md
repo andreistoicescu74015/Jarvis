@@ -25,7 +25,7 @@ Send the statements on the lines under the command, in any chat Jarvis is in:
 ```
 jarvis save
 add atlas/meeting
-when: fri 20.11 14:00-16:00
+when: 20.11 14:00-16:00
 where: Room 2
 text: Bring the printed reports.
 ```
@@ -40,7 +40,7 @@ One message can hold several statements, with an empty line between them.
 | `update <target>` | Changes the fields you write and keeps the others. |
 | `move <target>` | Changes `when` or `where`. |
 | `fix <target>` | Like `update`, for a mistake. The history shows it as a correction. |
-| `cancel <target>` | Marks the entry as cancelled. Answers still show it, marked as cancelled. |
+| `cancel <target>` | Marks the entry as cancelled. Answers still show it, marked as cancelled, until it gets a new `when`. |
 | `retire <target>` | Removes the entry from the answers. |
 | `alias <key>` | With `to:`, gives a subject more names, separated by commas. |
 | `link <key>` | With `to:`, connects a subject to others. |
@@ -52,7 +52,7 @@ A target is a key, when the key has one entry, or a number such as `#12`.
 | `kind` | `event`, `deadline`, `rule`, `link` or `info`. Without it, an entry with a time is an event. |
 | `when` | See [Times](#times). Repeat the line for several times. |
 | `where` | `Room 2`, `online` |
-| `for` | `101, 102/1`. Groups are numbers. Without it the entry is for everyone. |
+| `for` | `101, 102/1`. A group here is a numbered team or class, and has nothing to do with WhatsApp groups; `102/1` is a part of group 102. Without it the entry is for everyone. |
 | `certainty` | `tentative` marks the answers as not confirmed. |
 | `until` | `22.01`, the last day the entry is shown. |
 | `points` | `10` |
@@ -60,9 +60,11 @@ A target is a key, when the key has one entry, or a number such as `#12`.
 | `url` | `Calendar = https://example.org/x`. Repeat the line for several links. |
 | `was` | What you believe is stored now. If it is something else, the change is refused. |
 
+In a change, `-` removes a field, such as `until: -`. It works for `where`, `for`, `until`, `points`, `text`, `note` and `url`.
+
 ### Times
 
-- A day, with or without the weekday and the hours: `19.11`, `fri 20.11 14:00`, `20 november 14-16`. The names of days and months can be in English or in Romanian. A weekday that does not match the date is an error. Without a year, Jarvis takes the date between 90 days ago and 275 days from now.
+- A day, with or without the weekday and the hours: `19.11`, `19.11.2026`, `20.11 14:00`, `20 november 14-16`, `fri 20.11.2026 14:00`. The names of days and months can be in English or in Romanian. A weekday that does not match the date is an error. Without a year, Jarvis takes the date between 90 days ago and 275 days from now.
 - Numbered weeks: `week 7`, `week 13-14`.
 - Every week: `every fri 16:00-18:00`.
 - `tbd`, when the date is not known yet.
@@ -76,6 +78,8 @@ Jarvis counts the weeks from a Monday you choose and skips the breaks. It needs 
 ```
 jarvis weeks 05.10.2026 14 21.12-03.01
 ```
+
+Like any change, it is shown first and saved after `jarvis yes`. Entries such as `when: week 7` move with the numbers, and the preview lists them. What happens every week is not shown on the days of a break.
 
 `jarvis weeks` alone shows the dates of each week.
 

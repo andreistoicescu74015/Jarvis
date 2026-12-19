@@ -1,6 +1,7 @@
 import { fold, toKey } from './fold.js';
 import { describeKey, isEverydayWord } from './label.js';
 import { parseStatements } from './syntax.js';
+import { weekDates } from './calendar.js';
 import { formatSlot } from './when.js';
 
 /**
@@ -16,18 +17,25 @@ const FIELDS = ['kind', 'when', 'where', 'groups', 'certainty', 'until', 'points
 
 const fieldsOf = (entry) => Object.fromEntries(FIELDS.filter((f) => entry[f] !== undefined).map((f) => [f, entry[f]]));
 
-/** The key a typed target means: the key itself, or the one its subject is an alias of. */
-function canonicalKey(key, kb) {
+/**
+ * The key a typed target means: the key itself, or the one its subject is an alias of.
+ *
+ * @param {string} key
+ * @param {ReturnType<import('../store/kb.js').createKb>} kb
+ * @param {Iterable<[string, string]>} [names]  Folded form and key of the aliases.
+ */
+export function canonicalKey(key, kb, names = kb.aliases().map((a) => [a.form, a.key])) {
   if (kb.node(key)) return key;
   const [first, ...rest] = key.split('/');
-  const alias = kb.aliases().find((a) => toKey(a.form) === first);
-  return alias ? [alias.key, ...rest].join('/') : key;
+  const alias = [...names].find(([form]) => toKey(form) === first);
+  return alias ? [alias[1], ...rest].join('/') : key;
 }
 
 /** Whether what the admin believes is stored matches the entry; for a time, one of its times. */
 function guardHolds(was, entry) {
-  const times = new Set((entry.when ?? []).map(formatSlot));
-  if (was.when && !was.when.every((s) => times.has(formatSlot(s)))) return false;
+  const written = (slot, whose) => formatSlot(whose ? slot : { ...slot, groups: undefined });
+  const holds = (s) => (entry.when ?? []).some((t) => written(t, s.groups) === written(s, s.groups));
+  if (was.when && !was.when.every(holds)) return false;
   if (was.where && !fold(entry.where).includes(fold(was.where))) return false;
   return true;
 }
@@ -51,23 +59,24 @@ export function planOps(ops, kb) {
   const problems = [];
   const created = new Set(); // keys earlier statements of this message create
   const touched = new Set(); // lineages they revise
-  const named = new Map(kb.aliases().map((a) => [fold(a.form), a.key])); // folded form -> key
+  const named = new Map(kb.aliases().map((a) => [fold(a.form), a.key])); // folded form -> key, with the ones this message adds
+  const keyOf = (key) => canonicalKey(key, kb, named);
   const missing = (key) => !kb.node(key) && !created.has(key);
 
   for (const op of ops) {
     const problem = (code, details = {}) => problems.push({ code, line: op.line, ...details });
 
     if (op.verb === 'add') {
-      const key = canonicalKey(op.target.key, kb);
+      const key = keyOf(op.target.key);
       const fields = { certainty: 'confirmed', ...op.fields, kind: kindOf(op.fields) };
-      const newKeys = key.split('/').map((_, n, all) => all.slice(0, n + 1).join('/')).filter((k) => missing(k) && k !== 'room' && k !== 'group');
+      const newKeys = key.split('/').map((_, n, all) => all.slice(0, n + 1).join('/')).filter(missing);
       for (const k of newKeys) created.add(k);
       steps.push({ verb: 'add', key, newKeys, after: fields, similar: kb.heads({ keys: [key] }).filter((e) => e.kind === fields.kind) });
       continue;
     }
 
     if (op.verb === 'alias' || op.verb === 'link') {
-      const key = canonicalKey(op.target.key, kb);
+      const key = keyOf(op.target.key);
       if (missing(key)) {
         problem('unknown-node', { key });
         continue;
@@ -75,7 +84,7 @@ export function planOps(ops, kb) {
       let to = op.to;
       const before = problems.length;
       if (op.verb === 'link') {
-        to = to.map((k) => canonicalKey(k, kb));
+        to = to.map(keyOf);
         for (const k of to.filter(missing)) problem('unknown-node', { key: k });
       } else {
         for (const form of to) {
@@ -96,7 +105,7 @@ export function planOps(ops, kb) {
         continue;
       }
     } else {
-      const key = canonicalKey(op.target.key, kb);
+      const key = keyOf(op.target.key);
       const found = kb.heads({ keys: [key] });
       if (found.length !== 1) {
         problem(found.length ? 'ambiguous-entry' : 'no-entry', { key, entries: found });
@@ -113,16 +122,32 @@ export function planOps(ops, kb) {
       problem('was-mismatch', { was: op.was, entry: before });
       continue;
     }
-    const status = { cancel: 'cancelled', retire: 'retired' }[op.verb] ?? 'active';
-    steps.push({ verb: op.verb, key: before.key, before, after: { ...fieldsOf(before), ...op.fields }, status });
+    // A cancelled entry stays cancelled when only its text is corrected; a new time puts it back.
+    const status = { cancel: 'cancelled', retire: 'retired' }[op.verb] ?? (op.fields.when ? 'active' : before.status);
+    const after = Object.fromEntries(Object.entries({ ...fieldsOf(before), ...op.fields }).filter(([, value]) => value !== null));
+    if (!after.when && !after.text && !after.urls) {
+      problem('nothing-left', { lineage: before.lineage });
+      continue;
+    }
+    steps.push({ verb: op.verb, key: before.key, before, after, status });
   }
   return { steps, problems };
+}
+
+/** What new numbered weeks would do, with the entries whose dates move with them. */
+function planCalendar(next, kb) {
+  const before = kb.calendar();
+  const days = (n, { weeks }) => JSON.stringify(weekDates(n, weeks));
+  const moves = (s) => s.type === 'week' && [s.weekFrom, s.weekTo].some((n) => days(n, before) !== days(n, next));
+  const moved = before.weeks.length ? kb.heads().filter((e) => e.when?.some(moves)) : [];
+  return { steps: [{ verb: 'weeks', before, after: next, moved }], problems: [] };
 }
 
 /** Write a plan inside a batch. */
 function write(tx, steps) {
   for (const s of steps) {
-    if (s.verb === 'add') {
+    if (s.verb === 'weeks') tx.setCalendar(s.after);
+    else if (s.verb === 'add') {
       for (const k of s.newKeys) tx.ensureNode(describeKey(k));
       tx.add(s.key, s.after);
     } else if (s.verb === 'alias') {
@@ -141,31 +166,48 @@ function write(tx, steps) {
  *   `isAdmin` is asked again here, at both steps: the author may lose the role between them.
  */
 export function createEditor(kb, { isAdmin, today, now = () => Date.now() }) {
-  const pending = new Map(); // chat + author -> { source, ops, shown, expires }
+  const pending = new Map(); // chat + author -> { source, plan, shown, expires }
   const slot = ({ by, chatId }) => `${chatId}|${by}`;
 
-  /** Plan a message of statements and keep the plan for its author to confirm. */
+  /**
+   * Keep what `plan` gives for its author to confirm. A new message takes the place of the one that was
+   * waiting, also when it has errors, so that `yes` never saves something older than the last answer.
+   */
+  function keep(who, source, plan) {
+    const waiting = pending.get(slot(who));
+    pending.delete(slot(who));
+    const { steps, problems } = plan();
+    if (problems.length) return { problems };
+    pending.set(slot(who), { source, plan, shown: JSON.stringify(steps), expires: now() + CONFIRM_MS });
+    return { steps, replaces: !!waiting && waiting.expires >= now() && waiting.source !== source };
+  }
+
+  /** Plan a message of statements. */
   function propose(who, source) {
     if (!isAdmin(who.by)) return { problems: [{ code: 'not-admin' }] };
-    pending.delete(slot(who)); // a new message replaces what was waiting, also when it has errors
-    const { ops, errors } = parseStatements(source, { today: today() });
-    if (errors.length) return { problems: errors };
-    const { steps, problems } = planOps(ops, kb);
-    if (problems.length) return { problems };
-    if (!steps.length) return { problems: [{ code: 'empty' }] };
-    pending.set(slot(who), { source, ops, shown: JSON.stringify(steps), expires: now() + CONFIRM_MS });
-    return { steps };
+    return keep(who, source, () => {
+      const { ops, errors } = parseStatements(source, { today: today() });
+      if (errors.length) return { problems: errors };
+      const { steps, problems } = planOps(ops, kb);
+      return { steps, problems: problems.length || steps.length ? problems : [{ code: 'empty' }] };
+    });
+  }
+
+  /** Plan new numbered weeks; `source` is the command that gave them. @param {import('./types.js').Calendar} calendar */
+  function proposeCalendar(who, calendar, source) {
+    if (!isAdmin(who.by)) return { problems: [{ code: 'not-admin' }] };
+    return keep(who, source, () => planCalendar(calendar, kb));
   }
 
   /** Write what the author was shown. */
   function confirm(who) {
     if (!isAdmin(who.by)) return { problems: [{ code: 'not-admin' }] };
-    const plan = pending.get(slot(who));
+    const kept = pending.get(slot(who));
     pending.delete(slot(who));
-    if (!plan || plan.expires < now()) return { problems: [{ code: plan ? 'expired' : 'nothing-pending' }] };
-    const { steps } = planOps(plan.ops, kb);
-    if (JSON.stringify(steps) !== plan.shown) return { problems: [{ code: 'changed-meanwhile' }] };
-    kb.batch({ ...who, source: plan.source }, (tx) => write(tx, steps));
+    if (!kept || kept.expires < now()) return { problems: [{ code: kept ? 'expired' : 'nothing-pending' }] };
+    const { steps } = kept.plan();
+    if (JSON.stringify(steps) !== kept.shown) return { problems: [{ code: 'changed-meanwhile' }] };
+    kb.batch({ ...who, source: kept.source }, (tx) => write(tx, steps));
     return { steps };
   }
 
@@ -179,5 +221,5 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now() }) {
     return undone ? { undone } : { problems: [{ code: 'nothing-to-undo' }] };
   }
 
-  return { propose, confirm, drop, undo };
+  return { propose, proposeCalendar, confirm, drop, undo };
 }

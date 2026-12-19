@@ -1,14 +1,7 @@
 import { b, i, code, bullet, esc } from '../core/format.js';
+import { friendlyId } from '../core/people.js';
 
 const USAGE = 'jarvis admin | admin add <@user|number> | admin remove <@user|number> | admin claim';
-
-/** A readable id: the phone number for a WhatsApp user, else the bare user part. */
-function friendlyId(id) {
-  const s = String(id || 'unknown');
-  if (!s.includes('@')) return s;
-  const user = s.split('@')[0].split(':')[0];
-  return s.includes('@s.whatsapp.net') ? `+${user}` : user;
-}
 
 /** The person a command names: an @mention (preferred), or a typed id or phone number (spaces allowed). */
 function named(ctx) {

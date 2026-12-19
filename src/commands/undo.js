@@ -1,4 +1,4 @@
-import { b } from '../core/format.js';
+import { b, esc } from '../core/format.js';
 import { problemsText } from '../kb/present.js';
 
 /** @type {import('../core/registry.js').Command} */
@@ -12,6 +12,6 @@ export default {
   takes: (args) => !args.length,
   run: (ctx) => {
     const { undone, problems } = ctx.kb.editor.undo();
-    return problems ? problemsText(problems, ctx.kb.cal()) : `${b('Took back the last save:')}\n${undone.source}`;
+    return problems ? problemsText(problems, ctx.kb.cal()) : `${b('Took back the last save:')}\n${esc(undone.source)}`;
   },
 };

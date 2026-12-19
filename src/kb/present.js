@@ -7,7 +7,7 @@ import { WORDS } from './words.js';
  * Text for the knowledge base: times in the language of the reader, and in English everything an admin
  * confirms. What an admin wrote goes through `esc`.
  *
- * @typedef {{ weeks: import('./types.js').Week[], today: string, lang?: import('./words.js').Lang }} Cal
+ * @typedef {import('./types.js').Calendar & { today: string, lang?: import('./words.js').Lang }} Cal
  *   `lang` is English unless it is given.
  */
 
@@ -51,7 +51,8 @@ export function slotText(slot, cal) {
 
 /** The value of one field as a reader sees it. */
 function fieldText(field, value, cal) {
-  if (field === 'when') return value.map((s) => slotText(s, cal)).join('; ');
+  const past = (s) => (s.type === 'at' && cal.now && s.date < cal.now ? ' (past)' : '');
+  if (field === 'when') return value.map((s) => `${slotText(s, cal)}${past(s)}`).join('; ');
   if (field === 'until') return dayText(value, cal);
   if (field === 'groups') return value.join(', ');
   if (field === 'urls') return value.map((u) => (u.label ? `${esc(u.label)}: ${u.url}` : u.url)).join('; ');
@@ -63,8 +64,20 @@ const FIELD_NAMES = { kind: 'kind', when: 'when', where: 'where', groups: 'for',
 
 const CHANGES = { update: 'Update', move: 'Move', fix: 'Fix', cancel: 'Cancel', retire: 'Retire' };
 
+/** The numbered weeks in one line. */
+function calendarText({ weeks, breaks }, cal) {
+  const last = weeks.at(-1);
+  const free = breaks.map((x) => rangeText(x.from, x.to, cal)).join(', ');
+  return `week 1 starts on ${dayText(weeks[0].monday, cal)}, week ${last.n} on ${dayText(last.monday, cal)}; ${free ? `breaks: ${free}` : 'no breaks'}`;
+}
+
 /** One planned step, in full: the author confirms exactly this. */
 function stepText(step, cal, labelOf) {
+  if (step.verb === 'weeks') {
+    const week = (e, calendar) => e.when.map((s) => slotText(s, { ...cal, ...calendar })).join('; ');
+    const moved = step.moved.map((e) => `   ${i(`#${e.lineage}, ${esc(labelOf(e.key))}: ${week(e, step.after)} (was: ${week(e, step.before)})`)}`);
+    return [`Number the weeks: ${calendarText(step.after, cal)}`, ...(moved.length ? ['   these move with them:', ...moved] : [])].join('\n');
+  }
   const name = b(esc(labelOf(step.key)));
   const line = (f, text) => `   ${FIELD_NAMES[f]}: ${text}`;
   if (step.verb === 'alias') return `${name} is also called: ${step.to.map(esc).join(', ')}`;
@@ -80,25 +93,49 @@ function stepText(step, cal, labelOf) {
     return out.join('\n');
   }
   const out = [`${CHANGES[step.verb]} #${step.before.lineage}, ${name}`];
+  if (step.before.status === 'cancelled' && step.verb !== 'retire') out.push(`   ${i(step.status === 'cancelled' ? 'it stays cancelled' : 'no longer cancelled')}`);
+  let changes = step.status !== step.before.status;
   for (const f of Object.keys(FIELD_NAMES)) {
     const was = step.before[f] === undefined ? '' : fieldText(f, step.before[f], cal);
     const is = step.after[f] === undefined ? '' : fieldText(f, step.after[f], cal);
-    if (was !== is) out.push(line(f, was ? `${is} ${i(`(was: ${was})`)}` : is));
+    if (was !== is) {
+      out.push(line(f, was ? `${is || 'removed'} ${i(`(was: ${was})`)}` : is));
+      changes = true;
+    }
   }
-  if (out.length === 1 && step.verb !== 'cancel' && step.verb !== 'retire') out.push(`   ${i('nothing changes')}`);
+  if (!changes && step.verb !== 'cancel' && step.verb !== 'retire') out.push(`   ${i('nothing changes')}`);
   return out.join('\n');
 }
 
 /** A function giving the label of a key, known to the base or not yet. */
 export const labeller = (kb) => (key) => kb.node(key)?.label ?? describeKey(key).label;
 
-export function previewText(steps, cal, labelOf) {
-  const body = steps.map((s, n) => `${n + 1}. ${stepText(s, cal, labelOf)}`).join('\n');
-  return `${body}\n\nSend ${code('jarvis yes')} within 15 minutes to save, or ${code('jarvis no')} to drop it.`;
+/** What will be saved. Every date has its year, because the year may be the mistake. */
+export function previewText({ steps, replaces }, cal, labelOf) {
+  const full = { ...cal, now: cal.today, today: '' };
+  const body = steps.map((s, n) => `${n + 1}. ${stepText(s, full, labelOf)}`).join('\n');
+  const instead = replaces ? `\n${i('The change you had not confirmed is dropped.')}` : '';
+  return `${body}${instead}\n\nSend ${code('jarvis yes')} within 15 minutes to save, or ${code('jarvis no')} to drop it.`;
+}
+
+const SAVED = 5; // changes named after a save
+
+/** What was saved, in short: the last change may not be the one its author had in mind. */
+export function savedText(steps, cal, labelOf) {
+  const one = (s) => {
+    if (s.verb === 'weeks') return `the numbered weeks: ${calendarText(s.after, cal)}`;
+    if (s.verb === 'alias' || s.verb === 'link') return `${b(esc(labelOf(s.key)))}: ${s.to.map(esc).join(', ')}`;
+    const when = s.after.when ? `, ${fieldText('when', s.after.when, cal)}` : '';
+    return `${b(esc(labelOf(s.key)))} ${DONE[s.verb]}${s.verb === 'retire' ? '' : when}`;
+  };
+  if (steps.length === 1) return `Saved: ${one(steps[0])}.`;
+  const lines = steps.slice(0, SAVED).map((s) => `- ${one(s)}`);
+  if (steps.length > SAVED) lines.push(i(`and ${steps.length - SAVED} more`));
+  return `Saved ${steps.length} changes:\n${lines.join('\n')}`;
 }
 
 const list = (items) => items.map((x) => code(esc(x))).join(', ');
-const WHEN_HELP = `examples: ${list(['fri 20.11 14:00-16:00', '19.11 23:59', 'week 13-14', 'every fri 16:00', 'tbd'])}`;
+const WHEN_HELP = `examples: ${list(['20.11 14:00-16:00', '19.11 23:59', 'week 13-14', 'every fri 16:00', 'tbd'])}`;
 
 /** What each problem means, for the admin who has to correct it. */
 const PROBLEMS = {
@@ -106,6 +143,7 @@ const PROBLEMS = {
   'unknown-verb': (p) => `${code(esc(p.value))} is not a statement. Start with ${list(['add', 'update', 'move', 'fix', 'cancel', 'retire', 'link', 'alias'])}. If the line belongs to the text above it, remove the empty line between them`,
   'unexpected-line': (p) => `I do not know what "${esc(p.value)}" belongs to`,
   'bad-target': (p) => `after ${code(p.verb)} write what it is about, such as ${code('atlas/meeting')}${p.verb === 'add' || p.verb === 'alias' || p.verb === 'link' ? '' : ` or ${code('#12')}`}`,
+  'one-line': (p) => `put each field on its own line, under ${code(esc(p.value))}`,
   'unknown-field': (p) => `there is no field ${code(esc(p.value))}`,
   'field-not-allowed': (p) => `${code(p.verb)} has no field ${code(p.value)}`,
   'duplicate-field': (p) => `the field ${code(p.value)} is there twice`,
@@ -129,6 +167,7 @@ const PROBLEMS = {
   'no-entry': (p) => `there is nothing under ${code(p.key)}`,
   'ambiguous-entry': (p) => `there is more than one under ${code(p.key)}: ${p.entries.map((e) => `#${e.lineage} (${e.kind})`).join(', ')}. Write the number, such as ${code(`update #${p.entries[0].lineage}`)}`,
   'entry-twice': (p) => `#${p.lineage} is there twice; put its changes together`,
+  'nothing-left': (p) => `#${p.lineage} would have nothing left; to remove it, use ${code(`retire #${p.lineage}`)}`,
   'was-mismatch': (p, cal) => `#${p.entry.lineage} is not "${p.was.when ? slotText(p.was.when[0], cal) : esc(p.was.where)}" but ${p.was.when ? fieldText('when', p.entry.when ?? [], cal) || 'without a date' : esc(p.entry.where ?? 'without a place')}`,
   // the confirmation
   'not-admin': () => 'only admins can change what is saved',
@@ -161,9 +200,22 @@ export function entriesText(entries, cal) {
   return entries.map((e) => `- #${e.lineage} ${code(e.key)} ${i(e.kind + (e.status === 'cancelled' ? ', cancelled' : ''))}: ${summary(e, cal)}`).join('\n');
 }
 
-const DONE = { add: 'added', update: 'updated', move: 'moved', fix: 'fixed', cancel: 'cancelled', retire: 'retired', undo: 'put back' };
+const DONE = { add: 'added', update: 'updated', move: 'moved', fix: 'fixed', cancel: 'cancelled', retire: 'retired', undo: 'undone' };
 
-/** Every version of one entry, oldest first. */
-export function historyText(versions, cal) {
-  return versions.map((e) => `- ${DONE[e.change]} on ${dayText(dayOf(e.at), cal)}: ${summary(e, cal)}`).join('\n');
+/**
+ * Every version of one entry, oldest first: the first one in short, and of the others what changed.
+ *
+ * @param {import('./types.js').Entry[]} versions
+ * @param {Cal} cal
+ * @param {(id: string) => string} nameOf  How a person is shown.
+ */
+export function historyText(versions, cal, nameOf) {
+  const change = (e, before) => {
+    if (e.status === 'retired') return 'removed';
+    const fields = Object.keys(FIELD_NAMES).filter((f) => JSON.stringify(e[f]) !== JSON.stringify(before[f]));
+    const said = fields.map((f) => `${FIELD_NAMES[f]}: ${e[f] === undefined ? 'removed' : fieldText(f, e[f], cal)}`);
+    if (e.status !== before.status) said.unshift(e.status === 'cancelled' ? 'cancelled' : 'no longer cancelled');
+    return said.join('; ') || 'nothing changed';
+  };
+  return versions.map((e, n) => `- ${DONE[e.change]} on ${dayText(dayOf(e.at), cal)} by ${nameOf(e.by)}: ${n ? change(e, versions[n - 1]) : summary(e, cal)}`).join('\n');
 }

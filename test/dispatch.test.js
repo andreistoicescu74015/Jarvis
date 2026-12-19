@@ -96,7 +96,7 @@ test('dispatch: a private chat needs the name too', async () => {
   assert.equal(await write('@jarvis ping'), 'pong');
 });
 
-test('dispatch: a throwing command is isolated - logged, never posted to chat', async () => {
+test('dispatch: a command that fails says so, and the reason stays in the log', async () => {
   const boom = {
     name: 'boom',
     summary: 'throws',
@@ -111,7 +111,9 @@ test('dispatch: a throwing command is isolated - logged, never posted to chat', 
   await app.start();
   await adapter.receive({ text: 'jarvis boom' });
 
-  assert.deepEqual(adapter.sent, []); // the failure never reaches the chat
+  assert.equal(adapter.sent.length, 1);
+  assert.match(adapter.sent[0].text, /^Something went wrong with that, and nothing was changed/);
+  assert.doesNotMatch(adapter.sent[0].text, /kaboom/);
   assert.equal(errors.length, 1);
   assert.match(errors[0].msg, /command "boom" failed/);
   assert.equal(errors[0].fields.error, 'kaboom');

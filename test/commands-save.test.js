@@ -17,7 +17,7 @@ test('save: preview, confirmation, question, undo', async () => {
   const { store, say } = setup();
   assert.match(await say('JARVIS Save!\nadd atlas/invoice\nkind: deadline\ntext: Sent by email.'), /1\. Add to Invoice Atlas[\s\S]*jarvis yes/);
   assert.doesNotMatch(await say('jarvis atlas invoice', 'guest'), /email/);
-  assert.match(await say('jarvis Yes!'), /Saved\./);
+  assert.match(await say('jarvis Yes!'), /^Saved: Invoice Atlas added\.\njarvis undo takes it back\.$/);
   assert.match(await say('jarvis where is the atlas invoice?', 'guest'), /Sent by email/);
   assert.match(await say('jarvis undo'), /Took back the last save:\nadd atlas\/invoice/);
   assert.equal(store.kb.heads().length, 0);
@@ -59,31 +59,56 @@ test('list: entries with their numbers, one subject, one history', async () => {
   await say('jarvis yes');
   assert.match(await say('jarvis list'), /Saved \(2\)\n- #2 orion\/report info: a doua\n- #1 atlas\/invoice info: corect/);
   assert.doesNotMatch(await say('jarvis list atlas'), /orion/);
-  assert.match(await say('jarvis list #1'), /History of #1 atlas\/invoice\n- added on .+: prima\n- fixed on .+: corect/);
-  assert.match(await say('jarvis list #9'), /There is no #9/);
+  assert.match(await say('jarvis list #1'), /History of #1 atlas\/invoice\n- added on .+ by boss: prima\n- fixed on .+ by boss: text: corect$/);
+  assert.match(await say('jarvis list 9'), /There is no #9/);
+  await say('jarvis save\nalias atlas\nto: new office');
+  await say('jarvis yes');
+  assert.match(await say('jarvis list new-office'), /#1 atlas\/invoice/);
   store.close();
 });
 
 test('list: a long list shows the newest', async () => {
   const { store, say } = setup();
   await say(`jarvis save\n${Array.from({ length: 25 }, (_, n) => `add s${n}/info\ntext: t${n}`).join('\n\n')}`);
-  assert.match(await say('jarvis yes'), /25 changes/);
+  assert.match(await say('jarvis yes'), /^Saved 25 changes:\n- Info S0 added\n[\s\S]*and 20 more/);
   const out = await say('jarvis list');
-  assert.match(out, /The newest 20/);
+  assert.match(out, /The newest 20\. For the others, ask for a subject with jarvis list <subject>: s0, s1, s10/);
   assert.match(out, /- #25 /);
   assert.doesNotMatch(out, /- #5 /);
   store.close();
 });
 
-test('weeks: sets the numbered weeks, and refuses what cannot be a calendar', async () => {
+test('weeks: numbered after a confirmation, shown, and taken back', async () => {
   const { store, say } = setup();
-  assert.match(await say('jarvis weeks'), /The weeks are not numbered yet/);
-  assert.match(await say('jarvis weeks 05.10.2026 14 21.12.2026-03.01.2027'), /week 13 \(11-17 January/);
-  assert.equal(store.kb.weeks().length, 14);
-  for (const bad of ['06.10.2026 14', '05.10.2026', '05.10.2026 99', '05.10.2026 14 03.01.2027-21.12.2026']) {
-    assert.match(await say(`jarvis weeks ${bad}`), /The first day has to be a Monday/, bad);
-  }
-  assert.equal(store.kb.weeks().length, 14);
+  assert.match(await say('jarvis weeks'), /^The weeks are not numbered/);
+  const preview = await say('jarvis weeks 05.10.2026 14 21.12-03.01');
+  assert.match(preview, /Number the weeks: week 1 starts on 5 October 2026, week 14 on 18 January 2027; breaks: 21 December 2026 - 3 January 2027\n\nSend jarvis yes/);
+  assert.equal(store.kb.calendar().weeks.length, 0);
+  assert.match(await say('jarvis yes'), /^Saved: the numbered weeks: week 1 starts on 5 October/);
+  assert.match(await say('jarvis weeks'), /week 13 \(11-17 January/);
+
+  await say('jarvis save\nadd atlas/review\nwhen: week 13-14');
+  await say('jarvis yes');
+  const moves = await say('jarvis weeks 22.02.2027 14'); // the entries of the old weeks move with them
+  assert.match(moves, /these move with them:\n {3}#1, Review Atlas: weeks 13-14 \(17-30 May 2027\) \(was: weeks 13-14 \(11-24 January 2027\)\)/);
+  await say('jarvis yes');
+  assert.match(await say('jarvis undo'), /Took back the last save:\nweeks 22\.02\.2027 14/);
+  assert.equal(store.kb.calendar().weeks[12].monday, '2027-01-11');
+  assert.deepEqual(store.kb.calendar().breaks, [{ from: '2026-12-21', to: '2027-01-03' }]);
+  store.close();
+});
+
+test('weeks: every mistake is named', async () => {
+  const { store, say } = setup();
+  for (const [args, said] of Object.entries({
+    '06.10.2026 14': /has to be a Monday/,
+    '05.10.2026': /write how many weeks there are/,
+    '05.10.2026 99': /from 1 to 60/,
+    '31.02.2026 14': /do not understand the day 31\.02\.2026/,
+    '05.10.2026 14 03.01.2027-21.12.2026': /Write a break as/,
+    '05.10.2026 14 x': /Write a break as/,
+  })) assert.match(await say(`jarvis weeks ${args}`), said, args);
+  assert.match(await say('jarvis yes'), /nothing to confirm/);
   store.close();
 });
 
@@ -163,6 +188,20 @@ test('plain words: become statements, are shown with them, and wait for yes', as
   assert.equal(store.kb.heads().length, 0);
   await say('jarvis yes');
   assert.equal(store.kb.heads()[0].text, 'Sent by *email*, see a_b.');
+  store.close();
+});
+
+test('plain words: `yes` never saves something older than the last answer', async () => {
+  const first = { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/meeting', text: 'on Friday' }], questions: [] };
+  const { ask } = fakeModel(first, { changes: [], questions: ['Which meeting?'] }, first, { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/report', text: 'second' }], questions: [] });
+  const { store, say } = setup({ ask });
+  await say('jarvis save the meeting is on friday');
+  await say('jarvis save no, it is on monday');
+  assert.equal(await say('jarvis yes'), 'You have nothing to confirm here.');
+
+  await say('jarvis save the meeting is on friday');
+  assert.match(await say('jarvis save the report is second'), /The change you had not confirmed is dropped\./);
+  assert.match(await say('jarvis yes'), /^Saved: Report Atlas added/); // and it says which one
   store.close();
 });
 
