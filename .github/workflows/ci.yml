@@ -32,7 +32,9 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      # Not on main: a new advisory there would hold back every fix, also one that has nothing to do with it.
       - name: Audit production dependencies
+        if: github.event_name == 'pull_request'
         run: npm audit --omit=dev --audit-level=high
       - name: Test with coverage
         run: npm run test:coverage
@@ -52,6 +54,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - name: Check the shell scripts
+        run: shellcheck -e SC1091 deploy/*.sh scripts/*.sh
 
   docker:
     runs-on: ubuntu-latest
@@ -67,7 +71,12 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          push: false
+          load: true
+          tags: jarvis
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Load the code in the image
+        run: docker run --rm -v "$PWD/scripts/check-image.js:/app/check-image.js:ro" jarvis node check-image.js
 
   # The ruleset on main requires a check named exactly "test". Matrix jobs get suffixed
   # names, so this job reports one result for all of them.
@@ -121,6 +130,9 @@ jobs:
           push: true
           sbom: true
           build-args: COMMIT=${{ github.sha }}
+          # Layers that did not change keep their digest, so a server downloads only the code.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           tags: |
             ${{ env.IMAGE }}:main
             ${{ env.IMAGE }}:sha-${{ github.sha }}
