@@ -20,12 +20,16 @@ const userText = fc.string({
   unit: fc.oneof(fc.constantFrom(...SENTINELS, ...MARKERS, ' ', '\n', 'https://', 'http:', '/'), fc.string({ unit: 'binary', minLength: 1, maxLength: 1 })),
   maxLength: 20,
 });
-const link = fc
+const mail = fc
+  .string({ unit: fc.constantFrom('a', 'B', '7', '.', '_', '+', '-'), maxLength: 20 })
+  .map((name) => `a${name}@example.org`);
+const web = fc
   .tuple(
     fc.constantFrom('https://', 'http://', 'HTTPS://'),
     fc.string({ unit: fc.constantFrom('a', 'B', '7', '.', '/', '_', '~', '-', '?', '=', '&', '%', '#', '(', ')', 'ă'), minLength: 1, maxLength: 20 }),
   )
   .map((parts) => parts.join(''));
+const link = fc.oneof(web, mail);
 
 test('esc: user text adds no markup, whatever is in it', () =>
   holds(1000, userText, (text) => {

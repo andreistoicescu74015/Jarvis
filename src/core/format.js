@@ -47,16 +47,18 @@ export function page(items, { limit = 20 } = {}) {
   return { shown: items.slice(0, limit), hidden: Math.max(0, items.length - limit) };
 }
 
+const ADDRESS_OR_MARKER = /https?:\/\/[^\s*`]+|[a-z0-9][\w.+-]{0,63}@[a-z0-9][a-z0-9.-]*|[*_~`]/gi;
+
 /**
  * Neutralize interpolated user content: strip our sentinels (so it cannot inject styling)
  * and break WhatsApp marker pairing with a zero-width space (best-effort, so a `*`/`_`/`~`/
- * `` ` `` typed by a user cannot bold/italicize or hijack the rest of the reply). A link is left as it
- * is: with an invisible character inside, it would open another address.
+ * `` ` `` typed by a user cannot bold/italicize or hijack the rest of the reply). A link and an e-mail
+ * address are left as they are: with an invisible character inside, they would be another address.
  */
 export const esc = (text) =>
   String(text ?? '')
     .replace(SENTINELS, '')
-    .replace(/https?:\/\/[^\s*`]+|[*_~`]/gi, (found) => (found.length > 1 ? found : `${found}${ZWSP}`));
+    .replace(ADDRESS_OR_MARKER, (found) => (found.length > 1 ? found : `${found}${ZWSP}`));
 
 /** Render neutral markup to WhatsApp formatting: *bold*, _italic_, ```mono```, `code`. */
 export const toWhatsApp = (text) =>

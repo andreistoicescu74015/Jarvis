@@ -30,9 +30,10 @@ test('format: esc defangs WhatsApp markers in user content so they cannot hijack
   assert.ok(toWhatsApp(esc('run `ls`')).includes(`\`${ZWSP}`), 'a user backtick is broken too (inline-code marker)');
 });
 
-test('format: esc leaves links as they are, so they still open the right address', () => {
+test('format: esc leaves links and e-mail addresses as they are, so they still lead to the right place', () => {
   const link = 'https://example.org/my_file~v2?x=a_b';
   assert.equal(esc(`vezi ${link} _acum_`), `vezi ${link} _${ZWSP}acum_${ZWSP}`);
+  assert.equal(esc('_front_desk@example.org_'), `_${ZWSP}front_desk@example.org_${ZWSP}`);
   // A marker that would close a span around the link is not taken as a part of it.
   assert.equal(esc('*https://example.org/a*'), `*${ZWSP}https://example.org/a*${ZWSP}`);
 });
