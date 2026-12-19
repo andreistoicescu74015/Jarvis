@@ -86,7 +86,7 @@ fields, null or empty when the message does not say:
 - kind: deadline for the last moment to do something, event for something that takes place, link when only an address is given, rule for something that is always valid, info for the rest.
 - where: the place, as written. groups: the group numbers it is for, such as 101 or 102/1.
 - certainty: tentative when the message says probably, maybe, not confirmed; confirmed only when it says that something is now certain. until: the last day it matters, only if said.
-- points: only if said. urls: every address, with a short label.
+- points: only if said. urls: every web address, with a short label; an e-mail address or a phone number belongs in text, as written.
 - text: what else a reader has to know, in the words of the message and never translated, without the time and the place. Null when nothing is left. The list does not show the text of an entry, so a new text has to make sense on its own, with what it is about. note: a remark about the change itself, such as its reason.
 
 questions: short questions, in the language of the message, only when the message can be read in two ways or lacks the day or the hour of an event, such as which of two meetings is meant. Never ask for an end time, for a detail that is optional, or to confirm what the message says. Most messages need no question. Before you change an entry, look for others in the list that the message could mean: without a subject, "the meeting" or "ședința" can be every meeting and every sedinta there, because the words of the two languages mean the same. When there is more than one, or you cannot tell what to change, give no changes and ask which one.
