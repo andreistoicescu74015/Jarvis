@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { createStore } from '../src/store/index.js';
+import { MIGRATIONS, migrate } from '../src/store/migrations.js';
 
 test('store: a fresh db is migrated (the kv table exists and works)', () => {
   const s = createStore({ path: ':memory:' });
@@ -111,14 +113,26 @@ test('store: a file-backed db uses WAL (a -wal sidecar appears on write)', () =>
   }
 });
 
-test('store: migrations are idempotent (reopening the same db re-applies nothing)', () => {
-  const s1 = createStore({ path: ':memory:' });
-  s1.close();
-  // A second store on a fresh in-memory db migrates cleanly too (no throw).
-  const s2 = createStore({ path: ':memory:' });
-  s2.kv.set('n', 'k', true);
-  assert.equal(s2.kv.get('n', 'k'), true);
-  s2.close();
+test('store: a database of a newer version is refused, because this one would misread it', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`);
+  assert.throws(() => migrate(db), /newer version of Jarvis/);
+  db.close();
+});
+
+test('store: opening a database again keeps its rows', () => {
+  const base = mkdtempSync(join(tmpdir(), 'jarvis-store-'));
+  try {
+    const path = join(base, 'j.db');
+    for (const value of [1, 2]) {
+      const s = createStore({ path });
+      assert.equal(s.kv.get('n', 'k'), value === 1 ? undefined : 1);
+      s.kv.set('n', 'k', value);
+      s.close();
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test('store: clearAll wipes every namespace', () => {

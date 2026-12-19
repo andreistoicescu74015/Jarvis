@@ -16,7 +16,7 @@ Most changes need nothing from you:
 | --- | --- |
 | The code of the bot, in `src/` | Nothing. |
 | A setting, such as a token | `npm run server set <name>`. The settings of the server are only on the server, because they hold secrets. |
-| `deploy/`, `docker-compose.yml`, `scripts/backup.sh` or `scripts/restore.sh` | `npm run server install`, once the change is on `main`. These files are copied to the server and are not part of the image. The settings and the data stay. |
+| `deploy/`, `docker-compose.yml` or `scripts/` | `npm run server install`, once the change is on `main`. These files are copied to the server and are not part of the image. The settings and the data stay. |
 | The wiki or the README | Nothing. The wiki is published by itself. |
 
 ## What you need
@@ -32,6 +32,8 @@ To set up the key, run these once on your computer. The first makes a key if you
 ssh-keygen -t ed25519
 ssh user@server.local "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys" < ~/.ssh/id_ed25519.pub
 ```
+
+If the name of your server does not work, use its address, such as `user@192.168.1.20`.
 
 In PowerShell the second one is `Get-Content ~/.ssh/id_ed25519.pub | ssh user@server.local "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"`.
 
@@ -86,15 +88,25 @@ Run these on your computer, in the folder of the repository. The ones marked wit
 | `npm run server log` * | Follows the log. Ctrl+C leaves it. |
 | `npm run server update` * | Looks for a new version now. |
 | `npm run server set <name>` * | Asks for the value of one [setting](Running-Jarvis#settings), then restarts the bot with it. An empty value goes back to the default. |
-| `npm run server stop` *, `npm run server start` * | Stops the bot, and starts it again. A stopped bot is not updated. It starts by itself when the server restarts. |
+| `npm run server stop` *, `npm run server start` * | Stops the bot, and starts it again. A stopped bot is not updated. It starts by itself when the server or Docker restarts. |
 | `npm run server backup` * | Copies the data to `backups/` on your computer. The bot stops for a few seconds. |
-| `npm run server restore <file>` * | Replaces the data on the server with a backup. |
+| `npm run server restore <file>` * | Replaces the data on the server with a backup. What it replaces is first copied to `/opt/jarvis/backups`. |
 | `npm run server install` * | Updates the scripts in `/opt/jarvis`. It keeps the settings and the data. |
 | `npm run server connect` | Opens a shell on the server. |
 
 Make a backup now and then, and before you change something by hand. It holds the WhatsApp session, so keep it private.
 
-The bot updates itself, but Ubuntu and Docker are yours to update. Ubuntu installs its security updates by itself; for the rest, run `sudo apt update && sudo apt upgrade` on the server from time to time. The bot stops when Docker itself is updated, so run `npm run server start` afterwards.
+The bot updates itself, but Ubuntu and Docker are yours to update. Ubuntu installs its security updates by itself; for the rest, run `sudo apt update && sudo apt upgrade` on the server from time to time.
+
+### Get told when it is down
+
+A monitor outside your house can write to you when the bot stops, whatever the reason: a lost session, no internet, no power. Make a check at a service such as [Healthchecks](https://healthchecks.io), with a period of five minutes and a grace time of fifteen, and give its address to the server:
+
+```sh
+npm run server set JARVIS_PING_URL
+```
+
+The server opens that address every five minutes while the bot is connected to WhatsApp. The service learns the internet address of your server and whether the bot works, and nothing else.
 
 ### What the state means
 
@@ -106,7 +118,8 @@ The bot updates itself, but Ubuntu and Docker are yours to update. Ubuntu instal
 | `jarvis is stopped` | Somebody stopped it, or it lost its session. See [The container has stopped](Running-Jarvis#the-container-has-stopped). |
 | `updated and healthy` | A new version was installed and is connected. |
 | `the new image is ... going back` | A new version did not connect. The old one runs again, and that version is not tried twice. |
-| `the newer 1a2b3c4 did not work` | The same, at each later check, until there is a newer version. |
+| `the newer 1a2b3c4 did not work` | The same, at each later check, until there is a newer version. To try it once more, run `sudo rm /opt/jarvis/.rejected` on the server. |
+| `the data could not be copied` | The disk is probably full. The bot runs on the old version. Free some space, then remove `.rejected` as above. |
 
 ## When something goes wrong
 
@@ -115,6 +128,9 @@ The bot updates itself, but Ubuntu and Docker are yours to update. Ubuntu instal
 1. Make a backup with `npm run server backup`.
 2. Find the full commit of the version you want in [the list of commits](https://github.com/andreistoicescu74015/Jarvis/commits/main). The copy button next to a commit gives it.
 3. Run `npm run server set JARVIS_IMAGE` and enter `ghcr.io/andreistoicescu74015/jarvis:sha-<commit>`.
+4. Run `npm run server update`, which installs it.
+
+A version from before a change in the form of the database does not start on the present data, and the server then goes back by itself.
 
 The server now stays on that version. To follow `main` again, set `JARVIS_IMAGE` to `ghcr.io/andreistoicescu74015/jarvis:main`.
 
@@ -125,9 +141,7 @@ Before each update the server copies the data to `/opt/jarvis/backups`. To go ba
 ```sh
 cd /opt/jarvis
 sudo ls backups
-sudo docker compose down
-sudo ./restore.sh backups/<file>
-sudo systemctl start jarvis.service
+sudo ./update.sh restore backups/<file>
 ```
 
 ### Pair again
@@ -158,11 +172,11 @@ This deletes all its data, the backups on the server too.
 | Place | What it is |
 | --- | --- |
 | `/opt/jarvis/.env` | The settings, readable only by root. |
-| `/opt/jarvis/docker-compose.yml` | How the container runs. |
-| `/opt/jarvis/update.sh` | Looks for a new version. `jarvis-update.timer` runs it every five minutes. |
-| `/opt/jarvis/backups/` | The data before each of the last ten updates. |
+| `/opt/jarvis/docker-compose.yml` | How the container runs. `docker-compose.override.yml` next to it names the image that `update.sh` has checked. |
+| `/opt/jarvis/update.sh` | Looks for a new version; `jarvis-update.timer` runs it every five minutes. It is also what stops and starts the bot. |
+| `/opt/jarvis/backups/` | The last ten copies of the data, made before updates and restores. |
 | `jarvis_jarvis-data` | The Docker volume with the data: `jarvis.db` and `wa-auth.db`. |
-| `jarvis.service` | Starts the bot when the server starts. |
+| `jarvis.service` | Starts the bot when the server or Docker starts. |
 
 Without a clone of the repository, the same installer runs on the server itself:
 

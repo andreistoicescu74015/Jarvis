@@ -51,6 +51,9 @@ it gets under its own terms, and on a personal plan may train models on it unles
 turns that off in the Copilot settings. Copilot has no tools and no access to the server, and its answer can
 only become a change that the admin has to confirm. Without the token Jarvis connects to nothing but WhatsApp.
 
+The scripts of a server ask GitHub for new versions. With `JARVIS_PING_URL` set, they also open that address
+every five minutes while the bot is connected, and send nothing in the request.
+
 ## What is stored, and how
 
 By default Jarvis keeps its state in the `data/` directory, which is the `jarvis-data` volume under

@@ -2,7 +2,7 @@ This page is about running Jarvis by hand from a clone of the repository, and ha
 
 Jarvis runs as one Docker Compose service named `jarvis`. You need Docker with Compose, a clone of the repository, and a phone with the WhatsApp account the bot will use.
 
-On a server set up by the installer, run the `docker compose` commands below in `/opt/jarvis` with `sudo`, and use `--no-build` with `up`.
+On a server set up by the installer, use `npm run server` instead of the `docker compose` commands below; [Deploying](Deploying#look-after-it) lists its actions.
 
 Use a separate WhatsApp account. Jarvis connects as an unofficial app, and WhatsApp says that linking one can get the account banned, temporarily or permanently ([About linked devices](https://faq.whatsapp.com/378279804439436)).
 
@@ -94,7 +94,7 @@ The service uses `restart: on-failure`: Docker starts the container again only w
 
 Keep this policy. With `always` or `unless-stopped`, Docker also restarts the container after the exits in the last row, and the bot would reconnect over and over to a session it has lost.
 
-Docker does not start an `on-failure` container when the host or the Docker daemon restarts. Have the host run `docker compose up -d` at startup.
+Docker does not start an `on-failure` container when the host or the Docker daemon restarts. A server set up by the installer takes care of that; anywhere else, run `docker compose up -d` again.
 
 ## Troubleshooting
 
@@ -143,20 +143,18 @@ scripts/backup.sh
 docker compose up -d
 ```
 
-The script writes `backups/jarvis-<date>-<time>.tar.gz`; pass another folder as its argument to change the place. Copy the archive to another machine.
+Run it in the folder of `docker-compose.yml`. It writes `backups/jarvis-<date>-<time>.tar.gz`; pass another folder as its argument to change the place. Copy the archive to another machine.
 
 To restore:
 
 ```sh
-docker compose down
+docker compose stop
 scripts/restore.sh backups/jarvis-20261218-180000.tar.gz
 docker compose up -d
 ```
 
-`restore.sh` replaces everything in the volume. It reads the whole archive first, so a damaged one leaves the volume as it was.
+`restore.sh` replaces everything in the volume, after it has copied what was there to `backups/`. It reads the whole archive first, so a damaged one, or one that is not a backup of Jarvis, leaves the volume as it was.
 
-Both scripts use the volume `jarvis_jarvis-data`. The first part is the Compose project name, which comes from the folder name. If your folder is not named `Jarvis`, find the volume with `docker volume ls` and set it: `JARVIS_VOLUME=<name> scripts/backup.sh`.
+To move the bot to another machine, restore the archive there. Do not start both copies: the second one takes over the session and the first one stops.
 
-To move the bot to another machine, restore the archive there. Compose warns that it did not create the volume, and uses it. Do not start both copies: the second one takes over the session and the first one stops.
-
-On Windows, run the scripts from Git Bash and keep the archive folder on a drive, such as `/d/backups`. An archive written to `/tmp` stays inside the Docker virtual machine.
+On Windows, run the scripts from Git Bash.

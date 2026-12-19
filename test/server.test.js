@@ -24,15 +24,15 @@ test('server: every action that needs sudo gets a terminal, the state does not',
   assert.doesNotMatch(commands(['status'])[0], /sudo| -t me@box/);
 });
 
-test('server: a backup stops a running bot, copies the archive here and removes it from the server', () => {
+test('server: a backup goes through update.sh, copies the archive here and removes it from the server', () => {
   const [folder, copy, fetch, clean] = commands(['backup']);
   assert.equal(folder, 'ssh me@box mktemp -d');
-  assert.match(copy, /flock 9[\s\S]*docker compose stop\n {2}trap "docker compose start" EXIT[\s\S]*\.\/backup\.sh \/tmp\/tmp\.x/);
+  assert.match(copy, /^ssh -t me@box sudo bash -c '[\s\S]*\.\/update\.sh backup \/tmp\/tmp\.x\nchown "\$SUDO_UID" \/tmp\/tmp\.x\/\*'$/);
   assert.match(fetch, /^scp -q me@box:\/tmp\/tmp\.x\/\* .*backups$/);
   assert.equal(clean, 'ssh me@box rm -rf /tmp/tmp.x');
 });
 
-test('server: a restore starts the bot again whatever happens, and leaves no copy behind', () => {
+test('server: a restore goes through update.sh, and leaves no copy behind when it fails', () => {
   const folder = mkdtempSync(join(tmpdir(), 'jarvis-'));
   const file = join(folder, 'a b.tar.gz');
   writeFileSync(file, 'x');
@@ -44,15 +44,19 @@ test('server: a restore starts the bot again whatever happens, and leaves no cop
   };
   assert.throws(() => server(['restore', file], { host: 'me@box', run }), /damaged/);
   assert.equal(ran[1], `scp -q ${file} me@box:/tmp/tmp.x/restore.tar.gz`);
-  assert.match(ran[2], /docker compose down\ntrap "docker compose up -d --no-build" EXIT\n\.\/restore\.sh \/tmp\/tmp\.x\/restore\.tar\.gz/);
+  assert.equal(ran[2], 'ssh -t me@box sudo /opt/jarvis/update.sh restore /tmp/tmp.x/restore.tar.gz');
   assert.equal(ran[3], 'ssh me@box rm -rf /tmp/tmp.x');
   rmSync(folder, { recursive: true });
 });
 
 test('server: a setting is asked for on the server, and its name cannot be a command', () => {
   const [line] = commands(['set', 'COPILOT_GITHUB_TOKEN']);
-  assert.match(line, /^ssh -t me@box sudo bash -c '[\s\S]*read -rsp "Value of COPILOT_GITHUB_TOKEN [\s\S]*docker compose up -d --no-build'$/);
+  assert.match(line, /^ssh -t me@box sudo bash -c '[\s\S]*read -rsp "Value of COPILOT_GITHUB_TOKEN [\s\S]*\.\/update\.sh start'$/);
   assert.equal(line.split("'").length, 3); // nothing inside ends the quotes early
+  const [owner] = commands(['set', 'JARVIS_OWNER']);
+  assert.match(owner, /with its country code/);
+  assert.equal(owner.split("'").length, 3);
+  assert.doesNotMatch(line, /country code/);
   for (const name of [undefined, '', 'lower', 'A=1', 'A; reboot', "A'"]) assert.throws(() => commands(['set', name]), /Usage: npm run server set <name>/, name);
 });
 

@@ -1,0 +1,5 @@
+# On a server, next to docker-compose.yml. Compose runs the image that update.sh has checked. A pull of the
+# image that JARVIS_IMAGE names does not change what the next start runs.
+services:
+  jarvis:
+    image: jarvis:current
