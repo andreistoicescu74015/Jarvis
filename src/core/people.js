@@ -10,3 +10,6 @@ export function friendlyId(id) {
   const user = s.split('@')[0].split(':')[0];
   return s.includes('@s.whatsapp.net') ? `+${user}` : user;
 }
+
+/** An id for the log, which has no reason to hold phone numbers: only its last three digits. */
+export const masked = (id) => String(id ?? '').replace(/\d+(?=\d{3})/g, '...');

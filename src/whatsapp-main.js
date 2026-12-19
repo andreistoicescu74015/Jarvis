@@ -6,14 +6,14 @@ import { createLogger } from './core/log.js';
 import { createStore } from './store/index.js';
 import { createSqliteAuthState } from './whatsapp/auth-store.js';
 import { createWhatsAppAdapter } from './whatsapp/adapter.js';
-import { createRateLimiter } from './whatsapp/pacing.js';
+import { createHandled } from './whatsapp/handled.js';
 import { toUserJid } from './whatsapp/identity.js';
 import { createIdentityStore } from './whatsapp/identity-store.js';
 import { socketLogger } from './whatsapp/socket-logger.js';
 import { commands } from './commands/index.js';
 import { copilotFromEnv } from './ai/copilot.js';
-import { num } from './core/env.js';
-import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
+import { ownerFromEnv, wipeKeepingRoles } from './core/admins.js';
+import { HEALTH_FILE } from './health.js';
 
 /**
  * Composition root for the live WhatsApp bot. Mirrors `cli.js`, but wires the
@@ -26,28 +26,14 @@ const log = createLogger({ level: process.env.LOG_LEVEL || 'info' });
 const registry = createRegistry(commands);
 const store = createStore({ path: process.env.JARVIS_DB || 'data/jarvis.db' });
 const authDb = createStore({ path: process.env.JARVIS_AUTH_DB || 'data/wa-auth.db' });
-const identity = createIdentityStore(store, { log });
-// libsignal (Baileys' E2E lib) prints session re-establishment straight to the console, bypassing our
-// logger: a wall of "Closing open session..." plus a dumped SessionEntry whenever the bot first
-// exchanges keys with a new contact. Harmless (normal encryption setup) but noisy, and it logs key
-// material - so drop those specific lines. Genuine errors (decrypt failures, etc.) still pass through.
-const SIGNAL_NOISE = /Closing (?:open|stale open) session|Closing session:|SessionEntry|message with closed session/;
-for (const level of ['log', 'warn', 'error']) {
-  const orig = console[level].bind(console);
-  console[level] = (...args) => {
-    if (typeof args[0] === 'string' && SIGNAL_NOISE.test(args[0])) return;
-    orig(...args);
-  };
-}
-
+const identity = createIdentityStore(store);
 // Liveness heartbeat for the container HEALTHCHECK (src/health-check.js reads this file): while
 // connected to WhatsApp we stamp the current time here on a short interval, so a stale heartbeat
-// (process wedged, or disconnected too long) reports the container unhealthy. See README.
-const healthFile = process.env.JARVIS_HEALTH_FILE || 'data/health';
+// (process wedged, or disconnected too long) reports the container unhealthy.
 let connected = false;
 const writeHeartbeat = () => {
   try {
-    writeFileSync(healthFile, String(Date.now()));
+    writeFileSync(HEALTH_FILE, String(Date.now()));
   } catch (err) {
     log.debug('heartbeat write failed', { error: err?.message ?? String(err) });
   }
@@ -56,34 +42,15 @@ const writeHeartbeat = () => {
 const adapter = createWhatsAppAdapter({
   authState: createSqliteAuthState(authDb, { logger: socketLogger(log) }),
   log,
-  learn: (key) => identity.learnFromKey(key),
-  // Single global send limiter (min spacing between any two sends) + human-timing knobs
-  // (read-before-reply receipt, length-proportional typing). All optional; conservative defaults.
-  rateLimiter: createRateLimiter({ minIntervalMs: num(process.env.JARVIS_SEND_MIN_INTERVAL_MS, 800) }),
-  humanize: {
-    markOnline: (process.env.JARVIS_MARK_ONLINE ?? 'on') !== 'off',
-    profileName: process.env.JARVIS_PROFILE_NAME ?? 'Jarvis',
-    readReceipts: (process.env.JARVIS_READ_RECEIPTS ?? 'on') !== 'off',
-    readDelayMs: num(process.env.JARVIS_READ_DELAY_MS, 1000),
-    typingPerCharMs: num(process.env.JARVIS_TYPING_PER_CHAR_MS, 50),
-    typingMaxMs: num(process.env.JARVIS_TYPING_MAX_MS, 2500),
-    sendJitterMs: num(process.env.JARVIS_SEND_JITTER_MS, 400),
-  },
+  learn: identity.learn,
+  handled: createHandled(store.scoped('handled')),
+  profileName: process.env.JARVIS_PROFILE_NAME ?? 'Jarvis',
   // On logout the creds are wiped; exit non-zero so a supervisor restarts us and
   // shows a fresh QR. In dev (no supervisor) it simply stops - rerun `npm start`.
   onLogout: () => quit(1),
-  maxReconnects: num(process.env.JARVIS_MAX_RECONNECTS, 10),
-  // Offline-backlog cutoff: wide by design (default 5 min). The filter compares a message's server time
-  // to our local connect time, so a generous grace means a skewed host clock never drops a fresh command
-  // (see adapter.js).
-  offlineGraceMs: num(process.env.JARVIS_OFFLINE_GRACE_MS, 5 * 60 * 1000),
-  // Fatal disconnect: a session takeover (440) or a ban (403) stays
-  // DOWN (exit 0) - restarting would re-fight or re-hammer. Reconnect exhaustion gets a clean restart
-  // (exit non-zero) so a fresh process can retry from scratch.
-  onFatal: (reason) => {
-    log.error('wa: fatal disconnect', { reason });
-    quit(reason === 'exhausted' ? 1 : 0);
-  },
+  // Another client took the session over, or the account was refused. Starting again would fight it, so the
+  // process ends with 0 and stays down.
+  onFatal: () => quit(0),
   // Track connection liveness for the heartbeat: stamp it immediately on connect, and the interval
   // below keeps it fresh while connected (so a disconnect lets it go stale -> unhealthy).
   onConnectionState: (isConnected) => {
@@ -100,29 +67,27 @@ const lifecycle = {
   logout: async () => { log.warn('the owner requested logout'); await adapter.logout(); return quit(1); },
   // The session, the owner and the admins survive: without an owner, the first stranger to send
   // `admin claim` after the restart would take Jarvis over.
-  wipe: () => { log.warn('the owner requested a full data wipe'); wipeKeepingAdmins(store); return quit(1); },
+  wipe: () => { log.warn('the owner requested a full data wipe'); wipeKeepingRoles(store); return quit(1); },
 };
 
 // match is LID-aware so an owner or admin set by phone number matches a LID sender.
 const handle = createDispatcher(registry, {
     ask: copilotFromEnv(process.env, log),
-    owner: ownerFromEnv(process.env, { normalize: toUserJid, log }),
+    ...ownerFromEnv(process.env, { normalize: toUserJid, log }),
     store,
     log,
     match: identity.same,
+    accountOf: identity.accountOf,
     lifecycle,
     // Canonicalize a named person for the admin list: a JID (e.g. from an @mention) is resolved toward
     // its phone form; a phone number becomes a phone JID; anything else is '' and the command refuses
     // it. Matching then bridges LID <-> phone, so a person named one way matches a sender on the other.
     resolveUser: (token) => identity.resolve(toUserJid(token)),
-    // Identity repair for `whoami forget`: the same token forms as resolveUser, dropped from the
-    // learned LID<->PN map so the next message re-learns it.
-    forgetIdentity: (token) => identity.forget(toUserJid(token)),
   });
 const app = createApp(adapter, { handle });
 
 // Keep the liveness heartbeat fresh while connected (unref'd so it never holds the process open).
-const heartbeat = setInterval(() => { if (connected) writeHeartbeat(); }, num(process.env.JARVIS_HEALTH_INTERVAL_MS, 20_000));
+const heartbeat = setInterval(() => { if (connected) writeHeartbeat(); }, 20_000);
 heartbeat.unref();
 
 let closing = false;

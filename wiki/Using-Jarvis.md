@@ -26,7 +26,7 @@ How Jarvis chooses what to show:
 - An admin records and changes the information.
 - Everyone else can ask questions and run the commands in [For everyone](#for-everyone).
 
-The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis. [Running Jarvis](Running-Jarvis#the-owner) explains how the owner is set.
+The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis. An admin keeps the role after changing the phone number, and the number does not bring the role to its next owner. [Running Jarvis](Running-Jarvis#the-owner) explains how the owner is set.
 
 ## For everyone
 
@@ -55,7 +55,6 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | Command | What it does |
 | --- | --- |
 | `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. |
-| `jarvis whoami forget <person>` | Deletes the stored pair of ids of a person whose number changed hands. |
 | `jarvis reset all` | Deletes everything except the WhatsApp session, the owner and the admins, then restarts. |
 | `jarvis restart` | Restarts the bot. |
 | `jarvis shutdown` | Stops the bot until somebody starts it, or until the server restarts. |

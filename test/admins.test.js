@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../src/store/index.js';
-import { createAdmins, ownerFromEnv, wipeKeepingAdmins } from '../src/core/admins.js';
+import { createAdmins, ownerFromEnv, wipeKeepingRoles } from '../src/core/admins.js';
 
-test('ownerFromEnv: takes one id, and warns about a setting that names nobody', () => {
-  const warnings = [];
-  const log = { debug() {}, info() {}, warn: (m) => warnings.push(m), error() {} };
+test('ownerFromEnv: takes one id, and a setting that names nobody locks the role', () => {
+  const errors = [];
+  const log = { debug() {}, info() {}, warn() {}, error: (m) => errors.push(m) };
   const digits = (t) => (/^\d+$/.test(t) ? `${t}@s` : '');
-  assert.equal(ownerFromEnv({ JARVIS_OWNER: ' 407 ' }, { normalize: digits, log }), '407@s');
-  assert.equal(ownerFromEnv({}, { log }), '');
-  assert.equal(ownerFromEnv({ JARVIS_OWNER: ' ' }, { log }), '');
-  assert.deepEqual(warnings, []);
-  assert.equal(ownerFromEnv({ JARVIS_OWNER: 'Ana' }, { normalize: digits, log }), '');
-  assert.equal(warnings.length, 1);
+  assert.deepEqual(ownerFromEnv({ JARVIS_OWNER: ' 407 ' }, { normalize: digits, log }), { owner: '407@s', locked: false });
+  for (const env of [{}, { JARVIS_OWNER: ' ' }]) assert.deepEqual(ownerFromEnv(env, { log }), { owner: '', locked: false });
+  assert.deepEqual(errors, []);
+  const typo = ownerFromEnv({ JARVIS_OWNER: 'Ana' }, { normalize: digits, log });
+  assert.equal(errors.length, 1);
+  const admins = createAdmins(typo);
+  assert.deepEqual([admins.hasOwner(), admins.claim('mallory'), admins.isOwner('mallory')], [true, false, false]);
 });
 
 test('admins: the owner is an admin; an admin is not the owner', () => {
@@ -48,12 +49,13 @@ test('admins: the claim works once, only without an owner, and survives a restar
   store.close();
 });
 
-test('admins: the setting replaces a claimed owner for good', () => {
+test('admins: the setting replaces a claimed owner, and is remembered when it gets lost', () => {
   const store = createStore();
   createAdmins({ store }).claim('ana');
   const set = createAdmins({ owner: 'boss', store });
   assert.deepEqual([set.isOwner('boss'), set.isAdmin('ana')], [true, false]);
-  assert.equal(createAdmins({ store }).hasOwner(), false); // the old claim does not come back
+  const lost = createAdmins({ store }); // an .env that was emptied by accident
+  assert.deepEqual([lost.isOwner('boss'), lost.claim('mallory')], [true, false]);
   store.close();
 });
 
@@ -74,13 +76,13 @@ test('admins: an admin who becomes the owner is listed once', () => {
   store.close();
 });
 
-test('wipeKeepingAdmins: clears everything but the owner and the admins', () => {
+test('wipeKeepingRoles: clears everything but the owner and the admins', () => {
   const store = createStore();
   const admins = createAdmins({ store });
   admins.claim('ana');
   admins.add('dan', 'ana');
   store.scoped('notes').set('n1', { text: 'x' });
-  wipeKeepingAdmins(store);
+  wipeKeepingRoles(store);
   assert.deepEqual(store.scoped('notes').list(), []);
   assert.deepEqual(createAdmins({ store }).list().map((a) => a.id), ['ana', 'dan']);
   store.close();

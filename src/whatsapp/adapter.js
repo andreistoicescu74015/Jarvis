@@ -1,33 +1,30 @@
-import makeWASocket, { Browsers, jidNormalizedUser, isJidGroup } from 'baileys';
+import makeWASocket, { Browsers, isJidGroup, isLidUser, jidNormalizedUser } from 'baileys';
 import qrcode from 'qrcode-terminal';
 import { nullLogger } from '../core/log.js';
-import { socketLogger } from './socket-logger.js';
 import { parse } from '../core/parse.js';
+import { masked } from '../core/people.js';
+import { socketLogger } from './socket-logger.js';
 import { toInbound } from './normalize.js';
 import { mentionToName } from './trigger.js';
 import { toContent } from './render.js';
-import { createRateLimiter, typingDelayMs } from './pacing.js';
+import { createBudget, createRateLimiter, typingDelayMs } from './pacing.js';
 import { disconnectAction, stopReason, backoffMs } from './connection.js';
 
-/** Read a WAMessage timestamp (seconds, number or Long) as epoch ms, or 0 if absent. */
-function timestampMs(wa) {
-  const t = wa?.messageTimestamp;
-  if (t == null) return 0;
-  const n = typeof t === 'number' ? t : typeof t?.toNumber === 'function' ? t.toNumber() : Number(t);
-  return Number.isFinite(n) ? n * 1000 : 0;
-}
+const STABLE_MS = 60_000; // a connection that lasted this long was a good one, and the next failure starts from zero
+const GROUP_TTL_MS = 10 * 60_000; // how long the member list of a group is reused
+const REPLY_WAIT_MS = 60_000; // how long a reply waits for the connection to come back
+const PER_SENDER = 10; // messages a minute that are answered, for one person and for one chat
+const PER_CHAT = 30;
+
+/** The time of a message in ms, or 0 without one. */
+const timestampMs = (wa) => Number(wa?.messageTimestamp?.toNumber?.() ?? wa?.messageTimestamp ?? 0) * 1000 || 0;
 
 /**
- * WhatsApp adapter (Baileys v7). Realizes the platform Adapter contract over a
- * live socket: normalize inbound, drop what does not start with the bot's name, pace
- * outbound. The socket is recreated on every reconnect and never held outside
- * this module (commands must not cache it). Auth state persists via the injected
- * `authState`.
+ * WhatsApp adapter (Baileys v7): the platform side of the Adapter contract over a live socket. It takes the
+ * messages that start with the bot's name, and sends the replies at the pace of a person. The socket is made
+ * again at every reconnect and never leaves this module.
  *
- * Hardening: the offline backlog delivered on reconnect is skipped (we only act
- * on messages at/after the connection), group metadata is cached with a TTL and
- * invalidated on group/participant updates, and a logout wipes creds and signals
- * a clean exit. `makeSocket` / `sleep` / `renderQr` / `now` are injectable for tests.
+ * `makeSocket`, `sleep`, `renderQr`, `random` and `now` are replaced in tests.
  *
  * @param {{
  *   authState: { state: object, saveCreds: () => void, clear: () => void },
@@ -40,12 +37,16 @@ function timestampMs(wa) {
  *   onFatal?: (reason: string) => void,
  *   onConnectionState?: (connected: boolean) => void,
  *   learn?: (key: object) => void,
+ *   handled?: { first: (id: string | undefined) => boolean },
  *   random?: () => number,
  *   now?: () => number,
- *   maxReconnects?: number,
  *   offlineGraceMs?: number,
- *   humanize?: { markOnline?: boolean, profileName?: string, readReceipts?: boolean, readDelayMs?: number, typingPerCharMs?: number, typingMaxMs?: number, sendJitterMs?: number },
+ *   profileName?: string,
  * }} opts
+ *   `learn` is given the key of every message for the bot, with the ids of its sender. `offlineGraceMs`: how
+ *   old a message may be when the bot connects and still be answered; wide, because the clock of the host may
+ *   run ahead of WhatsApp's. `profileName` is set on an account that has none: WhatsApp does not show an
+ *   unnamed account as online, and then its messages stay on one tick.
  * @returns {import('../core/app.js').Adapter}
  */
 export function createWhatsAppAdapter({
@@ -59,126 +60,75 @@ export function createWhatsAppAdapter({
   onFatal = () => {},
   onConnectionState = () => {},
   learn = () => {},
+  handled = { first: () => true },
   random = Math.random,
   now = () => Date.now(),
-  maxReconnects = 10,
-  offlineGraceMs = 5 * 60 * 1000,
-  humanize = {},
+  offlineGraceMs = 5 * 60_000,
+  profileName = 'Jarvis',
 } = {}) {
-  // Human-presence heuristics (anti-ban). All optional, conservative defaults; tuned via env at
-  // the composition root. `markOnline` presents as online on connect - REQUIRED for WhatsApp to
-  // register delivery (two ticks) and read receipts: an offline ("unavailable") client acks
-  // incoming messages as "inactive", so they stay on one tick and "seen" never shows. WhatsApp
-  // only broadcasts that presence if the account HAS A PROFILE NAME, so `profileName` sets one
-  // when the account has none (empty string = never touch the name). `sendJitterMs` randomizes
-  // each send; `typing*` shape the "typing..." duration; `read*` govern the read-before-reply receipt.
-  const {
-    markOnline = true,
-    profileName = 'Jarvis',
-    readReceipts = true,
-    readDelayMs = 1000,
-    typingPerCharMs = 50,
-    typingMaxMs = 2500,
-    sendJitterMs = 400,
-  } = humanize;
   const waLog = socketLogger(log);
   /** @type {any} */
   let sock;
   let onMessage = async () => {};
   let stopped = false;
   let attempts = 0;
-  let connectedAt = 0; // epoch ms of the latest 'open'; 0 = never connected
-  // Message-id de-dup. Baileys can redeliver the same message (decryption / phone retries) and
-  // WhatsApp can re-push a key.id, so without this a redelivered ADDRESSED command would run twice
-  // (save, admin claim...). `firstSeen` is called only for addressed
-  // commands (see onUpsert), so ordinary chatter never fills this bounded, insertion-ordered set and
-  // can't evict a pending command's id. In-memory: it survives reconnects and resets on restart,
-  // where the offline-backlog filter already covers old messages.
-  const seenIds = new Set();
-  const SEEN_IDS_MAX = 1000;
-  function firstSeen(id) {
-    if (!id) return true; // nothing to dedup on -> treat as new, never drop a real message
-    if (seenIds.has(id)) return false;
-    seenIds.add(id);
-    if (seenIds.size > SEEN_IDS_MAX) seenIds.delete(seenIds.values().next().value); // evict oldest
-    return true;
+  let connectedAt = 0; // the latest 'open'; 0 = never connected
+  let down = false; // between a close and the next open
+  const waiting = []; // replies that wait for the next open
+  const senders = createBudget({ perMinute: PER_SENDER, now });
+  const chats = createBudget({ perMinute: PER_CHAT, now });
+  const groups = new Map(); // group id -> { meta, until }
+  const queues = new Map(); // chat and sender -> the end of their queue
+
+  /** Run the messages of one person in one chat in order, so that `yes` comes after the preview it answers. */
+  function inOrder(key, job) {
+    const end = (queues.get(key) ?? Promise.resolve()).then(job).catch((err) => {
+      log.error('wa: failed to handle an inbound message', { error: err?.message ?? String(err) });
+    });
+    queues.set(key, end);
+    end.then(() => queues.get(key) === end && queues.delete(key));
   }
 
-  // Read-before-reply (humanization): mark a message we are about to act on as read, after a
-  // short jittered reaction delay, so the sender sees a "seen" before the reply lands - like a
-  // person. Best-effort: a receipt failure never blocks handling. Skipped when readReceipts is
-  // off.
+  /** Mark a message as read shortly before the reply, as a person does. A failure does not matter. */
   async function markRead(key) {
-    const s = sock; // capture: a reconnect during the delay must not act on a new/torn-down socket
-    if (!readReceipts || !key || !s || stopped) return;
+    const s = sock; // a reconnect during the wait must not act on the new socket
+    if (!key || !s || stopped) return;
     try {
-      if (readDelayMs > 0) await sleep(readDelayMs + Math.floor(random() * readDelayMs));
-      if (stopped || sock !== s) return;
-      await s.readMessages?.([key]);
+      await sleep(1000 + Math.floor(random() * 1000));
+      if (!stopped && sock === s) await s.readMessages?.([key]);
     } catch (err) {
       log.debug('wa: read receipt failed', { error: err?.message ?? String(err) });
     }
   }
 
-  // Go online so WhatsApp activates receipts. Crucial detail: WhatsApp ignores an online presence
-  // from an account with no profile name (Baileys logs "no name present, ignoring presence update"),
-  // which silently leaves every incoming message on one tick. So if the account is unnamed, give it
-  // `profileName` first, then broadcast 'available' (which flips delivery + read receipts to active).
-  // Best-effort and runs on every (re)connect; skipped entirely when markOnline is off.
-  async function ensurePresence() {
-    const s = sock; // capture: don't touch a socket swapped out by a reconnect mid-await
-    if (!markOnline || !s || stopped) return;
-    // Name an unnamed account - best-effort and ISOLATED in its own try, so a failure (e.g. the
-    // app-state keys are not synced yet right after pairing - "App state key not present!") can
-    // NEVER skip the presence broadcast below. WhatsApp ignores an online presence from a nameless
-    // account, so a name still matters: if the bot cannot set it here, set one on the account
-    // directly (its WhatsApp profile) and receipts will activate.
+  /** Be online, which WhatsApp needs before it reports a message as delivered and read. */
+  async function goOnline() {
+    const s = sock;
     if (!s.user?.name && profileName) {
       try {
         await s.updateProfileName(profileName);
         log.info('wa: set profile name (account had none)', { name: profileName });
       } catch (err) {
         const error = err?.message ?? String(err);
-        // "App state key not present" is the expected fresh-pairing case (app-state not synced yet); it
-        // self-resolves or is handled by naming the account, so keep it at debug. Surface real failures.
-        log[/app state key/i.test(error) ? 'debug' : 'warn'](
-          'wa: could not set the profile name - set one on the account if receipts stay one-tick',
-          { error },
-        );
+        // Right after pairing the keys for this are not there yet, and it works at the next connection.
+        log[/app state key/i.test(error) ? 'debug' : 'warn']('wa: could not set the profile name - set one on the account if receipts stay one-tick', { error });
       }
     }
     if (stopped || sock !== s) return;
     try {
-      await s.sendPresenceUpdate('available'); // go online so delivery + read receipts activate
+      await s.sendPresenceUpdate('available');
     } catch (err) {
       log.debug('wa: presence update failed', { error: err?.message ?? String(err) });
     }
-  }
-
-  // Blue ticks are gated by an ACCOUNT privacy setting, not just by our readMessages call: Baileys
-  // downgrades every read receipt to 'read-self' - which the sender never sees - whenever the
-  // account's "read receipts" privacy is not 'all'. So the read-before-reply humanization above can
-  // silently look like it does nothing. When receipts are wanted, verify the setting on every
-  // (re)connect and repair it; then force-refresh Baileys' cached privacy settings, which
-  // updateReadReceiptsPrivacy does NOT do on its own (readMessages would keep consulting the stale
-  // cache until the next reconnect). Best-effort: a failure only logs what to fix by hand.
-  async function ensureReadReceiptsPrivacy() {
-    const s = sock; // capture: don't act on a socket a reconnect swapped out mid-await
-    if (!readReceipts || !s || stopped) return;
+    // With the read receipts of the account switched off, nobody would see that a message was read.
     try {
       const settings = await s.fetchPrivacySettings?.();
-      if (stopped || sock !== s) return;
-      if (!settings || settings.readreceipts === 'all') return; // already fine (or nothing to read)
+      if (stopped || sock !== s || !settings || settings.readreceipts === 'all') return;
       await s.updateReadReceiptsPrivacy?.('all');
-      await s.fetchPrivacySettings?.(true); // refresh the cache readMessages consults
-      log.info('wa: turned the account read-receipts privacy to "all" - senders now see blue ticks', {
-        was: settings.readreceipts ?? 'unset', // a partial payload omits the field; 'unset' beats logging undefined
-      });
+      await s.fetchPrivacySettings?.(true); // Baileys reads its cached copy before each receipt
+      log.info('wa: turned on the read receipts of the account', { was: settings.readreceipts ?? 'unset' });
     } catch (err) {
-      log.warn(
-        'wa: could not verify/repair read-receipts privacy - if ticks stay grey, set Privacy > Read receipts ON for the account',
-        { error: err?.message ?? String(err) },
-      );
+      log.warn('wa: could not verify/repair read-receipts privacy - if ticks stay grey, turn them on in the privacy settings of the account', { error: err?.message ?? String(err) });
     }
   }
 
@@ -186,116 +136,119 @@ export function createWhatsAppAdapter({
     const s = makeSocket({
       auth: authState.state,
       logger: waLog,
-      markOnlineOnConnect: markOnline,
+      markOnlineOnConnect: true,
       syncFullHistory: false,
       browser: Browsers.ubuntu('Jarvis'),
+      // Asked before every message to a group. Without an answer Baileys asks WhatsApp each time.
+      cachedGroupMetadata: async (jid) => {
+        const known = groups.get(jid);
+        if (known && known.until > now()) return known.meta;
+        const meta = await s.groupMetadata(jid);
+        groups.set(jid, { meta, until: now() + GROUP_TTL_MS });
+        return meta;
+      },
     });
     sock = s;
     s.ev.on('creds.update', authState.saveCreds);
-    // Bind each socket's connection events to that socket, so a late close from a socket a reconnect
-    // already replaced is ignored (it would otherwise spawn a second, racing socket).
+    // Bound to this socket, so that a late close of one that was already replaced is ignored.
     s.ev.on('connection.update', (u) => onConnectionUpdate(u, s));
     s.ev.on('messages.upsert', onUpsert);
+    s.ev.on('groups.update', (changed) => { for (const g of changed ?? []) groups.delete(g?.id); });
+    s.ev.on('group-participants.update', (u) => groups.delete(u?.id));
   }
 
   async function onConnectionUpdate({ connection, lastDisconnect, qr } = {}, eventSock) {
-    if (eventSock && eventSock !== sock) return; // a stale event from a socket a reconnect replaced
+    if (eventSock !== sock) return;
     if (qr) {
       log.info('wa: scan the QR below to pair');
       renderQr(qr);
     }
     if (connection === 'open') {
-      attempts = 0;
       connectedAt = now();
-      onConnectionState(true); // liveness: we are connected (the heartbeat tracks this)
-      log.info('wa: connected', { user: sock?.user?.id });
-      await ensurePresence(); // name the account if needed, then go online so receipts register
-      await ensureReadReceiptsPrivacy(); // and make sure the account-side receipts switch is on
+      down = false;
+      for (const go of waiting.splice(0)) go();
+      onConnectionState(true);
+      log.info('wa: connected');
+      await goOnline();
       return;
     }
     if (connection !== 'close' || stopped) return;
-    onConnectionState(false); // disconnected (until the next 'open'); a long gap makes the bot unhealthy
+    const lasted = !down && connectedAt && now() - connectedAt;
+    down = true;
+    onConnectionState(false);
 
     const statusCode = lastDisconnect?.error?.output?.statusCode;
     const action = disconnectAction(statusCode);
-    // Routine churn (the post-pairing 515 restart, idle 428 reconnects) is expected - keep it at debug so
-    // the operator log stays signal; a persistent flap still surfaces via the reconnect-exhaustion error.
-    if (action === 'restart' || action === 'reconnect') log.debug('wa: connection closed', { statusCode, action, attempts });
-
     if (action === 'logout') {
       authState.clear();
       stopped = true;
-      // A logout BEFORE we ever connected is WhatsApp rejecting the just-paired session (a known
-      // companion-pairing flakiness), not a real unlink. Both wipe creds and re-pair; say which happened.
-      if (connectedAt) {
-        log.warn('wa: logged out - device unlinked; creds wiped, a fresh QR will be shown to re-pair');
-      } else {
-        log.warn('wa: pairing rejected by WhatsApp (device removed before connecting) - creds wiped; re-scan the fresh QR. If it keeps happening, remove old linked devices on your phone, then pair once.');
-      }
+      log.warn(
+        connectedAt
+          ? 'wa: logged out - device unlinked; creds wiped, a fresh QR will be shown to re-pair'
+          : 'wa: pairing rejected by WhatsApp (device removed before connecting) - creds wiped; re-scan the fresh QR. If it keeps happening, remove old linked devices on your phone, then pair once.',
+      );
       onLogout();
       return;
     }
     if (action === 'stop') {
-      // Terminal: another session took over (440) or the account is blocked (403). Reconnecting would
-      // fight the takeover or hammer a banned account, so we stay down and let the operator step in (the composition root keeps the process down).
       stopped = true;
       const reason = stopReason(statusCode);
       log.error('wa: fatal disconnect - not reconnecting', { statusCode, reason });
       onFatal(reason);
       return;
     }
-    // 'restart' (515) and 'reconnect' both recreate the socket. Cap consecutive attempts so a flap
-    // cannot hot-loop forever; on exhaustion hand off to the supervisor for a clean restart. The
-    // counter resets on the next 'open'.
-    if (attempts >= maxReconnects) {
-      stopped = true;
-      log.error('wa: too many reconnect attempts - giving up', { attempts });
-      onFatal('exhausted');
-      return;
-    }
-    const delay = backoffMs(attempts, { rand: random });
+    // Every login is seen by WhatsApp, so a server that accepts one and closes again is not asked in a loop:
+    // the waits grow until a connection has lasted.
+    if (lasted >= STABLE_MS) attempts = 0;
+    const delay = action === 'restart' && !attempts ? 0 : backoffMs(attempts, { rand: random });
     attempts += 1;
+    log[attempts > 5 ? 'warn' : 'debug']('wa: connection closed, trying again', { statusCode, attempts, inSeconds: Math.round(delay / 1000) });
     await sleep(delay);
     if (!stopped) connect();
   }
 
-  async function onUpsert({ type, messages } = {}) {
-    if (type !== 'notify') return;
-    // The bot is addressable by both its phone-number JID and its LID; in v7 groups a
-    // mention of the bot usually arrives as the LID, so match against both forms.
+  /** Whether a message is recent enough. One that arrived while the bot was away comes as `append`. */
+  function isRecent(wa, type) {
+    const at = timestampMs(wa);
+    if (!at) return type === 'notify';
+    return at >= (connectedAt || now()) - offlineGraceMs;
+  }
+
+  /** Ask Baileys for the number behind a LID that came without one, because an admin may be known by number. */
+  async function completeSender({ key }, sender) {
+    if (!isLidUser(sender) || key.participantAlt || key.remoteJidAlt) return;
+    const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(sender).catch(() => null);
+    if (pn) learn({ participant: sender, participantAlt: pn });
+  }
+
+  function onUpsert({ type, messages } = {}) {
+    if (type !== 'notify' && type !== 'append') return;
+    // The bot has two ids, and a mention of it in a group usually carries the LID.
     const selfIds = [sock?.user?.id, sock?.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j));
     for (const wa of messages ?? []) {
-      try {
-        if (wa?.key?.fromMe) continue;
-        // Skip clearly-STALE offline backlog redelivered on (re)connect (messages sent long before we
-        // came online), but bias toward processing. The cutoff compares a message's SERVER timestamp to
-        // our LOCAL connect time, so a host clock running ahead would otherwise drop FRESH commands - the
-        // worst outcome for an assistant (silently ignoring a user). So the grace is deliberately WIDE
-        // (default 5 min, env JARVIS_OFFLINE_GRACE_MS): realistic clock drift can't drop fresh messages,
-        // only genuinely old backlog after a real outage is dropped. Bursts are already bounded by the
-        // send pacer and sensitive commands are separately gated. A message without a timestamp can't be
-        // aged, so it passes.
-        const ts = timestampMs(wa);
-        if (connectedAt && ts && ts < connectedAt - offlineGraceMs) continue;
-
-        learn(wa.key); // lazily record LID <-> phone pairs from the key (idempotent; runs for every inbound)
-
-        const inbound = toInbound(wa);
-        if (!inbound) continue;
-        const text = mentionToName(inbound.text, selfIds);
-        if (!parse(text)) continue;
-
-        // Drop a command we've already processed: Baileys/WhatsApp can redeliver the same key.id, and a
-        // redelivered command must never run twice. Deduped HERE - only on ADDRESSED commands, not all
-        // traffic - so a busy group's chatter can't evict the bounded window before a redelivery arrives.
-        if (!firstSeen(wa?.key?.id)) continue;
-
-        await markRead(wa.key); // read-before-reply: a person reads what they answer
-        await onMessage({ ...inbound, text, self: selfIds });
-      } catch (err) {
-        log.error('wa: failed to handle an inbound message', { error: err?.message ?? String(err) });
+      if (wa?.key?.fromMe || !isRecent(wa, type)) continue;
+      const inbound = toInbound(wa);
+      const text = inbound && mentionToName(inbound.text, selfIds);
+      if (!text || !parse(text) || !handled.first(wa.key.id)) continue;
+      // Too much is not answered, not even with a refusal: one person could keep the bot busy for everybody,
+      // and WhatsApp bans accounts that send a lot.
+      if (!senders.allow(inbound.sender) || !chats.allow(inbound.chatId)) {
+        log.warn('wa: too many messages, one is not answered', { from: masked(inbound.sender) });
+        continue;
       }
+      learn(wa.key);
+      inOrder(`${inbound.chatId} ${inbound.sender}`, async () => {
+        await completeSender(wa, inbound.sender);
+        await markRead(wa.key);
+        await onMessage({ ...inbound, text, self: selfIds });
+      });
     }
+  }
+
+  /** The socket, after the next 'open' when the connection is down. undefined when that takes too long. */
+  async function openSocket() {
+    if (down && !stopped) await Promise.race([new Promise((go) => waiting.push(go)), sleep(REPLY_WAIT_MS)]);
+    return down || stopped ? undefined : sock;
   }
 
   return {
@@ -306,52 +259,50 @@ export function createWhatsAppAdapter({
     },
 
     async send(chatId, message, { replyTo } = {}) {
-      const s = sock; // capture: the pacing wait can span a reconnect; don't send on a new/dead socket
-      if (!s || stopped) return;
       try {
         const content = toContent(message);
-        // Thread the answer onto the message that asked for it, in GROUPS: a reply arriving as its own
-        // message in a busy group belongs to nobody. In a one-to-one chat the conversation already is
-        // the context, so quoting there would only add clutter. Only a real inbound message can be
-        // quoted (it needs a key), so anything else is ignored rather than passed to the socket.
-        const quoted = replyTo?.key && isJidGroup(chatId) ? replyTo : undefined;
-        // Look like a person composing: show "typing..." then send. The wait is the global
-        // spacing floor (so sends never burst, even across chats) PLUS a "typing time" roughly
-        // proportional to the reply length (capped) and a little jitter. Folding the typing time
-        // into the limiter means the next send is spaced from this one's real send time.
-        const typing = typingDelayMs((content?.text ?? '').length, { perCharMs: typingPerCharMs, maxMs: typingMaxMs });
-        await s.sendPresenceUpdate('composing', chatId);
-        await sleep(rateLimiter.nextWaitMs(typing + Math.floor(random() * sendJitterMs)));
-        if (stopped || sock !== s) return; // a reconnect/teardown happened during the pacing wait
-        await s.sendMessage(chatId, content, quoted ? { quoted } : undefined);
+        await (await openSocket())?.sendPresenceUpdate('composing', chatId);
+        // First as long as it takes to type, then the turn among all that is sent.
+        await sleep(typingDelayMs((content.text ?? '').length) + Math.floor(random() * 400));
+        await sleep(rateLimiter.nextWaitMs());
+        const s = await openSocket();
+        if (!s) {
+          log.warn('wa: a reply was not sent, because there is no connection', { to: masked(chatId) });
+          return;
+        }
+        // In a group the reply quotes its question. Only text: a quote carries the whole message, and a photo
+        // that can be seen once would go out again with it.
+        const question = replyTo?.message;
+        const isText = question?.conversation || question?.extendedTextMessage;
+        const quoted = replyTo?.key && isText && isJidGroup(chatId) ? replyTo : undefined;
+        // In a chat with disappearing messages the reply disappears too.
+        const ephemeralExpiration = question?.extendedTextMessage?.contextInfo?.expiration || undefined;
+        await s.sendMessage(chatId, content, { quoted, ephemeralExpiration });
         await s.sendPresenceUpdate('paused', chatId);
       } catch (err) {
-        log.error('wa: send failed', { chatId, error: err?.message ?? String(err) });
+        log.error('wa: send failed', { to: masked(chatId), error: err?.message ?? String(err) });
       }
     },
 
     async logout() {
       stopped = true;
       try {
-        await sock?.logout?.(); // ask WhatsApp to unlink this device (best-effort)
+        await sock?.logout?.(); // ask WhatsApp to unlink this device
       } catch {
-        // ignore - we wipe local creds regardless
+        // the credentials are wiped either way
       }
-      try {
-        authState.clear();
-      } catch {
-        // ignore
-      }
+      authState.clear();
     },
 
     async stop() {
       stopped = true;
-      onConnectionState(false); // no longer connected (teardown)
+      for (const go of waiting.splice(0)) go();
+      onConnectionState(false);
       try {
         sock?.ev?.removeAllListeners?.(); // don't react to teardown events while closing
         sock?.end?.(undefined);
       } catch {
-        // already closed - ignore
+        // already closed
       }
     },
   };

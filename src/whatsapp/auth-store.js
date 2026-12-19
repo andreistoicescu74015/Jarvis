@@ -5,8 +5,10 @@ import { socketLogger } from './socket-logger.js';
  * Persist Baileys auth state in our SQLite store - NEVER the file-based demo
  * `useMultiFileAuthState`. Creds and Signal keys are serialized with Baileys'
  * `BufferJSON` (so Buffers survive) and kept as values in a dedicated KV
- * namespace, reusing the store engine + migrations with no new schema. The v7
- * key types (`lid-mapping`, `device-list`, `tctoken`, `message-secret`, ...) round-trip as-is.
+ * namespace, reusing the store engine + migrations with no new schema.
+ *
+ * The `message-secret` keys are not kept: Baileys stores one for every message of every chat, to read later
+ * edits and votes, and the file would say who wrote where and when. Jarvis reads neither.
  *
  * @param {import('../store/index.js').Store} store  A store (typically its own db file).
  * @param {{ namespace?: string, logger?: any }} [opts]
@@ -22,6 +24,10 @@ export function createSqliteAuthState(store, { namespace = 'wa-auth', logger = s
   };
 
   const creds = read('creds') ?? initAuthCreds();
+  const isSkipped = (type) => type === 'message-secret';
+  store.transaction(() => {
+    for (const { key } of kv.list()) if (key.startsWith('message-secret-')) kv.delete(key);
+  });
 
   /** Raw signal key store: Baileys reads/writes keys by `{type}-{id}`. */
   const keys = {
@@ -40,18 +46,19 @@ export function createSqliteAuthState(store, { namespace = 'wa-auth', logger = s
     },
     /** @param {Record<string, Record<string, unknown>>} data */
     set(data) {
-      for (const type of Object.keys(data)) {
-        for (const id of Object.keys(data[type])) {
-          const value = data[type][id];
-          const name = `${type}-${id}`;
-          if (value) write(name, value);
-          else kv.delete(name);
+      // All of it or nothing: half of a key update would break the session.
+      store.transaction(() => {
+        for (const type of Object.keys(data)) {
+          if (isSkipped(type)) continue;
+          for (const [id, value] of Object.entries(data[type])) {
+            if (value) write(`${type}-${id}`, value);
+            else kv.delete(`${type}-${id}`);
+          }
         }
-      }
+      });
     },
     /**
-     * Ids-only enumeration of one key type. Baileys uses it to enumerate sessions and to delete the
-     * stored `message-secret` records of cleared or deleted chats; without it those stay on disk.
+     * Ids-only enumeration of one key type. Baileys uses it to enumerate sessions.
      * `sender-key-` is also the start of `sender-key-memory-`, so that type's keys are skipped.
      *
      * @param {string} type
@@ -72,7 +79,9 @@ export function createSqliteAuthState(store, { namespace = 'wa-auth', logger = s
       write('creds', creds);
     },
     clear() {
-      for (const { key } of kv.list()) kv.delete(key);
+      store.transaction(() => {
+        for (const { key } of kv.list()) kv.delete(key);
+      });
     },
   };
 }

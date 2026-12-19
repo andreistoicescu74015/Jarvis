@@ -5,7 +5,7 @@ import { createDispatcher } from './core/dispatch.js';
 import { createLogger } from './core/log.js';
 import { commands } from './commands/index.js';
 import { createStore } from './store/index.js';
-import { ownerFromEnv, wipeKeepingAdmins } from './core/admins.js';
+import { ownerFromEnv, wipeKeepingRoles } from './core/admins.js';
 import { copilotFromEnv } from './ai/copilot.js';
 
 // No preset owner (mirrors production): claim the role in-session with `jarvis admin claim`, or set
@@ -17,11 +17,11 @@ const log = createLogger({ level: process.env.LOG_LEVEL || 'info' });
 const lifecycle = {
   shutdown: () => process.exit(0),
   restart: () => process.exit(1),
-  wipe: () => { wipeKeepingAdmins(store); process.exit(1); },
+  wipe: () => { wipeKeepingRoles(store); process.exit(1); },
 };
 const adapter = createCliAdapter();
 const app = createApp(adapter, {
-  handle: createDispatcher(registry, { owner: ownerFromEnv(process.env, { log }), store, log, lifecycle, ask: copilotFromEnv(process.env, log) }),
+  handle: createDispatcher(registry, { ...ownerFromEnv(process.env, { log }), store, log, lifecycle, ask: copilotFromEnv(process.env, log) }),
 });
 
 await app.start();

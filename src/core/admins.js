@@ -6,49 +6,51 @@ import { nullLogger } from './log.js';
  * every chat; the owner may do the same, and alone chooses the admins, stops the bot, unlinks it or deletes
  * its data. Everyone else gets the read-only commands.
  *
- * The owner is the `JARVIS_OWNER` setting, or else whoever sent `admin claim` first; a claim is stored
- * and survives restarts. The admins are stored in the `admins` namespace (id -> { by, at }).
+ * The owner is the `JARVIS_OWNER` setting, or else whoever sent `admin claim` first. It is stored, so that a
+ * setting that gets lost does not leave the bot to the next person who claims it.
  *
- * Matching is injectable (`match`) so a platform can bridge its id forms (WhatsApp maps LID <-> phone).
- * Without a store everything lives in memory only.
+ * An admin is added by an id of the platform, usually a phone number, and the role then belongs to the account
+ * that first uses it (`accountOf`): a number that changes hands does not bring the role to its new owner.
  */
 
-const ADMINS = 'admins';
-const OWNER = 'owner'; // one entry, `id`: the owner who claimed the role
+const ADMINS = 'admins'; // id -> { by, at, account }
+const OWNER = 'owner'; // one entry, `id`
+const KEPT = [ADMINS, OWNER, 'wa-identity', 'handled']; // what a wipe leaves: roles, how people are recognized, and what was handled
 
 /**
- * The owner named by the environment, or ''. A setting that names nobody is warned about, because it
- * leaves `admin claim` open to anyone.
+ * The owner named by the environment. A setting that names nobody locks the role: nobody can claim it, and
+ * nobody is the owner until the setting is corrected.
  *
  * @param {Record<string, string | undefined>} env
  * @param {{ normalize?: (token: string) => string, log?: import('./log.js').Logger }} [opts]
  *   `normalize` turns what was typed into an id of the platform, or '' when it cannot be one.
- * @returns {string}
+ * @returns {{ owner: string, locked: boolean }}
  */
 export function ownerFromEnv(env, { normalize = (t) => t, log = nullLogger } = {}) {
   const typed = String(env.JARVIS_OWNER ?? '').trim();
-  const id = typed && normalize(typed);
-  if (typed && !id) log.warn('JARVIS_OWNER is not a phone number with its country code, nor a WhatsApp id');
-  return id;
+  const owner = typed && normalize(typed);
+  const locked = !!typed && !owner;
+  if (locked) log.error('JARVIS_OWNER is not a phone number with its country code, such as 40712345678, so nobody is the owner');
+  return { owner, locked };
 }
 
 /**
- * Wipe the whole store but keep the owner and the admins (`reset all`). Losing them would let the first
- * stranger who sends `admin claim` after the restart take Jarvis over.
+ * Wipe the store but keep the roles (`reset all`). Losing them would let the first stranger who sends
+ * `admin claim` after the restart take Jarvis over.
  *
  * @param {import('../store/index.js').Store} store
  * @returns {number} entries deleted by the wipe.
  */
-export function wipeKeepingAdmins(store) {
+export function wipeKeepingRoles(store) {
   return store.transaction(() => {
-    const kept = [ADMINS, OWNER].map((ns) => [store.scoped(ns), store.scoped(ns).list()]);
+    const kept = KEPT.map((ns) => [store.scoped(ns), store.scoped(ns).list()]);
     const cleared = store.clearAll();
     for (const [kv, entries] of kept) for (const { key, value } of entries) kv.set(key, value);
     return cleared;
   });
 }
 
-/** A Map behind the scoped-store shape, for a dispatcher run without a store (tests, bare CLI). */
+/** A Map behind the scoped-store shape, for a dispatcher run without a store (tests). */
 function memoryKv() {
   const map = new Map();
   return {
@@ -62,28 +64,37 @@ function memoryKv() {
 /**
  * @param {{
  *   owner?: string,
+ *   locked?: boolean,
  *   match?: (a: string, b: string) => boolean,
+ *   accountOf?: (id: string) => string,
  *   store?: import('../store/index.js').Store,
  *   now?: () => number,
- * }} [opts]  `owner`: the one from the environment.
+ * }} [opts]  `owner` and `locked`: from the environment. `match`: whether two ids are one person.
  */
-export function createAdmins({ owner: fixed = '', match = sameUser, store, now = () => Date.now() } = {}) {
+export function createAdmins({ owner: fixed = '', locked = false, match = sameUser, accountOf = () => '', store, now = () => Date.now() } = {}) {
   const kv = store ? store.scoped(ADMINS) : memoryKv();
-  const claimed = store ? store.scoped(OWNER) : memoryKv();
-  // The setting wins for good: a claim left in the store would come back the day the setting is removed.
-  if (fixed) claimed.delete('id');
+  const stored = store ? store.scoped(OWNER) : memoryKv();
+  if (fixed) stored.set('id', fixed);
 
-  const owner = () => fixed || claimed.get('id') || '';
+  const owner = () => (locked ? '' : stored.get('id') || '');
   const isOwner = (id) => !!id && !!owner() && match(owner(), id);
-  const added = () => kv.list().map((e) => e.key);
+
+  /** Whether an admin entry is this person. The first message of an admin ties the entry to their account. */
+  function isEntry({ key, value }, id) {
+    const account = accountOf(id);
+    if (value.account && account) return value.account === account;
+    if (!match(key, id)) return false;
+    if (account) kv.set(key, { ...value, account });
+    return true;
+  }
 
   /** Whether `id` is an admin; the owner is one. */
-  const isAdmin = (id) => !!id && (isOwner(id) || added().some((s) => match(s, id)));
+  const isAdmin = (id) => !!id && (isOwner(id) || kv.list().some((e) => isEntry(e, id)));
 
   /** The owner first, then the admins. */
   const list = () => [
     ...(owner() ? [{ id: owner(), owner: true }] : []),
-    ...added().filter((id) => !isOwner(id)).map((id) => ({ id, owner: false })),
+    ...kv.list().map((e) => e.key).filter((id) => !isOwner(id)).map((id) => ({ id, owner: false })),
   ];
 
   /** Add an admin. @returns {boolean} false when `id` is empty or already an admin. */
@@ -95,17 +106,19 @@ export function createAdmins({ owner: fixed = '', match = sameUser, store, now =
 
   /** Remove an admin. @returns {boolean} false when `id` is not one; the owner is not removed. */
   function remove(id) {
-    const hits = added().filter((s) => match(s, id));
-    for (const key of hits) kv.delete(key);
+    const hits = kv.list().filter((e) => match(e.key, id) || isEntry(e, id));
+    for (const { key } of hits) kv.delete(key);
     return hits.length > 0;
   }
 
+  const hasOwner = () => locked || !!owner();
+
   /** Make `id` the owner, only while there is none. @returns {boolean} whether it took. */
   function claim(id) {
-    if (!id || owner()) return false;
-    claimed.set('id', id);
+    if (!id || hasOwner()) return false;
+    stored.set('id', id);
     return true;
   }
 
-  return { hasOwner: () => !!owner(), isOwner, isAdmin, list, add, remove, claim };
+  return { hasOwner, isOwner, isAdmin, list, add, remove, claim };
 }
