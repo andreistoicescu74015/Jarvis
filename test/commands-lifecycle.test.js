@@ -23,8 +23,17 @@ for (const [cmd, key] of commands) {
     assert.ok(typeof reply === 'string' && reply.length > 0);
   });
 
-  test(`${key}: replies gracefully when the capability is absent`, () => {
-    assert.match(cmd.run({}), /not (available|supported)/i);
+  test(`${key}: not offered where the platform cannot do it, and never run by a sentence`, async () => {
+    const ran = [];
+    const ask = async (text, lifecycle) => {
+      const msg = { text, sender: 'boss' };
+      const reply = await createDispatcher(createRegistry([cmd]), { owner: 'boss', lifecycle })(msg);
+      await msg.after?.();
+      return reply;
+    };
+    assert.match(await ask(`jarvis ${key}`, {}), /can't do that here/);
+    assert.match(await ask(`jarvis ${key} page link?`, { [key]: () => ran.push(key) }), /does not go with those words/);
+    assert.deepEqual(ran, []);
   });
 }
 
@@ -37,9 +46,12 @@ test('lifecycle: the dispatcher injects ctx.lifecycle and lets only the owner us
     store,
     lifecycle: { shutdown: () => { called += 1; } },
   });
-  const reply = await handle({ text: 'jarvis shutdown', sender: 'boss' });
+  const msg = { text: 'jarvis shutdown', sender: 'boss' };
+  const reply = await handle(msg);
+  assert.equal(called, 0); // the answer goes out first
+  await msg.after();
   assert.equal(called, 1);
-  assert.match(reply, /shut/i);
+  assert.match(reply, /Stopping/);
 
   for (const sender of ['ana', 'rando']) {
     assert.match(await handle({ text: 'jarvis shutdown', sender }), /Not allowed: only the owner can do that/, sender);

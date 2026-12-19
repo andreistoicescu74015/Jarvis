@@ -37,7 +37,7 @@ test('save: problems name the line, and no drops the proposal', async () => {
   await say('jarvis save\nadd atlas/invoice\ntext: y');
   assert.match(await say('jarvis no'), /Dropped/);
   assert.match(await say('jarvis no'), /You have nothing to confirm/);
-  assert.match(await say('jarvis save'), /jarvis man save/);
+  assert.match(await say('jarvis save'), /jarvis help save/);
   store.close();
 });
 
@@ -135,6 +135,7 @@ test('questions: a sentence that starts with a short command is a question', asy
     }
     // "unde" is one letter away from `undo`, and "lista" from `list`.
     assert.match(await say('jarvis unde e cheia de la depozit', who), /Nu am găsit nimic despre asta/, who);
+    assert.match(await say('jarvis help me find the atlas review', who), /Bring the plan/, who);
   }
   assert.doesNotMatch(await say('jarvis lista cheilor', 'guest'), /jarvis list/); // not theirs to run
   assert.match(await say('jarvis lst'), /Did you mean jarvis list/);
@@ -209,7 +210,7 @@ test('plain words: a question, a failure or a change that is not possible saves 
   const { ask } = fakeModel({ changes: [], questions: ['Which meeting?'] }, undefined, { changes: [], questions: [] }, { changes: [{ ...NOTHING, verb: 'retire', target: '#9' }], questions: [] });
   const { store, say } = setup({ ask });
   assert.match(await say('jarvis save the meeting moves'), /^I am not sure about this:\n- Which meeting\?\nSend it again with the answer\. Nothing was saved\.$/);
-  assert.match(await say('jarvis save the meeting moves'), /I could not turn that into a change.*jarvis man save/);
+  assert.match(await say('jarvis save the meeting moves'), /^I cannot reach GitHub Copilot now/);
   assert.match(await say('jarvis save hello there'), /I could not turn that into a change/);
   assert.match(await say('jarvis save drop the meeting'), /There is no #9|there is no #9/);
   assert.equal(await say('jarvis yes'), 'You have nothing to confirm here.');
@@ -237,8 +238,26 @@ test('plain words: statements, the other forms and people who are not admins nev
   store.close();
 });
 
-test('plain words: without a model they are read as statements', async () => {
+test('plain words: without a model, or with one that does not answer, the admin is told which it is', async () => {
+  const off = setup();
+  assert.match(await off.say('jarvis save the meeting moves'), /^Plain words are not switched on here\./);
+  off.store.close();
+  const down = setup({ ask: async () => undefined });
+  assert.match(await down.say('jarvis save the meeting moves'), /^I cannot reach GitHub Copilot now/);
+  down.store.close();
+});
+
+test('save: a change sent back inside the block it was shown in', async () => {
   const { store, say } = setup();
-  assert.match(await say('jarvis save the meeting moves'), /Nothing was saved\n- line 1: the is not a statement/);
+  assert.match(await say('jarvis save\nTo correct it:\n```add atlas/invoice\ntext: x```'), /Add to Invoice Atlas/);
+  store.close();
+});
+
+test('save: a change without `save` in front is not answered as a question', async () => {
+  const { store, say } = setup();
+  await say('jarvis save\nadd atlas/meeting\ntext: x');
+  await say('jarvis yes');
+  assert.match(await say('jarvis cancel atlas/meeting'), /^To change what is saved, start with jarvis save, such as jarvis save cancel atlas\/meeting\.$/);
+  assert.match(await say('jarvis cancel atlas/meeting', 'guest'), /Meeting Atlas/); // for others it is a question
   store.close();
 });

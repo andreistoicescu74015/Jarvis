@@ -68,16 +68,17 @@ test('admin: a mention names the person, never the bot it addresses', async () =
 test('admin: a person who cannot be resolved is refused, not stored', async () => {
   const { store, say } = setup({ owner: 'boss', resolveUser: toUserJid });
   for (const junk of ['@Ana', 'Ana', '+40', '0712345678', '']) {
-    assert.match(await say('boss', `jarvis admin add ${junk}`), /Usage: jarvis admin add/, junk);
+    assert.match(await say('boss', `jarvis admin add ${junk}`), /I need a mention or a phone number with its country code/, junk);
   }
   assert.match(await say('boss', 'jarvis admin add +40 712 345 678'), /\+40712345678 is now an admin/);
   assert.deepEqual(store.scoped('admins').list().map((e) => e.key), ['40712345678@s.whatsapp.net']);
   store.close();
 });
 
-test('admin: an unknown action shows the usage', async () => {
+test('admin: a sentence that starts with the word is not the command', async () => {
   const { store, say } = setup({ owner: 'boss' });
-  assert.match(await say('boss', 'jarvis admin promote ana'), /Usage: jarvis admin/);
+  assert.match(await say('boss', 'jarvis admin promote ana'), /jarvis admin does not go with those words\. jarvis help admin explains it/);
+  assert.equal(await say('guest', 'jarvis admin cine e?'), 'Încă nu am nimic salvat.');
   store.close();
 });
 

@@ -63,9 +63,9 @@ test('whoami: anyone may ask about themselves, an admin about someone else, and 
   store.close();
 });
 
-test('whoami: a person who cannot be resolved gets the usage line', async () => {
-  const out = await handle({ text: 'jarvis whoami Ana' }, { resolveUser: toUserJid });
-  assert.match(out, /Usage: jarvis whoami/);
+test('whoami: a number that cannot be one is explained, and one with spaces is read', async () => {
+  assert.match(await handle({ text: 'jarvis whoami 0712345678' }, { resolveUser: toUserJid }), /a phone number with its country code, such as jarvis whoami \+40 712 345 678/);
+  assert.match(await handle({ text: 'jarvis whoami +40 712 345 678' }, { resolveUser: toUserJid }), /^\+40712345678 - id/);
 });
 
 test('whoami: "forget" drops a person identity mapping via the platform capability', async () => {
@@ -84,7 +84,7 @@ test('whoami: "forget" prefers the @mention, needs a target, and reports when un
   const opts = { forgetIdentity: (token) => { forgotten.push(token); return true; } };
   await handle({ text: 'jarvis whoami forget @john', mentionedJid: ['111@lid'] }, opts);
   assert.deepEqual(forgotten, ['111@lid']); // the mention wins over the typed token
-  assert.match(await handle({ text: 'jarvis whoami forget' }, opts), /Usage/);
+  assert.match(await handle({ text: 'jarvis whoami forget' }, opts), /I need a mention or a phone number/);
   // off WhatsApp (no capability injected) it reports unavailable instead of throwing
-  assert.match(await handle({ text: 'jarvis whoami forget 40712' }), /unavailable here/i);
+  assert.match(await handle({ text: 'jarvis whoami forget 40712' }), /I can't do that here/);
 });

@@ -1,18 +1,14 @@
-import { code } from '../core/format.js';
-
 /** @type {import('../core/registry.js').Command} */
 export default {
   name: 'restart',
-  summary: 'Owner: restart Jarvis (needs a process supervisor to come back up).',
+  summary: 'Restart Jarvis.',
   usage: 'jarvis restart',
-  man:
-    'Bounces Jarvis: it confirms here, stops, and the container starts a fresh one. It is back in a few seconds.\n' +
-    'Your data, the WhatsApp login, the owner and the admins all survive it.\n' +
-    `Run outside a container (a bare ${code('npm start')}), it just stops - nothing is there to bring it back.`,
+  details: `Stops Jarvis and starts it again, which takes a few seconds. Nothing is lost. Outside a container, where nothing starts it again, it only stops.`,
   scope: { owner: true },
+  requires: ['lifecycle.restart'],
+  takes: (args) => !args.length,
   run: (ctx) => {
-    if (typeof ctx.lifecycle?.restart !== 'function') return 'Not available here.';
     ctx.lifecycle.restart();
-    return 'Restarting...';
+    return 'Restarting. I am back in a few seconds.';
   },
 };

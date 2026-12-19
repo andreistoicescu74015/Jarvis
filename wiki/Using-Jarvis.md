@@ -1,5 +1,7 @@
 Start the message with `jarvis` or `@jarvis`, in a group and in a private chat. Jarvis ignores everything else.
 
+A word such as `list` or `help` is a command only when the rest fits it. `jarvis list of deadlines` is a question.
+
 ## Asking
 
 Ask in plain words, in English or in Romanian. The answer comes in the language of the question; the texts stay as the admins wrote them.
@@ -30,8 +32,8 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 
 | Command | What it does |
 | --- | --- |
-| `jarvis help` | Lists the commands you can run. |
-| `jarvis man <command>` | Explains one command. |
+| `jarvis help`, or `jarvis ajutor` | Shows how to ask and what you can send. |
+| `jarvis help <command>` | Explains one command. |
 | `jarvis whoami` | Shows your id and your role. |
 | `jarvis ping` | Answers `pong`. |
 
@@ -44,7 +46,7 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | `jarvis list`, `jarvis list <subject>` | Shows what is saved, with the number of each entry. `jarvis list #12` shows every version of one. |
 | `jarvis undo` | Takes back the last save. |
 | `jarvis weeks ...` | [Numbers the weeks](Recording-information#numbered-weeks), or shows their dates. |
-| `jarvis status` | Counts the entries and the admins. |
+| `jarvis status` | Counts the entries and the admins, and shows what is switched on and which version runs. |
 | `jarvis admin` | Lists the owner and the admins. |
 | `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |
 
@@ -56,7 +58,7 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | `jarvis whoami forget <person>` | Deletes the stored pair of ids of a person whose number changed hands. |
 | `jarvis reset all` | Deletes everything except the WhatsApp session, the owner and the admins, then restarts. |
 | `jarvis restart` | Restarts the bot. |
-| `jarvis shutdown` | Stops the bot until somebody starts it on the server. |
+| `jarvis shutdown` | Stops the bot until somebody starts it, or until the server restarts. |
 | `jarvis logout` | Unlinks the WhatsApp device, then restarts and prints a new QR code. |
 
-A person is a mention or a phone number with its country code, such as `+40 712 345 678`. `jarvis whoami` takes the number without spaces.
+A person is a mention or a phone number with its country code, such as `+40 712 345 678`.

@@ -9,9 +9,9 @@ const PAGE = 20; // entries in one listing
 /** @type {import('../core/registry.js').Command} */
 export default {
   name: 'list',
-  summary: 'Admin: show what is saved, with its numbers.',
+  summary: 'Show what is saved, with its numbers.',
   usage: 'jarvis list [<subject>|#<number>]',
-  man:
+  details:
     `${code('jarvis list')} shows the newest entries with their numbers, and ${code('jarvis list atlas')} those of one subject.\n` +
     `${code('jarvis list #12')} shows every version of one entry.`,
   scope: { admin: true },

@@ -13,18 +13,18 @@ test('commands manifest: everyone reads, admins manage the information, the owne
   const open = commands.filter((c) => !c.scope).map((c) => c.name);
   const admin = commands.filter((c) => c.scope?.admin).map((c) => c.name);
   const owner = commands.filter((c) => c.scope?.owner).map((c) => c.name);
-  assert.deepEqual(open, ['ping', 'help', 'man', 'whoami']);
+  assert.deepEqual(open, ['ping', 'help', 'whoami']);
   assert.deepEqual(admin, ['save', 'yes', 'no', 'list', 'undo', 'weeks', 'status', 'admin']);
   assert.deepEqual(owner, ['reset', 'shutdown', 'restart', 'logout']);
 });
 
-test('commands manifest: every command documents itself (summary, usage, and a man page)', () => {
-  // `man <command>` is the in-chat manual, so a command without one answers with a single line and
+test('commands manifest: every command documents itself (summary, usage and details)', () => {
+  // `help <command>` is the in-chat manual, so a command without one answers with a single line and
   // sends the reader to the README. Guarding it here keeps a new command from shipping undocumented.
   for (const c of commands) {
     assert.ok(c.summary?.trim(), `${c.name} needs a summary`);
     assert.ok(c.usage?.trim(), `${c.name} needs a usage line`);
-    assert.ok(c.man?.trim(), `${c.name} needs a man text`);
+    assert.ok(c.details?.trim(), `${c.name} needs details`);
     assert.ok(c.usage.startsWith('jarvis '), `${c.name} usage should read as a typed line`);
   }
 });
@@ -37,16 +37,15 @@ test('commands manifest: every command documents itself (summary, usage, and a m
 const CODE = String.fromCharCode(5); // what format.js `code(...)` wraps its text in
 const MONO = String.fromCharCode(4); // and `mono(...)`
 const SENTINELS = new RegExp(`[${String.fromCharCode(1)}-${String.fromCharCode(5)}]`, 'g');
-const plainPartOf = (man) =>
-  man
+const plainPartOf = (details) =>
+  details
     .replace(new RegExp(`${CODE}[^${CODE}]*${CODE}`, 'g'), '')
     .replace(new RegExp(`${MONO}[^${MONO}]*${MONO}`, 'g'), '')
     .replace(SENTINELS, ''); // bold/italic sentinels are our markup, not markers the reader sees
 
 test('commands manifest: no manual page leaves a live WhatsApp marker in plain text', () => {
   for (const c of commands) {
-    if (!c.man) continue;
-    const offenders = plainPartOf(c.man).split(/\s+/).filter((w) => /[*_~`]/.test(w));
+    const offenders = plainPartOf(c.details).split(/\s+/).filter((w) => /[*_~`]/.test(w));
     assert.deepEqual(offenders, [], `${c.name}: wrap these in code() so they render literally - ${offenders.join(' ')}`);
   }
 });

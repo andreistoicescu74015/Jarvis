@@ -38,7 +38,8 @@ test('copilot: asks with no tools, no telemetry and none of the settings of the 
   delete process.env.JARVIS_TEST_SETTING;
   assert.equal(seen.client.mode, 'empty');
   assert.deepEqual(seen.client.github, { token: 't' });
-  assert.deepEqual(Object.keys(seen.client.runtime.env).sort(), ['COPILOT_TELEMETRY_DISABLED', 'PATH', 'SystemRoot', 'TEMP', 'TZ']);
+  assert.deepEqual(Object.keys(seen.client.runtime.env).sort(), ['COPILOT_TELEMETRY_DISABLED', 'PATH', 'SystemRoot', 'TEMP', 'TMPDIR', 'TZ']);
+  assert.equal(seen.client.runtime.env.TMPDIR, seen.client.runtime.baseDirectory); // what it leaves behind goes with the folder
   assert.equal(seen.session.model, 'auto');
   assert.deepEqual(seen.session.tools, { availableTools: [] });
   assert.deepEqual(seen.session.systemMessage, { mode: 'replace', content: 'rules' });

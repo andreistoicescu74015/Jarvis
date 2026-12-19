@@ -7,9 +7,9 @@ import { code } from '../core/format.js';
  */
 export default {
   name: 'no',
-  summary: 'Admin: drop the change just shown.',
+  summary: 'Drop the change just shown.',
   usage: 'jarvis no',
-  man: `Drops what Jarvis has shown you after ${code('jarvis save')}. Nothing is saved. ${code('jarvis nu')} does the same.`,
+  details: `Drops what Jarvis has shown you after ${code('jarvis save')}. Nothing is saved. ${code('jarvis nu')} does the same.`,
   scope: { admin: true },
   requires: ['kb'],
   takes: (args) => !args.length,

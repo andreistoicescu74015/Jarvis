@@ -23,17 +23,18 @@ function list(ctx) {
  */
 export default {
   name: 'admin',
-  summary: 'Admin: list the admins; the owner adds and removes them.',
+  summary: 'List the admins; the owner adds and removes them.',
   usage: USAGE,
-  man:
+  details:
     'An admin records and changes the information, in every chat. The owner can too, and is the only one who can add or remove admins, ' +
     'delete all the data, or stop, restart and log out Jarvis. ' +
-    'Everyone else can ask questions and use help, man, ping and whoami.\n' +
+    'Everyone else can ask questions.\n' +
     `${code('jarvis admin')} shows the owner and the admins.\n` +
     `${code('jarvis admin add @user')} makes someone an admin; a phone number with its country code works too.\n` +
     `${code('jarvis admin remove @user')} takes it away.\n` +
     `The owner is the ${code('JARVIS_OWNER')} setting. Without it, the first person to send ${code('jarvis admin claim')} in a private chat becomes the owner.`,
   scope: { admin: true },
+  takes: (args) => !args.length || ['list', 'add', 'remove', 'claim'].includes(args[0].toLowerCase()),
   run: (ctx) => {
     const sub = (ctx.args[0] ?? '').toLowerCase();
 
@@ -49,7 +50,7 @@ export default {
     if (sub === 'add' || sub === 'remove') {
       if (!ctx.isOwner) return 'Not allowed: only the owner can add or remove admins.';
       const person = named(ctx);
-      if (!person) return `Usage: ${code(`jarvis admin ${sub} <@user|number>`)}`;
+      if (!person) return `I need a mention or a phone number with its country code, such as ${code(`jarvis admin ${sub} +40 712 345 678`)}.`;
       const who = b(friendlyId(person));
       if (ctx.admins.isOwner(person)) return `${who} is the owner, and has every right an admin has.`;
       if (sub === 'add') {
@@ -58,7 +59,7 @@ export default {
       }
       return ctx.admins.remove(person) ? `${who} is no longer an admin.` : `${who} is not an admin.`;
     }
+    return undefined;
 
-    return `Usage: ${code(USAGE)}`;
   },
 };

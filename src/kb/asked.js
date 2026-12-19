@@ -40,8 +40,8 @@ function meaningsOf(name) {
 /** Whether `word` from a question means `name`, also in the other language. */
 export const means = (word, name) => meaningsOf(name).some((n) => sameWord(word, n));
 
-/** The words of a folded text, with where they stand in it. */
-const tokensOf = (text) => [...text.matchAll(/[\p{L}\p{N}/]+/gu)].map((m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
+/** The words of a folded text, with where they stand in it. `101/2` is one word, `atlas/meeting` two. */
+const tokensOf = (text) => [...text.matchAll(/\d+\/\d+|[\p{L}\p{N}]+/gu)].map((m) => ({ word: m[0], start: m.index, end: m.index + m[0].length }));
 
 const names = (map) => [...map.keys()].sort((a, b) => b.length - a.length).join('|');
 const MONTH = names(MONTHS);

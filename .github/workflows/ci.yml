@@ -120,6 +120,7 @@ jobs:
           context: .
           push: true
           sbom: true
+          build-args: COMMIT=${{ github.sha }}
           tags: |
             ${{ env.IMAGE }}:main
             ${{ env.IMAGE }}:sha-${{ github.sha }}

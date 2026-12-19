@@ -27,17 +27,19 @@ test('reset cmd: an admin who is not the owner cannot wipe anything', async () =
   store.close();
 });
 
-test('reset cmd: "reset all" wipes the whole store and restarts (keeping the login)', async () => {
+test('reset cmd: "reset all" answers first, and wipes the whole store after that', async () => {
   const store = createStore({ path: ':memory:' });
-  const lifecycle = { wipe: () => store.clearAll() }; // the real wipe also restarts; here we just wipe
-  const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store, lifecycle });
+  const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store, lifecycle: { wipe: () => store.clearAll() } });
   store.scoped('any').set('k', 'data');
-  assert.match(toPlain(await handle({ text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' })), /Wiping all data/i);
-  assert.equal(store.scoped('any').get('k'), undefined); // the store is empty
+  const msg = { text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' };
+  assert.match(toPlain(await handle(msg)), /Wiping all data/i);
+  assert.equal(store.scoped('any').get('k'), 'data');
+  await msg.after();
+  assert.equal(store.scoped('any').get('k'), undefined);
 });
 
 test('reset cmd: "reset all" reports unavailable when no wipe lifecycle is wired', async () => {
   const store = createStore({ path: ':memory:' });
   const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store }); // no lifecycle
-  assert.match(await handle({ text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' }), /Not available here/i);
+  assert.match(await handle({ text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' }), /can't do that here/);
 });
