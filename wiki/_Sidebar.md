@@ -9,7 +9,6 @@
 - [Recording information](Recording-information)
   - [In plain words](Recording-information#in-plain-words)
   - [The fixed form](Recording-information#the-fixed-form)
-  - [Seeing and undoing](Recording-information#seeing-and-undoing)
 
 **Run it**
 

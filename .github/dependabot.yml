@@ -5,7 +5,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
     commit-message:
       prefix: fix
       prefix-development: chore
@@ -19,6 +18,10 @@ updates:
       npm-development:
         dependency-type: development
         update-types: [minor, patch]
+    # The linter has a patch almost every week, and every merge restarts the bot on the server.
+    ignore:
+      - dependency-name: "@biomejs/biome"
+        update-types: ["version-update:semver-patch"]
     # A release that turns out to be broken or hostile is usually found within days.
     cooldown:
       default-days: 7

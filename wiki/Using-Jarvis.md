@@ -1,10 +1,10 @@
-Start the message with `jarvis` or `@jarvis`, in a group and in a private chat. Jarvis ignores everything else.
+Start the message with `jarvis`, `@jarvis` or a mention of its account, in a group and in a private chat. Jarvis ignores everything else.
 
 A word such as `list` or `help` is a command only when the rest fits it. `jarvis list of deadlines` is a question.
 
 ## Asking
 
-Ask in plain words, in English or in Romanian. The answer comes in the language of the question; the texts stay as the admins wrote them.
+Ask in plain words, in English or in Romanian. The answer comes in the language of the question; the texts stay as the admins wrote them. A message with only a name, such as `jarvis atlas`, is answered in Romanian.
 
 - `jarvis when is the atlas meeting?`
 - `jarvis where is the meeting?`
@@ -16,9 +16,9 @@ Ask in plain words, in English or in Romanian. The answer comes in the language 
 How Jarvis chooses what to show:
 
 - With a group number in the question, such as 102, it leaves out what is meant for other groups.
-- It shows what has passed, marked as past, only when there is nothing newer.
+- It shows what has passed, marked as past, only when there is nothing newer or when you ask about that time.
 - It shows at most five entries, or ten for a day, a week or a month. A text longer than 300 characters is cut when there is more than one.
-- A name that is also a common Romanian word, such as LA, has to be written in capitals.
+- A name that is also a short everyday word in either language, such as LA or IT, has to be written in capitals.
 
 ## Roles
 
@@ -26,7 +26,9 @@ How Jarvis chooses what to show:
 - An admin saves and changes the information.
 - Everyone else can ask questions and run the commands in [For everyone](#for-everyone).
 
-The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis. An admin keeps the role after changing the phone number, and the number does not bring the role to its next owner. [Running Jarvis](Running-Jarvis#the-owner) explains how the owner is set.
+The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis.
+
+An admin keeps the role after changing the phone number, and whoever gets the old number does not get the role. The owner is known by the number in the [settings](Running-Jarvis#the-owner): change it there before you give it up.
 
 ## For everyone
 
@@ -34,7 +36,7 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | --- | --- |
 | `jarvis help`, or `jarvis ajutor` | Shows how to ask and what you can send. |
 | `jarvis help <command>` | Explains one command. |
-| `jarvis whoami` | Shows your id and your role. |
+| `jarvis whoami` | Shows your id, and whether you are the owner or an admin. |
 | `jarvis ping` | Answers `pong`. |
 
 ## For admins
@@ -43,8 +45,9 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | --- | --- |
 | `jarvis save ...` | Adds or changes [information](Recording-information), in plain words or in the fixed form. |
 | `jarvis yes`, `jarvis no` | Saves or drops the change Jarvis has just shown you. |
-| `jarvis list`, `jarvis list <subject>` | Shows what is saved, with the number of each entry. `jarvis list #12` shows every version of one. |
-| `jarvis undo` | Takes back the last save. |
+| `jarvis list`, `jarvis list <subject>` | Shows the newest entries, or those of one subject, with their numbers. Write a dash for a space: `jarvis list new-office`. |
+| `jarvis list #12` | Shows every version of one entry. |
+| `jarvis undo` | Takes back the last saved message, whoever sent it. Sent again, it takes back the one before. |
 | `jarvis weeks ...` | [Numbers the weeks](Recording-information#numbered-weeks), or shows their dates. |
 | `jarvis status` | Counts the entries and the admins, and shows what is switched on and which version runs. |
 | `jarvis admin` | Lists the owner and the admins. |
@@ -55,9 +58,9 @@ The roles belong to Jarvis and are the same in every chat. An admin of a WhatsAp
 | Command | What it does |
 | --- | --- |
 | `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. |
-| `jarvis reset all` | Deletes everything except the WhatsApp session, the owner and the admins, then restarts. |
+| `jarvis reset all` | Deletes all the information, then restarts. The WhatsApp session, the roles, and the ids and phone numbers of people stay. |
 | `jarvis restart` | Restarts the bot. |
-| `jarvis shutdown` | Stops the bot until somebody starts it, or until the server restarts. |
+| `jarvis shutdown` | Stops the bot until somebody starts it. On a server set up by the [installer](Deploying), a restart of the server starts it too. |
 | `jarvis logout` | Unlinks the WhatsApp device, then restarts and prints a new QR code. |
 
 A person is a mention or a phone number with its country code, such as `+40 712 345 678`.

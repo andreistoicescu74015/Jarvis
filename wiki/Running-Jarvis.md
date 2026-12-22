@@ -14,7 +14,7 @@ Copy the example file, then edit `.env`:
 cp .env.example .env
 ```
 
-`.env.example` documents every variable, and each has a default. Check these before the first start:
+`.env.example` explains these settings. A server has two more, `JARVIS_IMAGE` and `JARVIS_PING_URL`, which [Deploying](Deploying) explains. Check these before the first start:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ Docker keeps at most three log files of 10 MB each.
 
 ## Health check
 
-The container is `healthy` while the bot is connected to WhatsApp, and `unhealthy` after about two minutes without a connection, so also while it waits for its first pairing. Docker does not restart an unhealthy container: the bot connects again by itself, and waits longer between its attempts the longer the trouble lasts.
+The container is `healthy` while the bot is connected to WhatsApp, and `unhealthy` after about three minutes without a connection, so also while it waits for its first pairing. Docker does not restart an unhealthy container: the bot connects again by itself, and waits longer between its attempts the longer the trouble lasts.
 
 ## Restarts
 
@@ -112,9 +112,9 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 ### The bot does not answer
 
 - The message has to start with `jarvis` or with a mention of the bot, in private chats too.
-- A message sent while the bot was away for more than five minutes is not answered. Send it again.
+- A message sent more than five minutes before the bot connected again is not answered. Send it again.
 - Ten messages a minute are answered for one person, and thirty for one chat. The log says when more arrive.
-- A reply that could not be sent leaves a line with `wa: send failed` in the log.
+- A reply that could not be sent leaves a line with `wa: send failed` or `wa: a reply was not sent` in the log.
 
 ### Senders do not see that their message was read
 
@@ -123,13 +123,7 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 
 ### Pair again and keep the data
 
-```sh
-docker compose stop
-docker compose run --rm jarvis sh -c "rm -f data/wa-auth.db*"
-docker compose up -d
-```
-
-This deletes only the stored session. Remove the old entry from Linked devices on the phone, then follow [First pairing](#first-pairing) from step 2.
+Send `jarvis logout` from the phone of the owner, or remove the bot from Linked devices on its phone. The bot forgets the session and prints a new QR code in the log. The information stays.
 
 ## Backup and restore
 

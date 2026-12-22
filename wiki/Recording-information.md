@@ -1,5 +1,7 @@
 Admins keep the information up to date from chat, in plain words or in a short and fixed form. Jarvis stores it in its database, repeats it as it was saved and adds nothing to it. [How it works](How-it-works) explains how the answers are found.
 
+Anyone who can write to Jarvis can ask about everything that is saved. Do not save what should not reach all of them.
+
 ## In plain words
 
 Write what is new or what changed after `jarvis save`, in English or in Romanian:
@@ -14,7 +16,7 @@ A language model reads these messages, and it can misunderstand. Nothing is save
 
 ## Keys and numbers
 
-The information is kept as entries. An entry is one thing to know, such as a meeting or a deadline, and is stored under a key, such as `atlas/meeting` or `atlas/report-2`: first the subject, then what it is about. A key is created the first time an admin uses it. Upper case and diacritics do not matter, and a space becomes a dash, so `Atlas/Report 2` is the same key as `atlas/report-2`. Answers show a subject and what it is about the way they were written the first time, such as "Atlas: Report 2".
+Each thing to know, such as a meeting or a deadline, is an entry. It is stored under a key, such as `atlas/meeting` or `atlas/report-2`: first the subject, then what it is about. A key is created the first time an admin uses it. Upper case and diacritics do not matter, and a space becomes a dash, so `Atlas/Report 2` is the same key as `atlas/report-2`. Answers show a subject and what it is about the way they were written the first time, such as "Atlas: Report 2".
 
 An entry has a number, such as `#12`, and keeps all its versions. A subject can have more names: with `alias atlas` and `to: new office`, both work everywhere.
 
@@ -30,37 +32,37 @@ where: Room 2
 text: Bring the printed reports.
 ```
 
-Jarvis shows what it understood. Nothing is saved until the same person answers `jarvis yes` in the same chat, within 15 minutes. `jarvis no` drops it. The Romanian `da` and `nu` work too. If one line is wrong, nothing is saved and the answer names the line.
+Jarvis shows what it understood. Nothing is saved until the same person answers `jarvis yes` in the same chat, within 15 minutes. `jarvis no` drops it. The Romanian `da` and `nu` work too. If one line is wrong, nothing is saved and the answer names the line, counted from the first one under the command.
 
 One message can hold several statements, with an empty line between them.
 
 | Statement | What it does |
 | --- | --- |
 | `add <key>` | Adds an entry. It needs `when`, `text` or `url`. |
-| `update <target>` | Changes the fields you write and keeps the others. |
+| `update <target>` | Changes the fields you write and keeps the others. A new `when` or `url` replaces all the old ones, so repeat those that stay. |
 | `move <target>` | Changes `when` or `where`. |
 | `fix <target>` | Like `update`, for a mistake. The history shows it as a correction. |
 | `cancel <target>` | Marks the entry as cancelled. Answers still show it, marked as cancelled, until it gets a new `when`. |
 | `retire <target>` | Removes the entry from the answers. |
 | `alias <key>` | With `to:`, gives a subject more names, separated by commas. |
-| `link <key>` | With `to:`, connects a subject to others. |
+| `link <key>` | With `to:`, connects a subject to others that are already saved. When nothing is left to show about it, Jarvis shows theirs. |
 
 A target is a key, when the key has one entry, or a number such as `#12`.
 
 | Field | Example |
 | --- | --- |
-| `kind` | `event`, `deadline`, `rule`, `link` or `info`. Without it, an entry with a time is an event. |
+| `kind` | `event`, `deadline`, `rule`, `link` or `info`. Without it, an entry with a time is an event. Write `deadline` for a last day: questions about deadlines show only these. |
 | `when` | See [Times](#times). Repeat the line for several times. |
 | `where` | `Room 2`, `online` |
 | `for` | `101, 102/1`. A group here is a numbered team or class, and has nothing to do with WhatsApp groups; `102/1` is a part of group 102. Without it the entry is for everyone. |
-| `certainty` | `tentative` marks the answers as not confirmed. |
+| `certainty` | `tentative` marks the answers as not confirmed, and `confirmed` takes the mark off. |
 | `until` | `22.01`, the last day the entry is shown. |
 | `points` | `10` |
-| `text`, `note` | Free text. It can go on over the next lines; an empty line ends it. |
+| `text`, `note` | Free text. It can go on over the next lines. An empty line ends it, and so does a line that starts with the name of a statement or a field; put a space in front of such a line to keep it in the text. |
 | `url` | `Calendar = https://example.org/x`. Repeat the line for several links. |
-| `was` | What you believe is stored now. If it is something else, the change is refused. |
+| `was` | The time or the place you believe is stored now. If it is something else, the change is refused. |
 
-In a change, `-` removes a field, such as `until: -`. It works for `where`, `for`, `until`, `points`, `text`, `note` and `url`.
+In `update` and `fix`, `-` removes a field, such as `until: -`. It works for `where`, `for`, `until`, `points`, `text`, `note` and `url`.
 
 ### Times
 
@@ -73,7 +75,7 @@ A time can end with the groups it is for: `(101, 102/1)`.
 
 ### Numbered weeks
 
-Jarvis counts the weeks from a Monday you choose and skips the breaks. It needs the first Monday, the number of weeks and the breaks.
+Jarvis counts the weeks from a Monday you choose and skips the breaks. It needs the first Monday, the number of weeks and the breaks, if there are any.
 
 ```
 jarvis weeks 05.10.2026 14 21.12-03.01
@@ -82,9 +84,3 @@ jarvis weeks 05.10.2026 14 21.12-03.01
 Like any change, it is shown first and saved after `jarvis yes`. Entries such as `when: week 7` move with the numbers, and the preview lists them. What happens every week is not shown on the days of a break.
 
 `jarvis weeks` alone shows the dates of each week.
-
-## Seeing and undoing
-
-- `jarvis list` shows the newest entries with their numbers, `jarvis list atlas` those of one subject, and `jarvis list #12` every version of one entry.
-- `jarvis undo` takes back the last saved message, whoever sent it. Sent again, it takes back the one before.
-- `jarvis reset all` deletes all the information. Only the owner can send it.

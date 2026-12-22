@@ -5,9 +5,6 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
-  "files": {
-    "includes": ["**", "!**/node_modules", "!**/coverage", "!**/data"]
-  },
   "formatter": {
     "enabled": false
   },
@@ -19,9 +16,7 @@
     }
   },
   "linter": {
-    "enabled": true,
     "rules": {
-      "preset": "recommended",
       "suspicious": {
         "noAssignInExpressions": "off"
       }

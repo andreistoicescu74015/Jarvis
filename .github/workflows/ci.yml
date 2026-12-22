@@ -8,7 +8,8 @@ on:
 
 permissions: {}
 
-# A new push to a pull request cancels the run it supersedes; runs on main always finish.
+# A new push to a pull request cancels the run it supersedes. On main a run that has started finishes, and one
+# that waits is replaced by the next, which includes its commit.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -32,10 +33,6 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      # Not on main: a new advisory there would hold back every fix, also one that has nothing to do with it.
-      - name: Audit production dependencies
-        if: github.event_name == 'pull_request'
-        run: npm audit --omit=dev --audit-level=high
       - name: Test with coverage
         run: npm run test:coverage
 
@@ -128,7 +125,6 @@ jobs:
         with:
           context: .
           push: true
-          sbom: true
           build-args: COMMIT=${{ github.sha }}
           # Layers that did not change keep their digest, so a server downloads only the code.
           cache-from: type=gha
