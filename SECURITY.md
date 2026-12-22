@@ -70,10 +70,26 @@ Docker:
   chat and when; the owner and the admins; the WhatsApp ids and phone numbers of the people who have written to
   Jarvis; and the ids of the messages it handled recently. `jarvis reset all` deletes the information and its
   changes, and keeps the rest.
+- `data/backups/jarvis-<day>.db` is a daily copy of `jarvis.db`, made by the bot, and holds all that `jarvis.db` held
+  at that moment. It is deleted when there are 14 newer ones, so after 14 days in which the bot ran. Until then it
+  still has what was deleted since, also by `jarvis reset all`, and the people who are no longer admins.
 
-Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, an archive made by
-`scripts/backup.sh`, or the copies a server keeps in `/opt/jarvis/backups` can read both. Restrict access to the
-host and to the backups, and keep backups encrypted.
+None of these files is encrypted. Jarvis opens them by itself after every restart, so a key would have to be on the
+same machine, and whoever can open the files there could open the key too. Anyone who can read the volume, a copy of
+it, or an archive made by `scripts/backup.sh`, such as those a server keeps in `/opt/jarvis/backups`, can read all of
+them. An archive has the daily copies too, and keeps them for as long as the archive exists. Restrict access to the
+host and to the backups, and encrypt a backup before you copy it to another machine, for example with
+[age](https://github.com/FiloSottile/age).
 
 The settings live in `.env`. Never commit `.env` or `data/`; both are gitignored, and only `.env.example`,
 with no real values, is in the repository.
+
+## When the machine is lost, sold or repaired
+
+Whoever gets the disk can read the files above and `.env`, unless the disk itself is encrypted.
+
+1. On the phone of the bot, open Linked devices in WhatsApp and log Jarvis out. The session in the files, and in every
+   copy of them, no longer works.
+2. If `COPILOT_GITHUB_TOKEN` is set, revoke that token in the
+   [settings of your GitHub account](https://github.com/settings/personal-access-tokens).
+3. If you still have the machine, wipe its disk before it leaves you.

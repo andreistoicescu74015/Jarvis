@@ -94,7 +94,7 @@ Run these on your computer, in the folder of the repository. The ones marked wit
 | `npm run server install` * | Updates the scripts in `/opt/jarvis`. It keeps the settings and the data. |
 | `npm run server connect` | Opens a shell on the server. |
 
-Make a backup now and then, and before you change something by hand. It holds the WhatsApp session, so keep it private.
+Make a backup now and then, and before you change something by hand. It holds the WhatsApp session, so keep it private. The [daily copies](Running-Jarvis#daily-copies) that the bot makes of its database stay on the server and do not replace it.
 
 The bot updates itself, but Ubuntu and Docker are yours to update. Ubuntu installs its security updates by itself; for the rest, run `sudo apt update && sudo apt upgrade` on the server from time to time.
 
@@ -138,13 +138,15 @@ The server now stays on that version. To follow `main` again, set `JARVIS_IMAGE`
 
 ### Go back to the data before an update
 
-Before each update the server copies the data to `/opt/jarvis/backups`. To go back to one of these copies, open a shell with `npm run server connect` and run:
+Before each update the server makes a backup in `/opt/jarvis/backups`. To go back to one of these backups, open a shell with `npm run server connect` and run:
 
 ```sh
 cd /opt/jarvis
 sudo ls backups
 sudo ./update.sh restore backups/<file>
 ```
+
+After a mistake in the information, go back to [the copy of a day](Running-Jarvis#go-back-to-the-copy-of-a-day) instead: it leaves the WhatsApp session as it is.
 
 ### Move to another server
 
@@ -163,7 +165,7 @@ cd /opt/jarvis && sudo docker compose down -v
 sudo rm -r /opt/jarvis /etc/systemd/system/jarvis.service /etc/systemd/system/jarvis-update.*
 ```
 
-This deletes all its data, the backups on the server too.
+This deletes all its data, the backups on the server too. [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#when-the-machine-is-lost-sold-or-repaired) says what else to do before the machine leaves you, or when it is lost.
 
 ## What is on the server
 
@@ -172,8 +174,8 @@ This deletes all its data, the backups on the server too.
 | `/opt/jarvis/.env` | The settings, readable only by root. |
 | `/opt/jarvis/docker-compose.yml` | How the container runs. `docker-compose.override.yml` next to it names the image that `update.sh` has checked. |
 | `/opt/jarvis/update.sh` | Looks for a new version; `jarvis-update.timer` runs it every five minutes. It is also what stops and starts the bot. |
-| `/opt/jarvis/backups/` | The last ten copies of the data, made before updates and restores. |
-| `jarvis_jarvis-data` | The Docker volume with the data: `jarvis.db` and `wa-auth.db`. |
+| `/opt/jarvis/backups/` | The last ten backups, made before updates and restores. Each is an archive of the whole volume. |
+| `jarvis_jarvis-data` | The Docker volume with the data: `jarvis.db`, `wa-auth.db`, and the [daily copies](Running-Jarvis#daily-copies) of `jarvis.db`. |
 | `jarvis.service` | Starts the bot when the server or Docker starts. |
 
 Without a clone of the repository, the same installer runs on the server itself:

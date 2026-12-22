@@ -1,9 +1,11 @@
 import { rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createApp } from './core/app.js';
 import { createRegistry } from './core/registry.js';
 import { createDispatcher } from './core/dispatch.js';
 import { createLogger } from './core/log.js';
 import { createStore } from './store/index.js';
+import { createDailyCopy } from './store/daily-copy.js';
 import { createSqliteAuthState } from './whatsapp/auth-store.js';
 import { createWhatsAppAdapter } from './whatsapp/adapter.js';
 import { createHandled } from './whatsapp/handled.js';
@@ -24,7 +26,8 @@ import { HEALTH_FILE } from './health.js';
 // temporary database, lost at the next restart.
 const log = createLogger({ level: process.env.LOG_LEVEL || 'info' });
 const registry = createRegistry(commands);
-const store = createStore({ path: process.env.JARVIS_DB || 'data/jarvis.db' });
+const dbPath = process.env.JARVIS_DB || 'data/jarvis.db';
+const store = createStore({ path: dbPath });
 const authDb = createStore({ path: process.env.JARVIS_AUTH_DB || 'data/wa-auth.db' });
 const identity = createIdentityStore(store);
 // Liveness heartbeat for the container HEALTHCHECK (src/health-check.js reads this file): while
@@ -117,6 +120,8 @@ process.on('SIGTERM', () => quit(0));
 // supervisor restarts a clean one (better than limping on in an unknown state).
 process.on('uncaughtException', (err) => { log.error('uncaught exception', { error: err?.message ?? String(err) }); quit(1); });
 process.on('unhandledRejection', (reason) => { log.error('unhandled rejection', { error: reason?.message ?? String(reason) }); quit(1); });
+
+createDailyCopy({ store, dir: join(dirname(dbPath), 'backups'), log }).start();
 
 log.info('Jarvis starting on WhatsApp - scan the QR on first run to pair.');
 await app.start();

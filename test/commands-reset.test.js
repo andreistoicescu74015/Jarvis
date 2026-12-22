@@ -9,10 +9,10 @@ import reset from '../src/commands/reset.js';
 
 const inGroup = (handle, text) => handle({ text, sender: 'boss', chatId: 'gA', level: 'group' }).then(toPlain);
 
-test('reset cmd: without "all" it only says what it would delete', async () => {
+test('reset cmd: without "all" it only says what it would delete, and for how long the copies have it', async () => {
   let wiped = 0;
   const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', lifecycle: { wipe: () => { wiped += 1; } } });
-  assert.match(await inGroup(handle, 'jarvis reset'), /deletes everything that is saved, for good/);
+  assert.match(await inGroup(handle, 'jarvis reset'), /deletes everything that is saved\. What was saved before the last daily copy stays on the server for 14 days/);
   assert.equal(wiped, 0);
 });
 
@@ -32,7 +32,7 @@ test('reset cmd: "reset all" answers first, and wipes the whole store after that
   const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store, lifecycle: { wipe: () => store.clearAll() } });
   store.scoped('any').set('k', 'data');
   const msg = { text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' };
-  assert.match(toPlain(await handle(msg)), /Wiping all data/i);
+  assert.match(toPlain(await handle(msg)), /Wiping all data.*the daily copies of the last 14 days are kept/i);
   assert.equal(store.scoped('any').get('k'), 'data');
   await msg.after();
   assert.equal(store.scoped('any').get('k'), undefined);
