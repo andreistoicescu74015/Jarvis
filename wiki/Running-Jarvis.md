@@ -21,7 +21,7 @@ cp .env.example .env
 | `JARVIS_OWNER` | empty | The phone number of the [owner](Using-Jarvis#roles), with its country code. |
 | `TZ` | `Europe/Bucharest` | The time zone that decides which day is today, also used in the log. |
 | `COPILOT_GITHUB_TOKEN` | empty | Turns on [plain language for admins](#plain-language-for-admins). |
-| `JARVIS_COPILOT_MODEL` | `auto` | The model Copilot uses. |
+| `JARVIS_COPILOT_MODEL` | `auto` | The model Copilot uses. `auto` lets Copilot choose, and asks it for a capable one. Copilot Free and Student accept only `auto`; with another value, plain language stops working. |
 | `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
 | `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |
 

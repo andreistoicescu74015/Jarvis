@@ -1,4 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
+import { kindOf } from './answer.js';
+import { means, readQuestion } from './asked.js';
 import { addDays, weekDates, weekdayOf } from './calendar.js';
 import { toKey } from './fold.js';
 import { formatOp, keyTarget, parseStatements } from './syntax.js';
@@ -165,6 +167,31 @@ export function draftToSource(draft, { today, entries = [] }) {
   } catch {
     return undefined; // not the shape that was asked for, or a date that is none
   }
+}
+
+/**
+ * Questions about the changes that may have found the wrong entry. "The meeting moves" can be any of two meetings,
+ * and the model often picks one instead of asking, so the names in the message are checked here.
+ *
+ * @param {string} text  What the admin wrote.
+ * @param {string} source  The statements it became.
+ * @param {{ today: string, entries: import('./types.js').Entry[], names: { form: string, key: string, exact: boolean }[], labelOf: (key: string) => string }} known
+ * @returns {string[]}
+ */
+export function unclearTargets(text, source, { today, entries, names, labelOf }) {
+  const targets = parseStatements(source, { today }).ops.filter((op) => op.verb !== 'add').map((op) => op.target);
+  const changed = entries.filter((e) => targets.some((t) => (t.lineage ? t.lineage === e.lineage : t.key === e.key)));
+  const isOver = (e) => !!e.when?.length && e.when.every((s) => s.type === 'at' && s.date < today);
+  const called = (e) => `${labelOf(e.key)} (#${e.lineage})`;
+  return changed.flatMap((entry) => {
+    const { name } = kindOf(entry);
+    if (!name || text.includes(`#${entry.lineage}`)) return [];
+    const { about, kinds: [kind] } = readQuestion(text, { today, names, kinds: [name], groups: new Set() });
+    const fits = (e) =>
+      means(kindOf(e).name, name) && (!kind?.number || kindOf(e).number === kind.number) && (!about.length || about.some((k) => e.key === k || e.key.startsWith(`${k}/`)));
+    const others = entries.filter((e) => !changed.includes(e) && !isOver(e) && fits(e));
+    return others.length ? [`There is also ${others.slice(0, 3).map(called).join(', ')}. Did you mean ${called(entry)}?`] : [];
+  });
 }
 
 const VERB_LINE = /^(?:add|update|move|fix|cancel|retire|link|alias)\s+(\S.*)$/i;

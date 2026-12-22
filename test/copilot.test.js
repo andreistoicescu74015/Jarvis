@@ -60,6 +60,15 @@ test('copilot: stops the engine and deletes its folder, with an answer and witho
   }
 });
 
+test('copilot: auto asks for a capable model, and a fixed one is asked for by its name', async () => {
+  const { seen, load } = fakeSdk('{}');
+  await createCopilot({ token: 't', load })(question);
+  assert.deepEqual([seen.session.model, seen.session.autoTier], ['auto', 'intelligence']);
+  await createCopilot({ token: 't', model: 'some-model', load })(question);
+  assert.equal(seen.session.model, 'some-model');
+  assert.equal('autoTier' in seen.session, false);
+});
+
 test('copilot: is there only with a token', () => {
   for (const env of [{}, { COPILOT_GITHUB_TOKEN: '' }]) assert.equal(copilotFromEnv(env), undefined);
   assert.equal(typeof copilotFromEnv({ COPILOT_GITHUB_TOKEN: 't' }), 'function');

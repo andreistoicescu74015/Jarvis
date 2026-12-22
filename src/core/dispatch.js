@@ -5,8 +5,8 @@ import { nullLogger } from './log.js';
 import { code, esc } from './format.js';
 import { closest } from './closest.js';
 import { dayOf } from '../kb/calendar.js';
-import { answer } from '../kb/answer.js';
-import { DRAFT_SCHEMA, draftToSource, instructions, isStatement } from '../kb/draft.js';
+import { answer, namesOf } from '../kb/answer.js';
+import { DRAFT_SCHEMA, draftToSource, instructions, isStatement, unclearTargets } from '../kb/draft.js';
 import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
 import { labeller } from '../kb/present.js';
@@ -61,7 +61,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
       const answer = await ask({ system, prompt: text, schema: DRAFT_SCHEMA });
       if (!answer) return { unreachable: true };
       const read = draftToSource(answer, { today: today(), entries });
-      if (read) return read;
+      if (read) return { ...read, questions: [...read.questions, ...unclearTargets(text, read.source, { today: today(), entries, names: namesOf(kb), labelOf: labeller(kb) })] };
       log.warn('kb: the model gave statements that cannot be read');
     }
     return {};
