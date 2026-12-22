@@ -21,7 +21,7 @@ const EXCERPT = 300; // characters of a text when the answer has more than one e
 const wordsOf = (text) => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 /** What subjects are called: their key, their label and their other names. */
-function namesOf(kb) {
+export function namesOf(kb) {
   const names = kb.aliases();
   for (const n of kb.nodes()) {
     if (n.key.includes('/')) continue;
@@ -31,7 +31,7 @@ function namesOf(kb) {
 }
 
 /** 'report-2' is the report number 2. */
-function kindOf(entry) {
+export function kindOf(entry) {
   const [, name = '', number] = /^(.*?)(?:-(\d+))?$/.exec(entry.key.split('/')[1] ?? '');
   return { name, number };
 }

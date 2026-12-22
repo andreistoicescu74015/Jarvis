@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { DRAFT_SCHEMA, draftToSource, instructions, isStatement } from '../src/kb/draft.js';
+import { DRAFT_SCHEMA, draftToSource, instructions, isStatement, unclearTargets } from '../src/kb/draft.js';
 import { buildWeeks } from '../src/kb/calendar.js';
 import { parseStatements } from '../src/kb/syntax.js';
 
@@ -149,6 +149,34 @@ test('instructions: say which day it is, the numbered weeks and the entries, but
   assert.match(text, /\n#12 atlas\/meeting \(event, cancelled\): tue 22\.12\.2026 14:00$/);
   assert.doesNotMatch(text, /SECRET/);
   assert.match(instructions({ today, weeks: [], entries: [], aliases: [] }), /The weeks are not numbered\.\nEntries:\n\(none yet\)$/);
+});
+
+test('unclearTargets: asks when the message could mean another entry, and only then', () => {
+  const at = (date) => [{ type: 'at', date }];
+  const entries = [
+    { lineage: 1, key: 'atlas/meeting', when: [{ type: 'weekly', weekday: 5 }] },
+    { lineage: 2, key: 'nova/sedinta', when: at('2027-01-11') },
+    { lineage: 3, key: 'orion/meeting', when: at('2026-12-01') }, // over
+    { lineage: 4, key: 'atlas/report-1' },
+    { lineage: 5, key: 'atlas/report-2' },
+    { lineage: 6, key: 'inventar' },
+  ];
+  const names = ['atlas', 'nova', 'orion'].map((key) => ({ form: key, key, exact: false }));
+  const ask = (text, source) => unclearTargets(text, source, { today, entries, names, labelOf: (key) => key });
+  const when = 'when: mon 04.01.2027';
+  assert.deepEqual(ask('ședința se mută luni', `move #2\n${when}`), ['There is also atlas/meeting (#1). Did you mean nova/sedinta (#2)?']);
+  assert.deepEqual(ask('the atlas meeting moves', `move #2\n${when}`), ['There is also atlas/meeting (#1). Did you mean nova/sedinta (#2)?']); // the wrong one
+  assert.deepEqual(ask('the meeting moves', `move nova/sedinta\n${when}`).length, 1); // by its key
+  assert.deepEqual(ask('raportul atlas se mută', `move #4\n${when}`), ['There is also atlas/report-2 (#5). Did you mean atlas/report-1 (#4)?']);
+  for (const [text, source] of [
+    ['ședința nova se mută luni', `move #2\n${when}`],
+    ['the meeting #2 moves to monday', `move #2\n${when}`],
+    ['both meetings are in room 4', 'update #1\nwhere: room 4\n\nupdate #2\nwhere: room 4'],
+    ['raportul 2 atlas se mută', `move #5\n${when}`],
+    ['inventarul se mută', `move #6\n${when}`],
+    ['the meeting of the board', `add board/meeting\n${when}`],
+    ['the meeting moves', `move #9\n${when}`],
+  ]) assert.deepEqual(ask(text, source), [], text);
 });
 
 test('isStatement: tells the fixed form from a sentence', () => {

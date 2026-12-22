@@ -10,7 +10,7 @@ Write what is new or what changed after `jarvis save`, in English or in Romanian
 - `jarvis save ședința atlas se mută luni la 9`
 - `jarvis save the invoices are due on 1 February`
 
-After a few seconds Jarvis shows what it understood. Read it, above all the dates, then answer `jarvis yes` to save it or `jarvis no` to drop it. If something is not clear, Jarvis asks, and you send the message again with the answer. Under the preview it repeats the change in the fixed form described below, so that you can correct one line and send it back.
+After a few seconds Jarvis shows what it understood. Read it, above all the dates, then answer `jarvis yes` to save it or `jarvis no` to drop it. Name the subject, such as "the atlas meeting": when the message could mean another entry too, Jarvis says which. If something else is not clear, it asks, and you send the message again with the answer. Under the preview it repeats the change in the fixed form described below, so that you can correct one line and send it back.
 
 A language model reads these messages, and it can misunderstand. Nothing is saved before you confirm. This works only if the owner has [set it up](Running-Jarvis#plain-language-for-admins); the fixed form always works.
 

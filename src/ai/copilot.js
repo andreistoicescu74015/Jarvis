@@ -47,6 +47,8 @@ export function createCopilot({ token, model = 'auto', timeoutMs = 60_000, log =
       await client.start();
       const session = await client.createSession({
         model,
+        // The credits of a month are many more than admins need. Copilot Free and Student refuse a fixed model.
+        ...(model === 'auto' && { autoTier: 'intelligence' }),
         systemMessage: { mode: 'replace', content: system },
         tools: { availableTools: [] },
         github: { telemetryEnabled: false },

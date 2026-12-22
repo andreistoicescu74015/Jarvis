@@ -217,6 +217,15 @@ test('plain words: a question, a failure or a change that is not possible saves 
   store.close();
 });
 
+test('plain words: a change that could mean another entry is shown with the question', async () => {
+  const { ask } = fakeModel({ changes: [{ ...NOTHING, verb: 'update', target: '#2', where: 'Room 4' }], questions: [] });
+  const { store, say } = setup({ ask });
+  await say('jarvis save\nadd atlas/meeting\nwhen: every fri 14:00\n\nadd Nova/Ședință\nwhen: every wed 10:00');
+  await say('jarvis yes');
+  assert.match(await say('jarvis save ședința e în sala 4'), /^1\. Update #2, Nova: Ședință[\s\S]*I am not sure about this:\n- There is also Atlas: meeting \(#1\)\. Did you mean Nova: Ședință \(#2\)\?/);
+  store.close();
+});
+
 test('plain words: an answer that cannot be read is asked for once more', async () => {
   const bad = { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/invoice', until: 'soon', text: 'x' }], questions: [] };
   const good = { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/invoice', text: 'x' }], questions: [] };
