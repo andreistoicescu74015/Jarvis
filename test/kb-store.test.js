@@ -311,6 +311,24 @@ test('kb audit: each write leaves what was there before and after, and the rows 
     assert.throws(() => raw.exec('DELETE FROM kb_audit'), /append-only/);
   }));
 
+test('kb batchesSince, headsAt and lastSaves: what each batch changed, what there was right after it, and who saved when', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  const { kb } = withEntry({ text: 'one' });
+  t.mock.timers.setTime(2000);
+  revise(kb, 1, 'update', { text: 'two' });
+  t.mock.timers.setTime(3000);
+  kb.undo({ by: 'admin-b', chatId: 'chat-2' });
+  assert.deepEqual(kb.batchesSince(0).at(-1).changes.map((c) => c.subject), ['node', 'node', 'edge', 'entry']);
+  const [third, second, ...older] = kb.batchesSince(2000);
+  assert.deepEqual([second.id, second.by, second.at, second.undoes], [2, BY, 2000, null]);
+  assert.deepEqual([third.id, third.by, third.at, third.undoes], [3, 'admin-b', 3000, 2]);
+  assert.deepEqual(older, []);
+  assert.deepEqual(second.changes.map((c) => [c.before.text, c.after.text]), [['one', 'two']]);
+  assert.deepEqual(kb.lastSaves(), [{ by: BY, at: 2000 }, { by: 'admin-b', at: 3000 }]);
+  revise(kb, 1, 'retire', { text: 'one' }, 'retired');
+  assert.deepEqual([1, 2, 3, 4].map((id) => kb.headsAt(id).map((e) => e.text)), [['one'], ['two'], ['one'], []]);
+});
+
 test('kb undo: a created entry is retired, and the names, edges and nodes of the batch go', () => {
   const { kb } = createStore();
   kb.batch(META, (tx) => tx.ensureNode({ key: 'atlas', kind: 'subject', label: 'New office' }));

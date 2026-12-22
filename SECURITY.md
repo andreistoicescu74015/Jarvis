@@ -33,6 +33,10 @@ WhatsApp account, which a new holder of the number does not have.
 Anyone who can send Jarvis a message, in private or in a group it is in, gets answers from the same
 information. Do not save anything that should not reach all of them.
 
+Jarvis also stores who saved each change. An admin sees it for one entry with `jarvis list #12`, and the owner for
+all of them with [`jarvis status changes`](https://github.com/andreistoicescu74015/Jarvis/wiki/Using-Jarvis#what-the-owner-sees).
+Both show people only in a private chat, and so does `jarvis admin`.
+
 ## What leaves the server
 
 Jarvis is an unofficial WhatsApp client built on Baileys. It runs as a linked device of a WhatsApp
@@ -51,8 +55,10 @@ The model needs these to tell what the message is about.
 Apart from what the message itself says, it does not send questions, the texts, places and links of entries, or
 anything about people. GitHub handles what it gets under its own terms, and on a personal plan may train models on
 it unless the owner of the token turns that off in the Copilot settings. Copilot has no tools and no access to the
-server, and its answer can only become a change that the admin has to confirm. Without the token Jarvis connects to
-nothing but WhatsApp.
+server, and its answer can only become a change that the admin has to confirm.
+
+When the owner sends `jarvis status` in a private chat, Jarvis asks GitHub how much the account of the token has left
+this month, and sends nothing but the token. Without the token Jarvis connects to nothing but WhatsApp.
 
 The scripts of a server ask GitHub for new versions. With `JARVIS_PING_URL` set, they also open that address
 every five minutes while the bot is connected, and send nothing in the request.
@@ -67,9 +73,9 @@ Docker:
   copies it can connect as the bot's number, receive its messages and send messages as it, until the linked
   device is removed in WhatsApp on the phone.
 - `jarvis.db` holds the information with its earlier versions; for each change its text, who saved it, in which
-  chat and when; the owner and the admins; the WhatsApp ids and phone numbers of the people who have written to
-  Jarvis; and the ids of the messages it handled recently. `jarvis reset all` deletes the information and its
-  changes, and keeps the rest.
+  chat and when; the owner; the admins, since when, and whether they have ever written; the WhatsApp ids and phone
+  numbers of the people who have written to Jarvis; and the ids of the messages it handled recently. `jarvis reset
+  all` deletes the information and its changes, and keeps the rest.
 - `data/backups/jarvis-<day>.db` is a daily copy of `jarvis.db`, made by the bot, and holds all that `jarvis.db` held
   at that moment. It is deleted when there are 14 newer ones, so after 14 days in which the bot ran. Until then it
   still has what was deleted since, also by `jarvis reset all`, and the people who are no longer admins.

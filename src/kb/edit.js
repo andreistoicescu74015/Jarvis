@@ -143,13 +143,17 @@ export function planOps(ops, kb) {
   return { steps, problems };
 }
 
+/** The entries whose dates move from one calendar to the next. The first one gives them dates and moves none. */
+export function movedBy(before, next, entries) {
+  const days = (n, { weeks }) => JSON.stringify(weekDates(n, weeks));
+  const moves = (s) => s.type === 'week' && [s.weekFrom, s.weekTo].some((n) => days(n, before) !== days(n, next));
+  return before.weeks.length ? entries.filter((e) => e.when?.some(moves)) : [];
+}
+
 /** What new numbered weeks would do, with the entries whose dates move with them. */
 function planCalendar(next, kb) {
   const before = kb.calendar();
-  const days = (n, { weeks }) => JSON.stringify(weekDates(n, weeks));
-  const moves = (s) => s.type === 'week' && [s.weekFrom, s.weekTo].some((n) => days(n, before) !== days(n, next));
-  const moved = before.weeks.length ? kb.heads().filter((e) => e.when?.some(moves)) : [];
-  return { steps: [{ verb: 'weeks', before, after: next, moved }], problems: [] };
+  return { steps: [{ verb: 'weeks', before, after: next, moved: movedBy(before, next, kb.heads()) }], problems: [] };
 }
 
 /** Write a plan inside a batch. */

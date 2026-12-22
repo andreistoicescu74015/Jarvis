@@ -27,9 +27,10 @@ import { isQuestionWord, isSmallTalk, languageOf, WORDS } from '../kb/words.js';
  * @property {import('./registry.js').Command[]} commands  Registered commands, for `help`.
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
- * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
+ * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean, at?: number, used?: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
  * @property {{ kb: object, editor: { propose: (text: string) => object, proposeCalendar: (calendar: object, source: string) => object, confirm: () => object, drop: () => boolean, undo: () => object }, cal: () => { weeks: object[], today: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[], unreachable?: boolean }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
+ * @property {{ lastCopy: () => string | undefined, credits?: () => Promise<{ left?: number, problem?: string }> }} [server]  What only the running bot knows: the day of the last daily copy, and whether GitHub Copilot answers.
  */
 
 /**
@@ -39,12 +40,12 @@ import { isQuestionWord, isSmallTalk, languageOf, WORDS } from '../kb/words.js';
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, locked?: boolean, accountOf?: (id: string) => string, ask?: ReturnType<import('../ai/copilot.js').createCopilot> }} [opts]
+ * @param {{ owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, server?: Ctx['server'], locked?: boolean, accountOf?: (id: string) => string, ask?: ReturnType<import('../ai/copilot.js').createCopilot> }} [opts]
  *   `owner` is the one from the environment; without it the first `admin claim` takes the role. `ask` is the
  *   language model, which only the plain language of an admin reaches.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
  */
-export function createDispatcher(registry, { owner = '', locked = false, store, log = nullLogger, match, accountOf, lifecycle, resolveUser, ask } = {}) {
+export function createDispatcher(registry, { owner = '', locked = false, store, log = nullLogger, match, accountOf, lifecycle, resolveUser, server, ask } = {}) {
   const admins = createAdmins({ owner, locked, match: match ?? sameUser, accountOf, store });
   if (!admins.hasOwner()) log.warn('no owner yet: the first person to send `admin claim` in a private chat becomes the owner');
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
@@ -78,6 +79,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     // The same in every chat. WhatsApp's own group-admin flag grants nothing.
     const isAdmin = admins.isAdmin(sender);
     const isOwner = admins.isOwner(sender);
+    if (isAdmin) admins.wrote(sender);
     // The bot itself, by its trigger name or its own id forms - so a command can refuse
     // to act on it (e.g. making the bot an admin would be meaningless).
     const self = msg.self ?? [];
@@ -142,6 +144,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
           : undefined,
         resolveUser: canon,
         isSelf,
+        server,
         // Done after the reply is sent, or nobody would hear that it was understood.
         lifecycle: Object.fromEntries(Object.entries(lifecycle ?? {}).map(([name, run]) => [name, () => { msg.after = run; }])),
       };

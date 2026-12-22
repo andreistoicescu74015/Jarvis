@@ -13,7 +13,7 @@ import { nullLogger } from './log.js';
  * that first uses it (`accountOf`): a number that changes hands does not bring the role to its new owner.
  */
 
-const ADMINS = 'admins'; // id -> { by, at, account }
+const ADMINS = 'admins'; // id -> { by, at, account }, or `used` when somebody wrote whose account is not known
 const OWNER = 'owner'; // one entry, `id`
 const KEPT = [ADMINS, OWNER, 'wa-identity', 'handled']; // what a wipe leaves: roles, how people are recognized, and what was handled
 
@@ -91,10 +91,19 @@ export function createAdmins({ owner: fixed = '', locked = false, match = sameUs
   /** Whether `id` is an admin; the owner is one. */
   const isAdmin = (id) => !!id && (isOwner(id) || kv.list().some((e) => isEntry(e, id)));
 
-  /** The owner first, then the admins. */
+  const isUsed = ({ account, used }) => !!(account || used);
+
+  /** Remember that an admin has written: a role that nobody uses may belong to a mistyped number. */
+  function wrote(id) {
+    const key = kv.list().find((e) => isEntry(e, id))?.key;
+    const value = key && kv.get(key); // read again: the account may be there since the line above
+    if (value && !isUsed(value)) kv.set(key, { ...value, used: true });
+  }
+
+  /** The owner first, then the admins: since when, and whether they ever wrote. */
   const list = () => [
     ...(owner() ? [{ id: owner(), owner: true }] : []),
-    ...kv.list().map((e) => e.key).filter((id) => !isOwner(id)).map((id) => ({ id, owner: false })),
+    ...kv.list().filter((e) => !isOwner(e.key)).map(({ key, value }) => ({ id: key, owner: false, at: value.at, used: isUsed(value) })),
   ];
 
   /** Add an admin. @returns {boolean} false when `id` is empty or already an admin. */
@@ -120,5 +129,5 @@ export function createAdmins({ owner: fixed = '', locked = false, match = sameUs
     return true;
   }
 
-  return { hasOwner, isOwner, isAdmin, list, add, remove, claim };
+  return { hasOwner, isOwner, isAdmin, wrote, list, add, remove, claim };
 }

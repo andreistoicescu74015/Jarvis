@@ -24,6 +24,10 @@ const ENTRIES = `
 const LIVE = `e.status <> 'retired'
   AND NOT EXISTS (SELECT 1 FROM kb_entry n WHERE n.lineage = e.lineage AND n.version = e.version + 1)`;
 
+/** The same as it was right after batch ?1. */
+const LIVE_AT = `e.batch <= ?1 AND e.status <> 'retired'
+  AND NOT EXISTS (SELECT 1 FROM kb_entry n WHERE n.lineage = e.lineage AND n.version = e.version + 1 AND n.batch <= ?1)`;
+
 /** node:sqlite returns objects without a prototype; callers get ordinary ones. */
 const plain = (row) => ({ ...row });
 
@@ -87,6 +91,7 @@ export function createKb(db, { transaction, now }) {
   const selLiveOn = db.prepare(
     `${ENTRIES} WHERE e.key IN (SELECT value FROM json_each(?)) AND ${LIVE} ORDER BY e.lineage`,
   );
+  const selLiveAt = db.prepare(`${ENTRIES} WHERE ${LIVE_AT} ORDER BY e.lineage`);
   const selNextLineage = db.prepare('SELECT coalesce(max(lineage), 0) + 1 AS lineage FROM kb_entry');
   const insEntry = db.prepare(`
     INSERT INTO kb_entry (batch, lineage, version, key, kind, place, certainty, until, points, text, note, status, change)
@@ -102,6 +107,8 @@ export function createKb(db, { transaction, now }) {
     SELECT id, source FROM kb_batch b
     WHERE undoes IS NULL AND NOT EXISTS (SELECT 1 FROM kb_batch u WHERE u.undoes = b.id)
     ORDER BY id DESC LIMIT 1`);
+  const selBatches = db.prepare('SELECT id, by, at, undoes FROM kb_batch WHERE at >= ? ORDER BY id DESC');
+  const selLastSaves = db.prepare('SELECT by, max(at) AS at FROM kb_batch GROUP BY by');
   const insAudit = db.prepare('INSERT INTO kb_audit (batch, subject, before, after) VALUES (?, ?, ?, ?)');
   const selAudit = db.prepare('SELECT subject, before, after FROM kb_audit WHERE batch = ? ORDER BY id DESC');
 
@@ -134,6 +141,10 @@ export function createKb(db, { transaction, now }) {
   function audit(batchId, subject, before, after) {
     insAudit.run(batchId, subject, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null);
   }
+
+  /** What a batch changed, newest first. */
+  const changesOf = (batchId) =>
+    selAudit.all(batchId).map(({ subject, before, after }) => ({ subject, before: JSON.parse(before), after: JSON.parse(after) }));
 
   /** Write the version that follows `current`, or the first one of a new entry on `key`. */
   function writeVersion(batchId, current, key, change, fields, status) {
@@ -301,6 +312,27 @@ export function createKb(db, { transaction, now }) {
       return (keys ? selLiveOn.all(JSON.stringify(keys)) : selLive.all()).map(toEntry);
     },
 
+    /** The entries as they were right after a batch. @param {number} batchId @returns {Entry[]} */
+    headsAt(batchId) {
+      return selLiveAt.all(batchId).map(toEntry);
+    },
+
+    /**
+     * The batches saved from a moment on, newest first, with what each one changed. `undoes` is the batch that
+     * was taken back, or null.
+     *
+     * @param {number} at  In milliseconds.
+     * @returns {{ id: number, by: string, at: number, undoes: number | null, changes: { subject: string, before: any, after: any }[] }[]}
+     */
+    batchesSince(at) {
+      return selBatches.all(at).map((row) => ({ ...row, changes: changesOf(row.id).reverse() }));
+    },
+
+    /** When each person saved last. @returns {{ by: string, at: number }[]} */
+    lastSaves() {
+      return selLastSaves.all().map(plain);
+    },
+
     /** Every version of an entry, oldest first. @param {number} lineage @returns {Entry[]} */
     history(lineage) {
       return selHistory.all(lineage).map(toEntry);
@@ -341,9 +373,7 @@ export function createKb(db, { transaction, now }) {
         if (!target) return undefined;
         const batchId = openBatch({ by, chatId, source: 'undo', undoes: target.id });
         // Newest first, so that the edges of a node are gone before the node.
-        const changes = selAudit
-          .all(target.id)
-          .map(({ subject, before, after }) => ({ subject, before: JSON.parse(before), after: JSON.parse(after) }));
+        const changes = changesOf(target.id);
 
         // The oldest change of an entry is the last one set here: its `before` is the state to restore.
         const entries = new Map();

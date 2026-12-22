@@ -11,6 +11,16 @@ import { WORDS } from './words.js';
  *   `lang` is English unless it is given.
  */
 
+const EXCERPT = 300; // characters of one value in a text that has many
+
+/** A long value in part: its start, or what is around `at`, the place where it was changed. */
+export function excerpt(text, at = 0) {
+  if (text.length <= EXCERPT) return text;
+  const from = at < EXCERPT / 2 ? 0 : at - EXCERPT / 4;
+  const part = text.slice(from, from + EXCERPT);
+  return `${from ? '[...] ' : ''}${from + EXCERPT < text.length ? `${part.replace(/\s+\S*$/, '')} [...]` : part}`;
+}
+
 /** '2026-11-19' as '19 November', with the year only when it is not the current one. */
 export function dayText(date, { today, lang = 'en' }) {
   const [y, m, d] = date.split('-').map(Number);
@@ -62,46 +72,60 @@ function fieldText(field, value, cal) {
 // The fields in the order they are shown, under the names the syntax gives them.
 const FIELD_NAMES = { kind: 'kind', when: 'when', where: 'where', groups: 'for', certainty: 'certainty', until: 'until', points: 'points', text: 'text', note: 'note', urls: 'url' };
 
-const CHANGES = { update: 'Update', move: 'Move', fix: 'Fix', cancel: 'Cancel', retire: 'Retire' };
+const CHANGES = { update: 'Update', move: 'Move', fix: 'Fix', cancel: 'Cancel', retire: 'Retire', undo: 'Undo' };
+// What an undo did to an entry besides its fields, by the status it has now.
+const UNDONE = { active: 'it is back', cancelled: 'it is cancelled again', retired: 'it was new, and is removed' };
 
 /** The numbered weeks in one line. */
 function calendarText({ weeks, breaks }, cal) {
+  if (!weeks.length) return 'not numbered';
   const last = weeks.at(-1);
   const free = breaks.map((x) => rangeText(x.from, x.to, cal)).join(', ');
   return `week 1 starts on ${dayText(weeks[0].monday, cal)}, week ${last.n} on ${dayText(last.monday, cal)}; ${free ? `breaks: ${free}` : 'no breaks'}`;
 }
 
-/** One planned step, in full: the author confirms exactly this. */
+/**
+ * One step. For its author it is a plan, in full, because that is what is confirmed. With `cal.done` it is told to
+ * somebody else afterwards: long values are cut, and what is gone is shown the way it was.
+ */
 function stepText(step, cal, labelOf) {
+  const short = (text, at) => (cal.done ? excerpt(text, at) : text);
   if (step.verb === 'weeks') {
-    const week = (e, calendar) => e.when.map((s) => slotText(s, { ...cal, ...calendar })).join('; ');
+    const week = (e, calendar) => short(e.when.map((s) => slotText(s, { ...cal, ...calendar })).join('; '));
     const moved = step.moved.map((e) => `   ${i(`#${e.lineage}, ${esc(labelOf(e.key))}: ${week(e, step.after)} (was: ${week(e, step.before)})`)}`);
-    return [`Number the weeks: ${calendarText(step.after, cal)}`, ...(moved.length ? ['   these move with them:', ...moved] : [])].join('\n');
+    if (step.hidden) moved.push(`   ${i(`and ${step.hidden} more`)}`);
+    const is = step.after.weeks.length ? `Number the weeks: ${short(calendarText(step.after, cal))}` : 'Take the numbers off the weeks';
+    const was = step.before.weeks.length || cal.done ? ` ${i(`(was: ${short(calendarText(step.before, cal))})`)}` : '';
+    return [`${is}${was}`, ...(moved.length ? ['   these move with them:', ...moved] : [])].join('\n');
   }
   const name = b(esc(step.label ?? labelOf(step.key)));
   const line = (f, text) => `   ${FIELD_NAMES[f]}: ${text}`;
-  if (step.verb === 'alias') return `${name} is also called: ${step.to.map(esc).join(', ')}`;
-  if (step.verb === 'link') return `Link ${name} to: ${step.to.map((k) => esc(labelOf(k))).join(', ')}`;
+  if (step.verb === 'alias') return `${name} is ${step.gone ? 'no longer' : 'also'} called: ${short(step.to.map(esc).join(', '))}`;
+  if (step.verb === 'link') return `${step.gone ? 'Unlink' : 'Link'} ${name} ${step.gone ? 'from' : 'to'}: ${short(step.to.map((k) => esc(labelOf(k))).join(', '))}`;
+  const assumed = (f) => f === 'certainty' && step.after[f] === 'confirmed';
   if (step.verb === 'add') {
-    const out = [`Add to ${name} (${code(step.key)})`];
+    const out = [`Add ${step.after.lineage ? `#${step.after.lineage} ` : ''}to ${name} (${code(step.key)})`];
     for (const f of Object.keys(FIELD_NAMES)) {
-      const assumed = f === 'certainty' && step.after[f] === 'confirmed';
-      if (step.after[f] !== undefined && !assumed) out.push(line(f, fieldText(f, step.after[f], cal)));
+      if (step.after[f] !== undefined && !assumed(f)) out.push(line(f, short(fieldText(f, step.after[f], cal))));
     }
     if (step.created.length) out.push(`   ${i(`new: ${step.created.map((c) => c.key).join(', ')}`)}`);
     for (const e of step.similar) out.push(`   ${i(`#${e.lineage} (${e.kind}) is already there; to change it, use update #${e.lineage}`)}`);
     return out.join('\n');
   }
   const out = [`${CHANGES[step.verb]} #${step.before.lineage}, ${name}`];
-  if (step.before.status === 'cancelled' && step.verb !== 'retire') out.push(`   ${i(step.status === 'cancelled' ? 'it stays cancelled' : 'no longer cancelled')}`);
   let changes = step.status !== step.before.status;
+  if (step.before.status === 'cancelled' && step.status !== 'retired') out.push(`   ${i(step.status === 'cancelled' ? 'it stays cancelled' : 'no longer cancelled')}`);
+  else if (step.verb === 'undo' && changes) out.push(`   ${i(UNDONE[step.status])}`);
+  const whole = cal.done && (step.verb === 'cancel' || step.verb === 'retire' || (step.verb === 'undo' && changes));
   for (const f of Object.keys(FIELD_NAMES)) {
     const was = step.before[f] === undefined ? '' : fieldText(f, step.before[f], cal);
     const is = step.after[f] === undefined ? '' : fieldText(f, step.after[f], cal);
     if (was !== is) {
-      out.push(line(f, was ? `${is || 'removed'} ${i(`(was: ${was})`)}` : is));
+      let at = 0;
+      while (at < was.length && was[at] === is[at]) at++;
+      out.push(line(f, was ? `${short(is, at) || 'removed'} ${i(`(was: ${short(was, at)})`)}` : short(is)));
       changes = true;
-    }
+    } else if (whole && is && !assumed(f)) out.push(line(f, short(is)));
   }
   if (!changes && step.verb !== 'cancel' && step.verb !== 'retire') out.push(`   ${i('nothing changes')}`);
   return out.join('\n');
@@ -110,10 +134,15 @@ function stepText(step, cal, labelOf) {
 /** A function giving the label of a key, known to the base or not yet. */
 export const labeller = (kb) => (key) => kb.node(key)?.label ?? labelFor(key);
 
-/** What will be saved. Every date has its year, because the year may be the mistake. */
+/** Every date with its year, because the year may be the mistake. */
+const withYears = (cal) => ({ ...cal, now: cal.today, today: '' });
+
+/** A change that was saved, for somebody who has not seen it. */
+export const changeText = (step, cal, labelOf) => stepText(step, { ...withYears(cal), done: true }, labelOf);
+
+/** What will be saved. */
 export function previewText({ steps, replaces }, cal, labelOf) {
-  const full = { ...cal, now: cal.today, today: '' };
-  const body = steps.map((s, n) => `${n + 1}. ${stepText(s, full, labelOf)}`).join('\n');
+  const body = steps.map((s, n) => `${n + 1}. ${stepText(s, withYears(cal), labelOf)}`).join('\n');
   const instead = replaces ? `\n${i('The change you had not confirmed is dropped.')}` : '';
   return `${body}${instead}\n\nSend ${code('jarvis yes')} within 15 minutes to save, or ${code('jarvis no')} to drop it.`;
 }
@@ -200,14 +229,14 @@ export function entriesText(entries, cal) {
   return entries.map((e) => `- #${e.lineage} ${code(e.key)} ${i(e.kind + (e.status === 'cancelled' ? ', cancelled' : ''))}: ${summary(e, cal)}`).join('\n');
 }
 
-const DONE = { add: 'added', update: 'updated', move: 'moved', fix: 'fixed', cancel: 'cancelled', retire: 'retired', undo: 'undone' };
+export const DONE = { add: 'added', update: 'updated', move: 'moved', fix: 'fixed', cancel: 'cancelled', retire: 'retired', undo: 'undone' };
 
 /**
  * Every version of one entry, oldest first: the first one in short, and of the others what changed.
  *
  * @param {import('./types.js').Entry[]} versions
  * @param {Cal} cal
- * @param {(id: string) => string} nameOf  How a person is shown.
+ * @param {(id: string) => string} [nameOf]  How a person is shown. Without it, nobody is.
  */
 export function historyText(versions, cal, nameOf) {
   const change = (e, before) => {
@@ -217,5 +246,5 @@ export function historyText(versions, cal, nameOf) {
     if (e.status !== before.status) said.unshift(e.status === 'cancelled' ? 'cancelled' : 'no longer cancelled');
     return said.join('; ') || 'nothing changed';
   };
-  return versions.map((e, n) => `- ${DONE[e.change]} on ${dayText(dayOf(e.at), cal)} by ${nameOf(e.by)}: ${n ? change(e, versions[n - 1]) : summary(e, cal)}`).join('\n');
+  return versions.map((e, n) => `- ${DONE[e.change]} on ${dayText(dayOf(e.at), cal)}${nameOf ? ` by ${nameOf(e.by)}` : ''}: ${n ? change(e, versions[n - 1]) : summary(e, cal)}`).join('\n');
 }

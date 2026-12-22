@@ -38,6 +38,7 @@ test('save: problems name the line, and no drops the proposal', async () => {
   assert.match(await say('jarvis no'), /Dropped/);
   assert.match(await say('jarvis no'), /You have nothing to confirm/);
   assert.match(await say('jarvis save'), /jarvis help save/);
+  assert.match(await say('jarvis help save'), /The owner can see who changed what\.$/);
   store.close();
 });
 
@@ -51,7 +52,7 @@ test('save: only an admin can propose, confirm, list or undo', async () => {
 });
 
 test('list: entries with their numbers, one subject, one history', async () => {
-  const { store, say } = setup();
+  const { store, say } = setup({ resolveUser: (id) => (id === 'boss' ? '40700000001@s.whatsapp.net' : id) });
   assert.match(await say('jarvis list'), /Nothing is saved yet/);
   await say('jarvis save\nadd atlas/invoice\ntext: prima\n\nadd orion/report\ntext: a doua');
   await say('jarvis yes');
@@ -59,7 +60,8 @@ test('list: entries with their numbers, one subject, one history', async () => {
   await say('jarvis yes');
   assert.match(await say('jarvis list'), /Saved \(2\)\n- #2 orion\/report info: a doua\n- #1 atlas\/invoice info: corect/);
   assert.doesNotMatch(await say('jarvis list atlas'), /orion/);
-  assert.match(await say('jarvis list #1'), /History of #1 atlas\/invoice\n- added on .+ by boss: prima\n- fixed on .+ by boss: text: corect$/);
+  assert.match(await say('jarvis list #1'), /History of #1 atlas\/invoice\n- added on .+ by \+40700000001: prima\n- fixed on .+ by \+40700000001: text: corect$/);
+  assert.match(await say('jarvis list #1', 'boss', { level: 'group', chatId: 'g@g.us' }), /\n- added on \d+ \w+: prima\n- fixed on \d+ \w+: text: corect$/); // a group does not see who
   assert.match(await say('jarvis list 9'), /There is no #9/);
   await say('jarvis save\nalias atlas\nto: new office');
   await say('jarvis yes');

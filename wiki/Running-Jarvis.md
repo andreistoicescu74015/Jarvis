@@ -40,7 +40,7 @@ With a GitHub token, admins can [write changes in plain words](Recording-informa
 
 On a personal plan, GitHub may train its models on what it receives. To stop that, set "Allow GitHub to use my data for AI model training" to Disabled in your [Copilot settings](https://github.com/settings/copilot). [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#what-leaves-the-server) lists what Jarvis sends.
 
-When the token expires, the fixed form still works and the log has a line with `copilot: no answer`.
+When the token expires, the fixed form still works. `jarvis status` then tells [the owner](Using-Jarvis#what-the-owner-sees), and the log has a line with `copilot: no answer`.
 
 ## First pairing
 
@@ -161,7 +161,7 @@ Every day Jarvis copies `jarvis.db` to `data/backups/jarvis-<day>.db`, inside th
 
 A daily copy has everything `jarvis.db` had at that moment, but not the WhatsApp session, and it is on the same disk as the data. It does not replace a backup.
 
-When a copy cannot be made, for example because the disk is full, the log has a line with `the daily copy failed`. Jarvis tries again every hour and keeps the older copies.
+When a copy cannot be made, for example because the disk is full, the log has a line with `the daily copy failed`, and `jarvis status` tells [the owner](Using-Jarvis#what-the-owner-sees) from the next day on. Jarvis tries again every hour and keeps the older copies.
 
 ### Go back to the copy of a day
 

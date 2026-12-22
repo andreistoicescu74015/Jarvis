@@ -49,6 +49,28 @@ test('admin: the owner adds and removes admins, an admin only sees them', async 
   store.close();
 });
 
+test('admin: the owner sees since when each one is an admin and the last save, and a group sees only how many there are', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 3, 9) });
+  const resolveUser = (id) => ({ 'ana@lid': 'ana' })[id] ?? id; // writes with another id than the one that was added
+  const match = (a, b) => resolveUser(a) === resolveUser(b);
+  const { store, say } = setup({ owner: 'boss', resolveUser, match });
+  for (const id of ['ana', 'dan', 'eva']) await say('boss', `jarvis admin add ${id}`);
+  store.kb.batch({ by: 'ana@lid', chatId: 'x', source: '' }, () => {});
+  t.mock.timers.setTime(new Date(2026, 11, 21, 9).getTime());
+  store.kb.batch({ by: 'ana@lid', chatId: 'x', source: '' }, () => {});
+  await say('dan', 'jarvis ping');
+  assert.equal(await say('boss', 'jarvis admin'), [
+    'Admins (4)',
+    '- boss boss (owner)',
+    '- ana ana, since 3 December, last save 21 December',
+    '- dan dan, since 3 December, no save',
+    '- eva eva, since 3 December, never wrote to me',
+  ].join('\n'));
+  assert.equal(await say('ana@lid', 'jarvis admin'), 'Admins (4)\n- boss boss (owner)\n- ana ana\n- dan dan\n- eva eva');
+  for (const sender of ['boss', 'dan']) assert.equal(await say(sender, 'jarvis admin', { level: 'group', chatId: 'g@g.us' }), 'Admins (4)\nI show who they are only in a private chat.');
+  store.close();
+});
+
 test('admin: the owner can be neither added nor removed', async () => {
   const { store, say } = setup({ owner: 'boss' });
   assert.match(await say('boss', 'jarvis admin remove boss'), /boss is the owner/);

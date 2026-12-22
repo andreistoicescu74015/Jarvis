@@ -36,6 +36,8 @@ All chats share the same information and the same roles. What an admin saves in 
 
 An admin writes a change as a few short lines, or in plain words that GitHub Copilot, a language model, turns into the same lines. Jarvis checks both the same way, so the model can only propose. [Recording information](Recording-information) explains the rest.
 
+The owner can look up [who changed what](Using-Jarvis#what-the-owner-sees).
+
 ## What is stored, and where
 
 Everything is in two files on the machine Jarvis runs on. One has the information, the roles, and the WhatsApp ids and phone numbers of the people who have written to Jarvis; next to it are [daily copies](Running-Jarvis#daily-copies) of it. The other has the WhatsApp session. Jarvis does not store the questions it gets.

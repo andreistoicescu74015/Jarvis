@@ -13,7 +13,7 @@ export default {
   usage: 'jarvis list [<subject>|#<number>]',
   details:
     `${code('jarvis list')} shows the newest entries with their numbers, and ${code('jarvis list atlas')} those of one subject.\n` +
-    `${code('jarvis list #12')} shows every version of one entry.`,
+    `${code('jarvis list #12')} shows every version of one entry, and who saved it only in a private chat.`,
   scope: { admin: true },
   requires: ['kb'],
   takes: (args) => args.length <= 1,
@@ -24,7 +24,7 @@ export default {
     if (number) {
       const versions = kb.history(Number(number[1]));
       if (!versions.length) return `There is no ${code(`#${number[1]}`)}.`;
-      return [`${b(`History of #${number[1]}`)} ${code(versions[0].key)}`, historyText(versions, cal(), friendlyId)].join('\n');
+      return [`${b(`History of #${number[1]}`)} ${code(versions[0].key)}`, historyText(versions, cal(), ctx.level === 'private' ? (id) => friendlyId(ctx.resolveUser(id)) : undefined)].join('\n');
     }
     const key = canonicalKey(toKey(typed), kb);
     const all = kb.heads().filter((e) => !key || e.key === key || e.key.startsWith(`${key}/`));
