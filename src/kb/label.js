@@ -1,37 +1,183 @@
 import { fold, toKey } from './fold.js';
 
+/** Lines of words that mean the same: in English before the bar, in Romanian after it, the usual one first. */
+const inBoth = (lines) => lines.trim().split('\n').map((line) => { const [en, ro] = line.split('|').map((side) => side.trim().split(' ')); return { en, ro }; });
+
 /**
- * Things people ask about by kind, each with its names in English and in Romanian. They mean the same in a
- * question: "când e ședința" finds an entry under `atlas/meeting`.
+ * Things people ask about by kind. The names of a kind mean the same in a question: "când e ședința" finds an
+ * entry under `atlas/meeting`.
  */
-export const KINDS = [
-  ['meeting', 'sedinta', 'intalnire', 'adunare'],
-  ['report', 'raport'],
-  ['event', 'eveniment'],
-  ['training', 'pregatire', 'instruire'],
-  ['course', 'curs'],
-  ['workshop', 'atelier'],
-  ['invoice', 'factura'],
-  ['payment', 'plata'],
-  ['form', 'formular'],
-  ['exam', 'examen'],
-  ['project', 'proiect'],
-  ['registration', 'inscriere'],
-  ['homework', 'tema'],
-  ['holiday', 'vacanta'],
-  ['leave', 'concediu'],
-  ['schedule', 'program'],
-  ['timetable', 'orar'],
-  ['contract', 'contract'],
-  ['parking', 'parcare'],
-  ['inventory', 'inventar'],
-  ['review', 'review'],
-  ['plan', 'plan'],
-  ['test', 'test'],
-];
+export const KINDS = inBoth(`
+meeting meet | sedinta intalnire adunare
+report | raport referat
+event | eveniment
+training | pregatire instruire
+course class lecture | curs
+seminar | seminar
+laboratory lab | laborator
+workshop | atelier
+invoice bill | factura
+payment | plata
+budget | buget
+form | formular
+application request | cerere
+certificate | adeverinta certificat
+scholarship grant | bursa
+exam examination | examen
+project | proiect
+registration enrolment signup | inscriere
+homework assignment | tema
+holiday vacation | vacanta
+leave | concediu
+audit inspection | audit control verificare inspectie
+launch release | lansare
+schedule | program
+timetable | orar
+contract | contract
+parking garage | parcare garaj
+inventory stock stocktaking | inventar stoc
+review | review recenzie
+plan | plan
+test quiz | test
+presentation | prezentare
+conference | conferinta
+interview | interviu
+competition contest | concurs
+trip | excursie
+camp | tabara
+visit | vizita
+party | petrecere
+survey questionnaire | chestionar sondaj
+password | parola
+salary | salariu`);
+
+/** What the subjects of a school or an office are called in the other language, and other words of that kind. */
+export const OTHER_WORDS = inBoth(`
+mathematics maths math | matematica mate
+algebra | algebra
+geometry | geometrie
+statistics | statistica
+physics | fizica
+chemistry | chimie
+biology | biologie
+medicine | medicina
+history | istorie
+geography | geografie
+philosophy | filosofie filozofie
+psychology | psihologie
+economics economy | economie
+law | drept
+music | muzica
+drawing | desen
+sport | sport
+volleyball | volei
+football soccer | fotbal
+basketball | baschet
+swimming | inot
+chess | sah
+dance | dans
+choir | cor
+theatre theater | teatru
+literature | literatura
+essay | eseu
+programming coding | programare
+informatics computing | informatica
+network | retea
+electronics | electronica
+mechanics | mecanica
+language | limba
+english | engleza
+french | franceza
+german | germana
+spanish | spaniola
+italian | italiana
+romanian | romana
+new | nou
+office | birou sediu
+move relocation | mutare mutam
+building | cladire
+entrance | intrare
+floor | etaj
+room hall | sala camera
+kitchen | bucatarie
+canteen cafeteria | cantina
+library | biblioteca
+reception lobby | receptie hol
+archive | arhiva
+warehouse storage | depozit magazie
+lift elevator | lift ascensor
+stairs | scara
+secretariat | secretariat
+accounting | contabilitate
+management | conducere
+administration | administratie
+maintenance | intretinere mentenanta
+cleaning | curatenie
+repair | reparatie
+safety security | siguranta securitate
+fire | incendiu
+evacuation | evacuare
+insurance | asigurare
+health | sanatate
+doctor medical | medic doctor medical
+expense reimbursement refund | decont cheltuiala
+purchase | achizitie
+order | comanda
+offer | oferta
+delivery | livrare
+supplies | consumabile
+equipment | echipament
+furniture | mobila
+computer | calculator
+printer | imprimanta
+projector | proiector
+phone telephone | telefon
+badge card | legitimatie ecuson cartela card
+key | cheie cheia chei cheile
+car | masina
+document paper | document act hartie
+folder file | dosar fisier
+signature | semnatura
+stamp | stampila
+announcement notice | anunt
+contact support helpdesk | contact suport asistenta
+evaluation assessment | evaluare
+internship | practica stagiu
+rehearsal practice | repetitie
+trainee intern | stagiar
+visitor guest | vizitator musafir oaspete
+client customer | client
+supplier vendor | furnizor
+sales | vanzari
+colleague | coleg
+team | echipa
+teacher professor | profesor
+employee | angajat
+faculty | facultate
+university | universitate
+school | scoala
+dormitory dorm | camin
+lunch | pranz
+dinner | cina
+monday | luni
+tuesday | marti
+wednesday | miercuri
+thursday | joi
+friday | vineri
+saturday | sambata
+sunday | duminica
+spring | primavara
+summer | vara
+autumn | toamna
+winter | iarna
+christmas | craciun
+easter | paste`);
 
 // Keys have no diacritics; these are the usual words that need them back.
-const SPELLED = { sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', factura: 'factură', pregatire: 'pregătire', informatii: 'informații' };
+const SPELLED = {
+  sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', factura: 'factură', pregatire: 'pregătire', informatii: 'informații',
+  adeverinta: 'adeverință', bursa: 'bursă', tema: 'temă', vacanta: 'vacanță', conferinta: 'conferință', vizita: 'vizită', parola: 'parolă',
+};
 
 /** A key segment as it is read: 'sedinta-noua' is 'ședință noua'. */
 export const spelled = (segment) => segment.split('-').map((w) => SPELLED[w] ?? w).join(' ');

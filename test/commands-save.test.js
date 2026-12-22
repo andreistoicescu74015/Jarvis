@@ -220,7 +220,7 @@ test('plain words: a question, a failure or a change that is not possible saves 
 });
 
 test('plain words: a change that could mean another entry is shown with the question', async () => {
-  const { ask } = fakeModel({ changes: [{ ...NOTHING, verb: 'update', target: '#2', where: 'Room 4' }], questions: [] });
+  const { ask } = fakeModel({ changes: [{ ...NOTHING, verb: 'update', target: '#2', where: 'Sala 4' }], questions: [] });
   const { store, say } = setup({ ask });
   await say('jarvis save\nadd atlas/meeting\nwhen: every fri 14:00\n\nadd Nova/Ședință\nwhen: every wed 10:00');
   await say('jarvis yes');

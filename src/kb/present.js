@@ -46,7 +46,8 @@ export function slotText(slot, cal) {
   const one = (names, many, what) => `${names[many ? 1 : 0]} ${what}`;
   const hours = !slot.start ? '' : slot.end ? `, ${slot.start}-${slot.end}` : `${w.hour}${slot.start}`;
   let text;
-  if (slot.type === 'at') text = `${w.days[weekdayOf(slot.date) - 1]}, ${dayText(slot.date, cal)}${hours}`;
+  if (slot.dateTo) text = `${rangeText(slot.date, slot.dateTo, cal)}${hours}`;
+  else if (slot.type === 'at') text = `${w.days[weekdayOf(slot.date) - 1]}, ${dayText(slot.date, cal)}${hours}`;
   else if (slot.type === 'weekly') text = `${w.every} ${w.days[slot.weekday - 1]}${hours}`;
   else if (slot.type === 'tbd') text = w.tbd;
   else {
@@ -61,7 +62,7 @@ export function slotText(slot, cal) {
 
 /** The value of one field as a reader sees it. */
 function fieldText(field, value, cal) {
-  const past = (s) => (s.type === 'at' && cal.now && s.date < cal.now ? ' (past)' : '');
+  const past = (s) => (s.type === 'at' && cal.now && (s.dateTo ?? s.date) < cal.now ? ' (past)' : '');
   if (field === 'when') return value.map((s) => `${slotText(s, cal)}${past(s)}`).join('; ');
   if (field === 'until') return dayText(value, cal);
   if (field === 'groups') return value.join(', ');
@@ -164,7 +165,7 @@ export function savedText(steps, cal, labelOf) {
 }
 
 const list = (items) => items.map((x) => code(esc(x))).join(', ');
-const WHEN_HELP = `examples: ${list(['20.11 14:00-16:00', '19.11 23:59', 'week 13-14', 'every fri 16:00', 'tbd'])}`;
+const WHEN_HELP = `examples: ${list(['20.11 14:00-16:00', '19.11 23:59', '3-5 feb', 'week 13-14', 'every fri 16:00', 'tbd'])}`;
 
 /** What each problem means, for the admin who has to correct it. */
 const PROBLEMS = {

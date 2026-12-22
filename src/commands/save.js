@@ -34,13 +34,15 @@ export default {
   summary: 'Add, change or retire information.',
   usage: 'jarvis save <what is new or changed, in plain words> | save <statements>',
   details:
-    `Write in plain words, in English or in Romanian: ${code('jarvis save the atlas meeting moves to Friday at 15:00')}. Or write statements on the lines under the command. ` +
+    `Write in plain words, in English or in Romanian. Start with the name, then say what happens, when and where: ${code('jarvis save The Atlas meeting moves to Friday 15 January at 15:00.')} ` +
+    `Start with ${code('New:')} when it is not saved yet. More examples: https://github.com/andreistoicescu74015/Jarvis/wiki/Recording-information\n` +
+    'Or write statements on the lines under the command. ' +
     `Jarvis shows what it understood and saves it only after you answer ${code('jarvis yes')}.\n` +
     `${code('add atlas/meeting')} adds, ${code('update')} changes, ${code('move')} changes the time or the place, ${code('fix')} corrects a mistake, ` +
     `${code('cancel')} cancels, ${code('retire')} removes it from the answers.\n` +
     `Under it go the fields, one on each line: ${code('when: 20.11 14:00-16:00')}, ${code('where: Room 2')}, ${code('for: 101, 102/1')}, ` +
     `${code('text: ...')}, ${code('url: Calendar = https://...')}, ${code('certainty: tentative')}, ${code('until: 22.01')}, ${code('points: 10')}.\n` +
-    `A time can also be ${code('week 13-14')}, ${code('every fri 16:00-18:00')} or ${code('tbd')}. In a change, ${code('-')} removes a field, such as ${code('until: -')}. With ${code('was:')} the change is refused when the old value is not the one you think.\n` +
+    `A time can also be ${code('3-5 feb')}, ${code('week 13-14')}, ${code('every fri 16:00-18:00')} or ${code('tbd')}. In a change, ${code('-')} removes a field, such as ${code('until: -')}. With ${code('was:')} the change is refused when the old value is not the one you think.\n` +
     `${code('alias atlas')} with ${code('to: new office')} gives the subject one more name.\n` +
     `${code('jarvis list atlas')} shows the entries with their numbers, and ${code('update #12')} changes that one. ${code('jarvis undo')} takes back the last save.\n` +
     'The owner can see who changed what.',

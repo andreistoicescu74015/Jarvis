@@ -16,10 +16,11 @@
  * @typedef {Object} Slot                One time of an entry.
  * @property {'at'|'week'|'weekly'|'tbd'} type
  * @property {string} [date]             'at': the day.
+ * @property {string} [dateTo]           'at': the last day, when it lasts several days.
  * @property {number} [weekFrom]         'week': first week, counted from 1.
  * @property {number} [weekTo]           'week': last week; equals weekFrom for a single week.
  * @property {number} [weekday]          'weekly': 1 = Monday ... 7 = Sunday.
- * @property {string} [start]            'at' and 'weekly': start time, or the deadline hour.
+ * @property {string} [start]            'at' and 'weekly': start time, or the deadline hour. The hours are those of each day.
  * @property {string} [end]              'at' and 'weekly': end time.
  * @property {string[]} [groups]         The groups ('101', '101/2') this time is for.
  *

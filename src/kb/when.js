@@ -48,6 +48,11 @@ const DAY_FORMS = [
   /^(?<day>\d{1,2}) (?<month>[a-z]+)\.?(?: (?<year>\d{4}))?(?: (?<rest>.+))?$/,
 ];
 
+// Several days, '03.02 - 05.02' or '28 dec - 3 jan', with the hours of each day after them. '3-5 feb' says the month once.
+const DAY = String.raw`(?:[a-z]+\.? )?(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}(?:\.(?:\d{4}|\d{2}))?|\d{1,2} [a-z]+\.?(?: \d{4})?)`;
+const DAYS = new RegExp(`^(${DAY}) ?- ?(${DAY}(?: .+)?)$`);
+const MONTH_ONCE = /^(\d{1,2})(?= ?- ?\d{1,2} ([a-z]+))/;
+
 const DASHES = /[\u2010-\u2015\u2212]/g;
 
 const fail = (code, details) => ({ ok: false, code, ...details });
@@ -68,8 +73,11 @@ export function nearDate(day, month, year, today) {
   return years.map(inYear).find((d) => isDate(d) && from <= d && d <= to) ?? '';
 }
 
-/** Read the day a cleaned text starts with; `rest` is what follows it. */
-function readDay(text, today) {
+/**
+ * Read the day a cleaned text starts with; `rest` is what follows it. Without a year it is near `today`, or, when
+ * `last` is given, before that day.
+ */
+function readDay(text, today, last) {
   const named = /^([a-z]+)\.? (.+)$/.exec(text);
   const weekday = named && WEEKDAYS.get(named[1]);
   if (named && !weekday) return fail('bad-when');
@@ -77,11 +85,12 @@ function readDay(text, today) {
   const parts = DAY_FORMS.map((form) => form.exec(dayText)).find(Boolean)?.groups;
   const month = parts && (/\d/.test(parts.month) ? parts.month : MONTHS.get(parts.month));
   if (!month) return fail('bad-when');
-  const date = nearDate(parts.day, month, parts.year, today);
+  const before = last && String(Number(last.slice(0, 4)) - (Number(month) > Number(last.slice(5, 7)) ? 1 : 0));
+  const date = nearDate(parts.day, month, parts.year ?? before, today);
   if (!date) return fail('bad-date');
   const expected = weekdayOf(date);
   if (weekday && weekday !== expected) return fail('weekday-mismatch', { expected, date });
-  return { ok: true, date, rest: parts.rest ?? '' };
+  return { ok: true, date, rest: parts.rest ?? '', hasYear: !!parts.year };
 }
 
 /** Read '14:00', '14:00-16:00', '14.00' or '14-16'. An hour alone needs its minutes: "19.11 14" may be a typo. */
@@ -176,10 +185,15 @@ function readTime(text, today) {
     return read.ok ? { ok: true, slot: { type: 'weekly', weekday, ...read.hours } } : read;
   }
 
-  const day = readDay(text, today);
+  const days = DAYS.exec(text.replace(MONTH_ONCE, '$1 $2'));
+  const end = days && readDay(days[2], today);
+  const day = readDay(days?.[1] ?? text, today, end?.hasYear ? end.date : undefined); // "3-5 feb 2028" says the year once
   if (!day.ok) return day;
-  const read = readHours(day.rest);
-  return read.ok ? { ok: true, slot: { type: 'at', date: day.date, ...read.hours } } : read;
+  const last = days ? readDay(days[2], day.date) : day;
+  if (!last.ok) return last;
+  if (days && last.date <= day.date) return fail('reversed-range');
+  const read = readHours(last.rest);
+  return read.ok ? { ok: true, slot: { type: 'at', date: day.date, ...(days && { dateTo: last.date }), ...read.hours } } : read;
 }
 
 /**
@@ -192,7 +206,7 @@ export function formatSlot(slot) {
   const hours = [slot.start, slot.end].filter(Boolean).join('-');
   const audience = slot.groups && `(${slot.groups.join(', ')})`;
   const day = {
-    at: () => formatDate(slot.date),
+    at: () => [slot.date, slot.dateTo].filter(Boolean).map(formatDate).join(' - '),
     week: () => `week ${slot.weekFrom}${slot.weekTo > slot.weekFrom ? `-${slot.weekTo}` : ''}`,
     weekly: () => `every ${WEEKDAY_OUT[slot.weekday - 1]}`,
     tbd: () => 'tbd',

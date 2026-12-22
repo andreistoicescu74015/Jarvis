@@ -6,7 +6,7 @@ import { buildWeeks } from '../src/kb/calendar.js';
 import { parseStatements } from '../src/kb/syntax.js';
 
 const today = '2026-12-18';
-const EMPTY = { kind: null, when: [], where: null, groups: [], certainty: null, until: null, points: null, text: null, note: null, urls: [], to: [] };
+const EMPTY = { kind: null, when: [], where: null, groups: [], certainty: null, until: null, points: null, text: null, note: null, urls: [], replaces: false, to: [] };
 const SLOT = { date: null, week_from: null, week_to: null, weekday: null, start: null, end: null, groups: [] };
 const change = (fields) => ({ ...EMPTY, ...fields });
 const slot = (fields) => ({ ...SLOT, ...fields });
@@ -78,6 +78,171 @@ test('draft: a new day without an hour keeps the hour of the entry, when it has 
   for (const target of ['#3', '#4', '#9', 'atlas/meeting']) assert.equal(move(target, friday), `move ${target}\nwhen: every fri`);
 });
 
+/** One change of entries that are saved, as the lines under its first one. */
+const changed = (entries, fields) => draftToSource({ changes: [change({ verb: 'update', target: '#1', ...fields })], questions: [] }, { today, entries })?.source.split('\n').slice(1).join('\n');
+
+test('draft: a new detail stands beside what the entry has, unless it replaces it', () => {
+  const entry = { lineage: 1, key: 'canteen', kind: 'info', text: 'Lunch costs 25 lei. The soup is free.', groups: ['201'], urls: [{ label: 'Menu', url: 'https://example.org/menu' }] };
+  const urls = [{ label: 'Card', url: 'https://example.org/card' }];
+  const add = { text: 'Bring your own cup.', groups: ['202'], urls };
+  assert.equal(changed([entry], add), 'for: 201, 202\ntext: Lunch costs 25 lei. The soup is free.\n  Bring your own cup.\nurl: Menu = https://example.org/menu\nurl: Card = https://example.org/card');
+  assert.equal(changed([entry], { ...add, text: 'Lunch costs 30 lei.', replaces: true }), 'for: 202\ntext: The soup is free.\n  Lunch costs 30 lei.\nurl: Card = https://example.org/card');
+  assert.equal(changed([entry], { text: 'Closed in August.', replaces: true }), 'text: Lunch costs 25 lei. The soup is free.\n  Closed in August.'); // nothing old speaks of it
+  assert.equal(changed([entry], { text: 'the soup is free' }), 'text: Lunch costs 25 lei. The soup is free.');
+  assert.equal(changed([entry], { text: '-' }), 'text: -');
+  const hours = { lineage: 1, key: 'gym', kind: 'rule', text: 'Monday to Thursday 8-20. Closed on Saturday.' };
+  assert.equal(changed([hours], { text: 'Open on Saturdays from 9 to 13. Monday to Thursday stays the same.' }), 'text: Monday to Thursday 8-20.\n  Open on Saturdays from 9 to 13. Monday to Thursday stays the same.');
+  const office = { lineage: 1, key: 'office', kind: 'rule', text: 'Luni-joi 10:00-13:00. Vineri este închis. Intrarea e prin curte.' };
+  assert.equal(changed([office], { text: 'Luni-vineri 9:00-14:00.', replaces: true }), 'text: Intrarea e prin curte.\n  Luni-vineri 9:00-14:00.');
+  assert.equal(changed([{ ...office, text: 'Luni-joi 10:00-13:00. Programul e la intrare.' }], { text: 'Programul e luni-vineri 9:00-14:00.', replaces: true }), 'text: Luni-joi 10:00-13:00. Programul e la intrare.\n  Programul e luni-vineri 9:00-14:00.');
+  assert.equal(changed([hours], { text: 'On Saturdays you can use the back door.' }), 'text: Monday to Thursday 8-20. Closed on Saturday.\n  On Saturdays you can use the back door.');
+});
+
+test('draft: an old text that may not be true any more is asked about', () => {
+  const garage = { lineage: 1, key: 'garage', kind: 'rule', text: 'The garage closes at 22:00. Teams of three share a place.' };
+  const questions = (fields) => draftToSource({ changes: [change({ verb: 'update', target: '#1', ...fields })], questions: [] }, { today, entries: [garage] }).questions;
+  for (const fields of [{ text: 'Open until 23:00 now.' }, { text: 'Up to four people can share.' }, { text: 'Nobody needs a key any more.', replaces: true }]) assert.deepEqual(questions(fields), ['Is the old text of #1 still true? It stays before the new one.'], fields.text);
+  for (const fields of [{ text: 'Keep the gate shut.' }, { text: 'Closed from 4 to 8 January.' }, { text: 'The garage closes at 23:00.', replaces: true }, { points: 5, replaces: true }]) assert.deepEqual(questions(fields), [], fields.text);
+  const lift = { lineage: 1, key: 'lift', kind: 'info', text: 'Out of order.' };
+  assert.equal(changed([lift], { text: 'It goes up to the third floor.', replaces: true }), 'text: It goes up to the third floor.'); // it said one thing
+});
+
+test('draft: a time for one group leaves the times of the others', () => {
+  const weekly = (weekday, ...groups) => ({ type: 'weekly', weekday, start: '10:00', end: '12:00', ...(groups.length && { groups }) });
+  const lab = { lineage: 1, key: 'chimie/laborator', kind: 'event', when: [weekly(1, '201', '202'), weekly(2, '203')] };
+  const thursday = (...groups) => ({ when: [slot({ type: 'weekly', weekday: 4, start: '10:00', end: '12:00', groups })] });
+  assert.equal(changed([lab], thursday('202')), 'when: every mon 10:00-12:00 (201)\nwhen: every tue 10:00-12:00 (203)\nwhen: every thu 10:00-12:00 (202)');
+  assert.equal(changed([lab], thursday()), 'when: every thu 10:00-12:00');
+  const tuesday = slot({ type: 'weekly', weekday: 2, start: '10:00', end: '12:00' }); // that of 203, which stays
+  assert.equal(changed([lab], { when: [tuesday, ...thursday('201', '202').when] }), 'when: every tue 10:00-12:00 (203)\nwhen: every thu 10:00-12:00 (201, 202)');
+  assert.equal(changed([lab], { groups: ['204'] }), 'for: 201, 202, 203, 204'); // and not only the new one
+  const exam = { lineage: 1, key: 'chimie/examen', kind: 'event', when: [weekly(4)], groups: ['201'] };
+  assert.equal(changed([exam], { ...thursday('202'), groups: ['202'] }), 'for: 201, 202'); // it comes at the time of the others
+});
+
+test('draft: a time that says too little or too much is put right', () => {
+  const at = (date, start) => slot({ type: 'at', date, start });
+  const friday = [{ type: 'weekly', weekday: 5, start: '14:00', end: '16:00' }];
+  assert.equal(changed([{ lineage: 1, key: 'choir', kind: 'event', when: friday }], { when: [slot({ type: 'weekly', start: '15:00', end: '17:00' })] }), 'when: every fri 15:00-17:00');
+  const deadline = { lineage: 1, key: 'essay', kind: 'deadline', when: [{ type: 'at', date: '2027-01-15' }] };
+  assert.equal(changed([deadline], { when: [at('2027-01-22', '12:00'), at('2027-01-22', '12:00'), slot({ type: 'weekly', weekday: 5, start: '12:00' })] }), 'when: fri 22.01.2027 12:00');
+  const lessons = [slot({ type: 'weekly', weekday: 5, start: '12:00' }), at('2027-01-22', '12:00'), at('2027-01-25', '12:00')];
+  assert.equal(read([change({ verb: 'add', target: 'lessons', when: lessons })]).source, 'add lessons\nwhen: every fri 12:00\nwhen: mon 25.01.2027 12:00');
+  const inWeek = { lineage: 1, key: 'concert', kind: 'event', when: [{ type: 'week', weekFrom: 14, weekTo: 14 }] };
+  assert.equal(changed([inWeek], { when: [at('2027-01-22', '18:00'), slot({ type: 'week', week_from: 14 })] }), 'when: fri 22.01.2027 18:00');
+  const rule = { lineage: 1, key: 'gym', kind: 'rule', text: 'The gym is on the ground floor.' };
+  assert.equal(read([change({ verb: 'add', target: 'gym', kind: 'rule', when: [slot({ type: 'tbd' })], text: 'Bring a towel.' })]).source, 'add gym\nkind: rule\ntext: Bring a towel.');
+  assert.equal(changed([rule], { when: [slot({ type: 'weekly', weekday: 6, start: '09:00', end: '13:00' })] }), 'text: The gym is on the ground floor.\n  every Saturday, 09:00-13:00'); // opening hours
+});
+
+test('draft: a time can last several days', () => {
+  const lasts = (date_to) => read([change({ verb: 'add', target: 'x', when: [slot({ type: 'at', date: '2027-02-03', date_to, start: '09:00', end: '17:00' })] })])?.source;
+  assert.equal(lasts('2027-02-05'), 'add x\nwhen: wed 03.02.2027 - fri 05.02.2027 09:00-17:00');
+  assert.equal(lasts('2027-02-03'), 'add x\nwhen: wed 03.02.2027 09:00-17:00');
+  assert.equal(lasts('2027-02-01'), undefined);
+});
+
+test('draft: a remark about one day stands beside those about other days', () => {
+  const course = (note) => ({ lineage: 1, key: 'yoga', kind: 'event', when: [{ type: 'weekly', weekday: 2, start: '18:00' }], note });
+  const two = 'Tuesday, 12 January, is off. On 19 January it is online.';
+  assert.equal(changed([course(two)], { note: 'Tuesday, 26 January, starts at 20:00.' }), `note: ${two}\n  Tuesday, 26 January, starts at 20:00.`);
+  assert.equal(changed([course(two)], { note: 'On 19 January it is in Room 2.' }), 'note: Tuesday, 12 January, is off.\n  On 19 January it is in Room 2.');
+  assert.equal(changed([course(two)], { note: 'On 19 January it is online.' }), `note: ${two}`);
+  assert.equal(changed([course(two)], { note: 'From now on in Room 2.', replaces: true }), 'note: From now on in Room 2.');
+  assert.equal(changed([course(two)], { note: '-' }), 'note: -');
+  assert.equal(changed([{ ...course('It may rain.'), when: [{ type: 'at', date: '2027-01-15' }] }], { note: 'Bring a coat.' }), 'note: Bring a coat.');
+});
+
+test('draft: a day given to what is always valid is not lost', () => {
+  const office = { lineage: 1, key: 'office', kind: 'rule', text: 'Open from Monday to Friday.' };
+  const day = { when: [slot({ type: 'at', date: '2026-12-24' })] };
+  assert.equal(changed([office], { ...day, note: 'closed' }), 'note: Thursday, 24 December: closed');
+  assert.equal(changed([office], { ...day, text: 'Closed on 24 December.' }), 'text: Open from Monday to Friday.\n  Closed on 24 December.');
+  assert.equal(changed([office], { when: [slot({ type: 'weekly', weekday: 6 })], text: 'Also on Saturday.' }), 'text: Open from Monday to Friday.\n  Also on Saturday.');
+});
+
+test('draft: what is different for some days does not end or replace what goes on after them', () => {
+  const office = { lineage: 1, key: 'canteen', kind: 'rule', text: 'Every day from 12 to 15.' };
+  const until = '2027-01-08';
+  assert.equal(changed([office], { until, text: 'Closed from 4 to 8 January.' }), 'text: Every day from 12 to 15.\n  Closed from 4 to 8 January.');
+  assert.match(changed([{ ...office, until: '2027-01-05' }], { until, text: 'Closed from 4 to 8 January.' }), /^until: fri 08\.01\.2027\n/); // it had an end
+  assert.equal(changed([office], { until, text: 'The card reader is broken.' }), 'until: fri 08.01.2027\ntext: Every day from 12 to 15.\n  The card reader is broken.');
+  const course = { lineage: 1, key: 'yoga', kind: 'event', when: [{ type: 'weekly', weekday: 4, start: '16:00' }] };
+  assert.equal(changed([course], { until: '2027-01-28', note: 'The last one is on 28 January.' }), 'until: thu 28.01.2027\nnote: The last one is on 28 January.');
+  const once = [slot({ type: 'at', date: '2027-01-14', start: '17:00' })];
+  assert.equal(changed([course], { when: once, note: 'On 14 January from 17 instead of 16.' }), 'note: On 14 January from 17 instead of 16.');
+  assert.equal(changed([course], { when: once }), 'when: thu 14.01.2027 17:00'); // nothing says that it is one week
+  assert.match(changed([course], { when: once, note: 'Only once, on 14 January from 17.', replaces: true }), /^when: thu 14\.01\.2027 17:00\n/);
+});
+
+test('draft: what the model repeats about an entry is no change', () => {
+  const picnic = { lineage: 1, key: 'team/picnic-lake', kind: 'event', when: [{ type: 'at', date: '2027-05-15' }] };
+  assert.equal(changed([picnic], { kind: 'info', points: 1 }), 'points: 1');
+  assert.equal(changed([picnic], { kind: 'deadline' }), 'kind: deadline');
+  assert.equal(changed([picnic], { where: 'the lake', text: 'Bring food.' }), 'text: Bring food.');
+  assert.equal(changed([{ ...picnic, where: 'lake' }], { where: 'at the lake', points: 1 }), 'points: 1');
+  assert.equal(changed([{ ...picnic, where: 'Sala de sport' }], { where: 'the sports hall', points: 1 }), 'points: 1');
+  assert.equal(changed([{ ...picnic, where: 'Room 2' }], { where: 'at the lake', points: 1 }), 'where: at the lake\npoints: 1');
+  assert.equal(read([change({ verb: 'add', target: 'picnic at the lake', where: 'the lake', text: 'Bring food.' })]).source, 'add picnic at the lake\ntext: Bring food.');
+  assert.equal(read([change({ verb: 'add', target: 'library/closed', where: 'the library', when: [slot({ type: 'tbd' })] })]).source, 'add library/closed\nwhen: tbd');
+});
+
+test('draft: something that is off is cancelled, also when only its note says so', () => {
+  const at = { lineage: 1, key: 'choir', kind: 'event', when: [{ type: 'at', date: '2027-01-15' }] };
+  const weekly = { lineage: 2, key: 'yoga', kind: 'event', when: [{ type: 'weekly', weekday: 5 }] };
+  const twice = { lineage: 3, key: 'oral', kind: 'event', when: [{ type: 'at', date: '2027-01-18' }, { type: 'at', date: '2027-01-19' }] };
+  const note = (target, text, more) => draftToSource({ changes: [change({ verb: 'update', target, note: text, ...more })], questions: [] }, { today, entries: [at, weekly, twice] }).source;
+  assert.equal(note('#1', 'Cancelled, the room is not free.'), 'cancel #1\nnote: Cancelled, the room is not free.');
+  for (const text of ['S-a anulat.', 'Se anulează, nu mai vine nimeni.', 'It is cancelled because Ana is ill.']) assert.equal(note('#1', text), `cancel #1\nnote: ${text}`);
+  for (const text of ['The bus is cancelled, come by yourselves.', 'Abonamentele vechi se anulează.', 'Cancelled for group 302.', 'Cancelled, but only the first hour.']) assert.match(note('#1', text), /^update /, text);
+  for (const [target, text, more] of [['#1', 'It is not cancelled.'], ['#1', 'Nu se anulează.'], ['#1', 'Cancelled if it rains.'], ['#1', 'Dacă plouă, se anulează.'], ['#1', 'Cancellations until Friday.'], ['#1', 'Cancelled only for two hours.'], ['#1', 'Taxa de anulare este 50 de lei.'], ['#3', 'Cancelled, Ana is ill.'], ['#2', 'Cancelled, Ana is ill.'], ['#1', 'The old day is cancelled.', { when: [slot({ type: 'at', date: '2027-01-16' })] }], ['#2', 'Cancelled on 15 January.']]) assert.match(note(target, text, more), /^update /, text);
+});
+
+test('draft: two changes of one entry become one', () => {
+  const changes = [change({ verb: 'move', target: '#1', where: 'Room 4', note: 'One.' }), change({ verb: 'cancel', target: '#2' }), change({ verb: 'fix', target: '#1', points: 5, note: 'Two.' })];
+  assert.equal(read(changes).source, 'update #1\nwhere: Room 4\npoints: 5\nnote: One.\n  Two.\n\ncancel #2');
+});
+
+test('draft: a name for an entry is a name for its subject, or for its key when the subject has more', () => {
+  const entries = [{ lineage: 1, key: 'canteen/menu' }, { lineage: 2, key: 'choir/concert' }, { lineage: 3, key: 'choir/rehearsal' }];
+  const alias = (target) => draftToSource({ changes: [change({ verb: 'alias', target, to: ['x'] })], questions: [] }, { today, entries }).source;
+  assert.equal(alias('#1'), 'alias canteen\nto: x');
+  assert.equal(alias('#2'), 'alias choir/concert\nto: x');
+});
+
+test('draft: a new name has the diacritics it has in the message', () => {
+  const name = (target, text) => draftToSource({ changes: [change({ verb: 'add', target, text: 'x' })], questions: [] }, { today, text }).source.split('\n')[0].slice(4);
+  for (const [target, text, is] of [
+    ['tabara-de-robotica', 'Nou: tabăra de robotică, 3-5 februarie', 'tabăra de robotică'],
+    ['Repetitia corului', 'REPETIȚIA CORULUI E JOI', 'Repetiția corului'],
+    ['Meridian/vizita-stand-up', 'Vizită stand-up la Meridian', 'Meridian/vizită stand-up'],
+    ['sedinta cu parintii', 'Ședința cu părinții e joi', 'ședință cu părinții'], // the basic form of a usual word
+    ['tabără', 'tabăra e la munte', 'tabără'],
+    ['welcome-breakfast', 'New: the welcome breakfast. Ședința rămâne.', 'welcome-breakfast'], // shown with a space anyway
+    ['repetitia corului', 'repetitia corului e joi', 'repetitia corului'],
+  ]) assert.equal(name(target, text), is, target);
+});
+test('draft: a new entry with only a place or a note says that as its text', () => {
+  assert.equal(read([change({ verb: 'add', target: 'lost cards', where: 'second floor', note: 'Ask Ana.' })]).source, 'add lost cards\ntext: second floor\nnote: Ask Ana.');
+  assert.equal(read([change({ verb: 'add', target: 'lost cards', note: 'Ask Ana.' })]).source, 'add lost cards\ntext: Ask Ana.');
+});
+
+test('draft: a subject in the other language is the one that is saved', () => {
+  const entries = [{ lineage: 1, key: 'cantina', kind: 'rule', text: 'Se plătește cu cardul.' }, { lineage: 2, key: 'chimie/curs', kind: 'event', when: [{ type: 'weekly', weekday: 5 }] }];
+  const names = ['cantina', 'chimie'].map((key) => ({ form: key, key, exact: false }));
+  const add = (fields) => draftToSource({ changes: [change({ verb: 'add', ...fields })], questions: [] }, { today, entries, names }).source;
+  assert.equal(add({ target: 'chemistry/exam', when: [slot({ type: 'tbd' })] }), 'add chimie/exam\nwhen: tbd');
+  assert.equal(add({ target: 'canteen/payment', kind: 'rule', text: 'No cash.', certainty: 'confirmed' }), 'update #1\ntext: Se plătește cu cardul.\n  No cash.');
+  assert.equal(add({ target: 'cafeteria', kind: 'rule', text: 'No cash.' }), 'update #1\ntext: Se plătește cu cardul.\n  No cash.');
+  const badge = { lineage: 1, key: 'card', kind: 'rule', text: 'Se ia de la recepție.' };
+  const same = { today, entries: [badge], names: [{ form: 'card', key: 'card', exact: false }] };
+  const paper = { today, entries: [{ ...badge, key: 'hartie' }], names: [{ form: 'hartie', key: 'hartie', exact: false }] };
+  // Two words of one language are two things.
+  for (const [target, known] of [['legitimații', same], ['documente', paper]]) assert.match(draftToSource({ changes: [change({ verb: 'add', target, kind: 'rule', text: 'La birou.' })], questions: [] }, known).source, /^add /, target);
+  assert.equal(add({ target: 'cantina/preturi', kind: 'rule', text: 'Meniul costă 25 lei.' }), 'add cantina/preturi\nkind: rule\ntext: Meniul costă 25 lei.');
+  assert.equal(add({ target: 'physics/exam', text: 'x' }), 'add physics/exam\ntext: x');
+});
+
 test('draft: a time with nothing in it is dropped, and so is the certainty every new entry has', () => {
   const when = [slot({ type: 'at', date: '2026-12-21' }), slot({ type: 'weekly' }), slot({ type: 'week' })];
   assert.equal(read([change({ verb: 'add', target: 'x', when, certainty: 'confirmed' })]).source, 'add x\nwhen: mon 21.12.2026');
@@ -106,7 +271,7 @@ test('draft: a value that is none, or that would read as something else, refuses
   }
 });
 
-// Whatever the model writes, one change is one statement with the verb it names: a value cannot add another.
+// Whatever the model writes, one change is at most one statement with the verb it names: a value cannot add another.
 test('draft: no text in a draft can become a statement of its own', () => {
   const nasty = fc.array(fc.constantFrom('add x/y', 'retire #1', 'text: a', 'to: b', '\n', '\n\n', '\r', '\u2028', ' ', 'a', '"', '= https://example.org', ',', '#1', '*when*: tbd'), { maxLength: 6 }).map((p) => p.join(''));
   const maybe = (a) => fc.option(a, { nil: null });
@@ -125,6 +290,10 @@ test('draft: no text in a draft can become a statement of its own', () => {
     urls: fc.array(fc.record({ label: nasty, url: fc.oneof(fc.constant('https://example.org/x'), nasty) }), { maxLength: 2 }),
     to: fc.array(nasty, { maxLength: 2 }),
   });
+  // Two changes of one entry become one update.
+  const isEdit = (c) => ['update', 'move', 'fix'].includes(c.verb) && c.target.trim().startsWith('#');
+  const isAgain = (c, n, all) => isEdit(c) && all.slice(0, n).some((d) => isEdit(d) && d.target.trim() === c.target.trim());
+  const verbs = (list) => list.map(({ verb }) => verb.replace(/update|fix/, 'move'));
   let accepted = 0;
   fc.assert(
     fc.property(fc.array(one, { minLength: 1, maxLength: 3 }), (changes) => {
@@ -133,7 +302,7 @@ test('draft: no text in a draft can become a statement of its own', () => {
       accepted += 1;
       const { ops, errors } = parseStatements(out.source, { today });
       assert.deepEqual(errors, []);
-      assert.deepEqual(ops.map((op) => op.verb.replace('update', 'move')), changes.map((c) => c.verb.replace('update', 'move')));
+      assert.deepEqual(verbs(ops), verbs(changes.filter((c, n, all) => !isAgain(c, n, all))));
     }),
     { numRuns: 3000 },
   );
@@ -146,6 +315,8 @@ test('instructions: say which day it is, the numbered weeks and the entries, but
   assert.match(text, /Today is 2026-12-18 Friday\. The next days: 2026-12-19 Saturday, /);
   assert.match(text, /week 2: 2026-10-12 to 2026-10-18/);
   assert.match(text, /New Office = atlas/);
+  const breaks = [{ from: '2026-10-12', to: '2026-10-18' }];
+  assert.match(instructions({ today, weeks: buildWeeks('2026-10-05', 2, breaks), entries: [], aliases: [] }), /week 1: 2026-10-05 to 2026-10-11; break: 2026-10-12 to 2026-10-18; week 2: 2026-10-19 to /);
   assert.match(text, /\n#12 atlas\/meeting \(event, cancelled\): tue 22\.12\.2026 14:00$/);
   assert.doesNotMatch(text, /SECRET/);
   assert.match(instructions({ today, weeks: [], entries: [], aliases: [] }), /The weeks are not numbered\.\nEntries:\n\(none yet\)$/);
@@ -160,13 +331,16 @@ test('unclearTargets: asks when the message could mean another entry, and only t
     { lineage: 4, key: 'atlas/report-1' },
     { lineage: 5, key: 'atlas/report-2' },
     { lineage: 6, key: 'inventar' },
+    { lineage: 7, key: 'atlas/vacanta', when: [{ type: 'at', date: '2026-12-01', dateTo: '2026-12-30' }] }, // not over
+    { lineage: 8, key: 'nova/vacanta' },
   ];
   const names = ['atlas', 'nova', 'orion'].map((key) => ({ form: key, key, exact: false }));
-  const ask = (text, source) => unclearTargets(text, source, { today, entries, names, labelOf: (key) => key });
-  const when = 'when: mon 04.01.2027';
+  const ask = (text, source) => unclearTargets(text, source, { today, entries, names, calendar: { weeks: [], breaks: [] }, labelOf: (key) => key });
+  const when = 'when: tbd';
   assert.deepEqual(ask('ședința se mută luni', `move #2\n${when}`), ['There is also atlas/meeting (#1). Did you mean nova/sedinta (#2)?']);
   assert.deepEqual(ask('the atlas meeting moves', `move #2\n${when}`), ['There is also atlas/meeting (#1). Did you mean nova/sedinta (#2)?']); // the wrong one
   assert.deepEqual(ask('the meeting moves', `move nova/sedinta\n${when}`).length, 1); // by its key
+  assert.deepEqual(ask('vacanța se mută', `move #8\n${when}`), ['There is also atlas/vacanta (#7). Did you mean nova/vacanta (#8)?']);
   assert.deepEqual(ask('raportul atlas se mută', `move #4\n${when}`), ['There is also atlas/report-2 (#5). Did you mean atlas/report-1 (#4)?']);
   for (const [text, source] of [
     ['ședința nova se mută luni', `move #2\n${when}`],
@@ -174,9 +348,101 @@ test('unclearTargets: asks when the message could mean another entry, and only t
     ['both meetings are in room 4', 'update #1\nwhere: room 4\n\nupdate #2\nwhere: room 4'],
     ['raportul 2 atlas se mută', `move #5\n${when}`],
     ['inventarul se mută', `move #6\n${when}`],
-    ['the meeting of the board', `add board/meeting\n${when}`],
+    ['the meeting of the board', 'add board/meeting\ntext: x'],
     ['the meeting moves', `move #9\n${when}`],
   ]) assert.deepEqual(ask(text, source), [], text);
+});
+
+test('unclearTargets: one of several times that a change leaves out is asked about', () => {
+  const weekly = (weekday, group) => ({ type: 'weekly', weekday, start: '18:00', ...(group && { groups: [group] }) });
+  const entries = [
+    { lineage: 1, key: 'volei', kind: 'event', when: [weekly(1), weekly(3)] },
+    { lineage: 2, key: 'chimie', kind: 'event', when: [weekly(1, '101'), weekly(2, '102')] },
+    { lineage: 3, key: 'examen', kind: 'event', when: [{ type: 'at', date: '2027-01-14' }, { type: 'at', date: '2027-01-20' }] },
+  ];
+  const names = entries.map(({ key }) => ({ form: key, key, exact: false }));
+  const ask = (text, source) => unclearTargets(text, source, { today, entries, names, calendar: { weeks: [], breaks: [] }, labelOf: (key) => key });
+  for (const [text, source, asked] of [
+    ['volei miercuri la 19', 'update #1\nwhen: every wed 19:00', 'Should volei (#1) no longer be every Monday, 18:00? Your message does not say so.'],
+    ['voleiul de luni se muta joi', 'update #1\nwhen: every thu 18:00', 'Should volei (#1) no longer be every Wednesday, 18:00? Your message does not say so.'],
+    ['volei doar miercuri', 'update #1\nwhen: every wed 18:00'],
+    ['luni nu mai e volei', 'update #1\nwhen: every wed 18:00'],
+    ['volei se muta martea si joia', 'update #1\nwhen: every tue 18:00\nwhen: every thu 18:00'], // all of it
+    ['volei la 20', 'update #1\nwhen: every mon 20:00\nwhen: every wed 20:00'],
+    ['volei e in sala mare', 'update #1\nwhere: sala mare'],
+    ['chimie cu 102 se muta joi', 'update #2\nwhen: every mon 18:00 (101)\nwhen: every thu 18:00 (102)'],
+    ['examenul din 14 se muta pe 15', 'update #3\nwhen: 15.01', 'Should examen (#3) no longer be Wednesday, 20 January 2027? Your message does not say so.'],
+  ]) assert.deepEqual(ask(text, source), asked ? [asked] : [], text);
+});
+
+test('unclearTargets: an address that a new text leaves out is asked about', () => {
+  const entries = [{ lineage: 1, key: 'support', kind: 'info', text: 'Write to help@example.org or call 214.' }];
+  const names = [{ form: 'support', key: 'support', exact: false }];
+  const ask = (source) => unclearTargets('support has a new number', source, { today, entries, names, calendar: { weeks: [], breaks: [] }, labelOf: (key) => key });
+  assert.deepEqual(ask('update #1\ntext: Call 230.'), ['Should help@example.org go from support (#1)? The new text does not have it.']);
+  for (const kept of ['text: Call 230 or write to help@example.org.', 'text: Write to new@example.org.', 'text: Use the form.\nurl: Form = https://example.org/help', 'note: Call 230.']) assert.deepEqual(ask(`update #1\n${kept}`), [], kept);
+});
+
+test('unclearTargets: the subject alone, the day and the words of a message say which entry it is', () => {
+  const at = (date) => [{ type: 'at', date }];
+  const entries = [
+    { lineage: 1, key: 'nova/meeting', kind: 'event', when: at('2027-01-12') },
+    { lineage: 2, key: 'nova/workshop', kind: 'event', when: at('2027-01-20') },
+    { lineage: 3, key: 'chimie/examen', kind: 'event', when: at('2027-01-19'), text: 'Fără telefoane.' },
+    { lineage: 4, key: 'fizica/examen', kind: 'event', when: at('2027-01-27') },
+    { lineage: 5, key: 'laborator', kind: 'rule', text: 'Se poartă mănuși.' },
+    { lineage: 6, key: 'nova/audit', kind: 'info', when: at('2026-12-01') }, // over
+    { lineage: 7, key: 'antrenament', kind: 'event', when: at('2027-02-10') },
+  ];
+  const names = ['nova', 'chimie', 'fizica'].map((key) => ({ form: key, key, exact: false }));
+  const ask = (text, source) => unclearTargets(text, source, { today, entries, names, calendar: { weeks: [], breaks: [] }, labelOf: (key) => key });
+  for (const [text, source, asked] of [
+    ['nova is at 3 pm now', 'move #1\nwhen: 12.01 15:00', 'There is also nova/workshop (#2). Did you mean nova/meeting (#1)?'],
+    ['the exam on the 19th is in room 4', 'move #3\nwhere: room 4'],
+    ['the exam moves to the 27th', 'move #3\nwhen: 27.01', 'There is also fizica/examen (#4). Did you mean chimie/examen (#3)?'],
+    ['the exmaen at chemistry is in room 4', 'move #3\nwhere: room 4'],
+    ['the new piano arrives on 14 January', 'move #1\nwhen: 14.01', 'Is this about nova/meeting (#1)? Your message does not name it.'],
+    ['telefoanele raman acasa', 'update #3\nnote: x'], // a word of its text
+    ['the nova workshop moves to 21 January', 'move #2\nwhen: 20.01 10:00', 'Is the date right? Your message names 21 January 2027.'],
+    ['the nova workshop moves from 20 to 21 January', 'move #2\nwhen: 21.01'],
+    ['the nova workshop is on friday', 'move #2\nwhen: 15.01'], // the model counts the days, and can mean another Friday
+    ['mănușile se iau de la intrare', 'add manusi\ntext: Se iau de la intrare.', 'Does this change laborator (#5)? It says something about the same.'],
+    ['laboratorul are program nou', 'add laborator/program\nkind: rule\ntext: Zilnic.', 'Does this change laborator (#5)? It says something about the same.'],
+    ['the nova contract is signed', 'add nova/contract\ntext: Signed.'],
+    ['New: the nova workshop is on 20 January', 'move #2\nwhen: 20.01', 'Is this new? It changes nova/workshop (#2).'],
+    ['Nou: ghidul. Examenul la chimie e in sala 4', 'add ghid\ntext: x\n\nmove #3\nwhere: sala 4'],
+    ['#4 is in room 4', 'move #3\nwhere: room 4', 'Is this about chimie/examen (#3)? Your message names #4.'],
+    ['#3 is in room 4', 'move #3\nwhere: room 4'],
+    ['the laboratory is closed from 1 to 3 February', 'add laborator/closed\nwhen: 1-3 feb'],
+    ['the chemistry exam on the 19th', 'add chimie/examen\nwhen: 19.01', 'There is already chimie/examen (#3). Is this another one?'],
+    ['the nova audit is on 21 January', 'add nova/audit\nwhen: 21.01'],
+    ['the contest is on 27 and 28 febriary', 'add contest\nwhen: 27-28 feb'],
+    ['add a call with the supplier at 4 pm', 'add call\nwhen: 18.12 16:00', 'Which day is it? Your message does not name one.'],
+    ['a call with the supplier tmrw at 4 pm', 'add call\nwhen: 19.12 16:00'],
+    ['a call with the supplier in two weeks', 'add call\nwhen: 01.01 16:00'], // it does, in its own way
+    ['the nova workshop starts at 4 pm', 'move #2\nwhen: 20.01 16:00'], // the day it has
+    ['the nova workshop and the nova meeting are confirmed', 'update #1\nwhen: 12.01\ncertainty: confirmed\n\nupdate #2\nwhen: week 13\ncertainty: confirmed', 'Which day is it? Your message does not name one.'],
+    ['the nova workshop is in week 13', 'move #2\nwhen: week 13'],
+    ['the nova workshop is in the courtyard', 'move #2\nwhere: curte', 'Is the place "curte"? Your message does not say so.'],
+    ['the nova workshop is in Room 2', 'move #2\nwhere: Sala 2', 'Is the place "Sala 2"? Your message does not say so.'],
+    ['workshopul nova e in amfitatrul B', 'move #2\nwhere: Amfiteatrul B'],
+    ['workshopul nova e in sala 315', 'move #2\nwhere: Sala 351', 'Is the place "Sala 351"? Your message does not say so.'],
+    ['workshopul nova e la etajul doi', 'move #2\nwhere: Etajul 2'],
+    ['workshopul nova e in amf B', 'move #2\nwhere: Amfiteatrul B'],
+    ['workshopul nova e la biroul Ioanei', 'move #2\nwhere: birou, la Ioana'],
+    ['the nova workshop has no place any more', 'update #2\nwhere: -'],
+    ['the chemistry exam is in room 4', 'move #7\nwhere: room 4', 'Is this about antrenament (#7)? Your message does not name it.'], // it names another one
+    ['the gymnastics is in room 4', 'move #7\nwhere: room 4'], // which can be its name in the other language
+    ['the 20th is off', 'update #2\nnote: Not on 20 January.', 'Is this about nova/workshop (#2)? Your message does not name it.'], // more can be on that day
+    ['we meet on tuesday at 11', 'move #1\nwhen: 12.01 11:00'],
+    ['the nova workshop is on 20 January and not on the 21st', 'update #2\nnote: Not on 21 January.'],
+    ['chimie: closed from 24 December. The nova workshop is on 20 January', 'update #5\ntext: Closed from 24 December.\n\nmove #2\nwhen: 20.01', 'Is this about laborator (#5)? Your message does not name it.'], // the 24th is told, so no question about the date
+    ['the knitting evening is on 20 January', 'add seară de tricotat\nwhen: 20.01', 'Is "seară de tricotat" the right name? Your message does not say it, and a question finds the entry by its name.'],
+    ['first aid course on 28 January', 'add curs de prim ajutor\nwhen: 28.01', 'Is "curs de prim ajutor" the right name? Your message does not say it, and a question finds the entry by its name.'],
+    ['vizita la fabrcia e pe 21 ianuarie', 'add vizită la fabrică\nwhen: 21.01'],
+    ['the kitchen: everybody washes their own cup', 'add bucătărie/regulă\ntext: Everybody washes their own cup.'],
+    ['garage open till 23 now', 'add parcare/program\ntext: Open till 23.'],
+  ]) assert.deepEqual(ask(text, source), asked ? [asked] : [], text);
 });
 
 test('isStatement: tells the fixed form from a sentence', () => {

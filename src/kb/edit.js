@@ -133,7 +133,8 @@ export function planOps(ops, kb) {
     }
     // A cancelled entry stays cancelled when only its text is corrected; a new time puts it back.
     const status = { cancel: 'cancelled', retire: 'retired' }[op.verb] ?? (op.fields.when ? 'active' : before.status);
-    const after = Object.fromEntries(Object.entries({ ...fieldsOf(before), ...op.fields }).filter(([, value]) => value !== null));
+    const isBack = before.status === 'cancelled' && status === 'active'; // and its note said why it was cancelled
+    const after = Object.fromEntries(Object.entries({ ...fieldsOf(before), ...(isBack && { note: null }), ...op.fields }).filter(([, value]) => value !== null));
     if (!after.when && !after.text && !after.urls) {
       problem('nothing-left', { lineage: before.lineage });
       continue;

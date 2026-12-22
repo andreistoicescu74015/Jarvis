@@ -159,6 +159,7 @@ test('kb entries: every field comes back as it was given, in order', (t) => {
     when: [
       { type: 'weekly', weekday: 5, start: '16:00', end: '18:00', groups: ['902', '901/2'] },
       { type: 'at', date: '2030-11-15', start: '14:00' },
+      { type: 'at', date: '2030-11-18', dateTo: '2030-11-20' },
       { type: 'week', weekFrom: 13, weekTo: 14 },
       { type: 'tbd' },
     ],

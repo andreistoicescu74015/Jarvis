@@ -152,6 +152,8 @@ export const MIGRATIONS = [
         BEGIN SELECT RAISE(ABORT, 'the audit is append-only'); END;
     `);
   },
+  // v5 - a time can last several days.
+  (db) => db.exec('ALTER TABLE kb_entry_time ADD COLUMN date_to TEXT;'),
 ];
 
 /**

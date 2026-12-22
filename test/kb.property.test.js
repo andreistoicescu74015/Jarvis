@@ -64,7 +64,7 @@ const slotOf = (dates) =>
   fc
     .tuple(
       fc.oneof(
-        fc.tuple(dates, hours).map(([date, time]) => ({ type: 'at', date, ...time })),
+        fc.tuple(dates, fc.option(fc.integer({ min: 1, max: 40 })), hours).map(([date, more, time]) => ({ type: 'at', date, ...(more && { dateTo: addDays(date, more) }), ...time })),
         fc.tuple(fc.integer({ min: 1, max: 7 }), hours).map(([weekday, time]) => ({ type: 'weekly', weekday, ...time })),
         fc
           .tuple(fc.integer({ min: 1, max: 99 }), fc.nat(20))
@@ -109,7 +109,7 @@ const typedSlot = (slot) => {
   };
   const { weekFrom, weekTo } = slot;
   const day = {
-    at: () => typedDay(slot.date),
+    at: () => (slot.dateTo ? fc.tuple(typedDay(slot.date), either('-', ' - ', ' \u2013 '), typedDay(slot.dateTo)).map((parts) => parts.join('')) : typedDay(slot.date)),
     weekly: () =>
       fc.tuple(either('every', 'în fiecare', 'In fiecare'), either(...WEEKDAYS[slot.weekday - 1])).map((parts) => parts.join(' ')),
     week: () =>
