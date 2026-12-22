@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, backup } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { migrate } from './migrations.js';
@@ -19,6 +19,8 @@ import { createKb, wipeKb } from './kb.js';
  * @property {<T>(fn: () => T) => T} transaction             Run fn atomically (all-or-nothing); re-entrant.
  * @property {(ns: string) => ScopedStore} scoped            A KV view bound to one namespace.
  * @property {() => number} clearAll                        Delete every KV entry and the whole knowledge base.
+ * @property {(path: string) => Promise<number>} copyTo      Copy the database into a file while it is in use. On Node 24 a
+ *   write in the middle of it can make it fail; Node 26 waits for the write and goes on.
  * @property {() => void} close
  *
  * @typedef {Object} ScopedStore
@@ -39,6 +41,8 @@ export function createStore({ path = ':memory:' } = {}) {
   // throwing SQLITE_BUSY. WAL is a harmless no-op on an in-memory db (tests stay on the default).
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA busy_timeout = 5000;');
+  // Deleted rows are overwritten. Otherwise their text stays in the file after a wipe, and in every copy of it.
+  db.exec('PRAGMA secure_delete = ON;');
   migrate(db);
   const kv = createKv(db);
 
@@ -78,6 +82,7 @@ export function createStore({ path = ':memory:' } = {}) {
         list: () => kv.list(ns),
       };
     },
+    copyTo: (path) => backup(db, path),
     close() {
       db.close();
     },

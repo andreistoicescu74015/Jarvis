@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { createStore } from '../src/store/index.js';
 import { MIGRATIONS, migrate } from '../src/store/migrations.js';
+import { wipeKeepingRoles } from '../src/core/admins.js';
 
 test('store: a fresh db is migrated (the kv table exists and works)', () => {
   const s = createStore({ path: ':memory:' });
@@ -143,4 +144,21 @@ test('store: clearAll wipes every namespace', () => {
   assert.equal(s.kv.get('ns1', 'a'), undefined);
   assert.equal(s.kv.get('ns2', 'c'), undefined);
   s.close();
+});
+
+test('store: the text of what a wipe deletes is gone from the file, and so from the copies made after it', () => {
+  const base = mkdtempSync(join(tmpdir(), 'jarvis-store-'));
+  try {
+    const path = join(base, 'j.db');
+    const s = createStore({ path });
+    s.kb.batch({ by: 'ana', chatId: 'gA', source: 'the plan nobody may read' }, () => {});
+    s.close();
+    assert.ok(readFileSync(path).includes('nobody may read'));
+    const again = createStore({ path });
+    wipeKeepingRoles(again);
+    again.close();
+    assert.ok(!readFileSync(path).includes('nobody may read'));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });

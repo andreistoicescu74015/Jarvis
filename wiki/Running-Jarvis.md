@@ -70,7 +70,7 @@ docker compose stop             # stop, keep the container
 docker compose down             # stop and remove the container, keep the data
 ```
 
-`docker compose down -v` also deletes the volume, which holds the WhatsApp session and all the data.
+`docker compose down -v` also deletes the volume, which holds the WhatsApp session and all the data, with the [daily copies](#daily-copies).
 
 Docker keeps at most three log files of 10 MB each.
 
@@ -127,7 +127,9 @@ Send `jarvis logout` from the phone of the owner, or remove the bot from Linked 
 
 ## Backup and restore
 
-The volume holds `jarvis.db` with the data and `wa-auth.db` with the WhatsApp session. Neither is encrypted, and whoever has `wa-auth.db` can connect as the bot's account, so keep the archives private.
+There are two ways back to earlier data. A backup is an archive of everything in the volume, for a lost disk, a failed update or another machine: you make it, and a server makes one before each update. A [daily copy](#daily-copies) is a copy of the database alone, for a mistake: the bot makes it every day.
+
+The volume holds `jarvis.db` with the data, `wa-auth.db` with the WhatsApp session, and the daily copies of `jarvis.db`. Keep the backups private: [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#what-is-stored-and-how) says what somebody could do with them.
 
 Stop the bot before you copy the volume. SQLite [warns](https://www.sqlite.org/howtocorrupt.html) that a copy made during a write can mix old and new content and be corrupt.
 
@@ -137,7 +139,7 @@ scripts/backup.sh
 docker compose up -d
 ```
 
-Run it in the folder of `docker-compose.yml`. It writes `backups/jarvis-<date>-<time>.tar.gz`; pass another folder as its argument to change the place. Copy the archive to another machine.
+Run it in the folder of `docker-compose.yml`. It writes `backups/jarvis-<date>-<time>.tar.gz`; pass another folder as its argument to change the place. With a few hundred entries it is about 2 MB, most of it the daily copies. An archive on the same disk is lost with that disk; [encrypt it](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#what-is-stored-and-how) before you copy it to another machine.
 
 To restore:
 
@@ -147,8 +149,45 @@ scripts/restore.sh backups/jarvis-20261218-180000.tar.gz
 docker compose up -d
 ```
 
-`restore.sh` replaces everything in the volume, after it has copied what was there to `backups/`. It reads the whole archive first, so a damaged one, or one that is not a backup of Jarvis, leaves the volume as it was.
+`restore.sh` replaces everything in the volume, after it has copied what was there to `backups/`. This includes the daily copies: those newer than the archive are then only in the archive that `restore.sh` has just made. It reads the whole archive first, so a damaged one, or one that is not a backup of Jarvis, leaves the volume as it was.
 
 To move the bot to another machine, restore the archive there. Do not start both copies: the second one takes over the session and the first one stops.
 
 On Windows, run the scripts from Git Bash.
+
+### Daily copies
+
+Every day Jarvis copies `jarvis.db` to `data/backups/jarvis-<day>.db`, inside the volume, and goes on working meanwhile. It does this within an hour after midnight, or when it starts, if it was off. It keeps the last 14 copies. The folder `backups/` next to `docker-compose.yml` is another one: it has the backups.
+
+A daily copy has everything `jarvis.db` had at that moment, but not the WhatsApp session, and it is on the same disk as the data. It does not replace a backup.
+
+When a copy cannot be made, for example because the disk is full, the log has a line with `the daily copy failed`. Jarvis tries again every hour and keeps the older copies.
+
+### Go back to the copy of a day
+
+Do this after a mistake that `jarvis undo` cannot repair, such as `jarvis reset all`. The copy of a day is from the start of that day, so for a mistake made on the 20th take the copy of the 20th, or an older one if the bot was off that night.
+
+Everything in the database becomes what it was then: the information, and also the admins and the phone numbers Jarvis knows. The WhatsApp session stays, so no new QR code is needed. The steps list the copies, stop the bot, make a backup of the data as it is now, put the copy in its place and start the bot. Write the day you want instead of `2026-12-20`:
+
+```sh
+docker compose run --rm --no-deps --entrypoint ls jarvis data/backups
+docker compose stop
+scripts/backup.sh
+docker compose run --rm --no-deps --entrypoint sh jarvis -c 'cp data/backups/jarvis-2026-12-20.db data/jarvis.db && rm -f data/jarvis.db-wal data/jarvis.db-shm'
+docker compose up -d
+```
+
+On a server set up by the installer, open a shell with `npm run server connect` and run:
+
+```sh
+cd /opt/jarvis
+sudo docker compose run --rm --no-deps --entrypoint ls jarvis data/backups
+sudo ./update.sh stop
+sudo ./update.sh backup backups
+sudo docker compose run --rm --no-deps --entrypoint sh jarvis -c 'cp data/backups/jarvis-2026-12-20.db data/jarvis.db && rm -f data/jarvis.db-wal data/jarvis.db-shm'
+sudo ./update.sh start
+```
+
+Do not leave out the `rm`. A bot that was killed leaves its last changes in `jarvis.db-wal`, and SQLite would write them into the copy and damage it.
+
+Then look at the result with `jarvis list` and `jarvis admin`. To take all this back, restore the backup that the steps made.

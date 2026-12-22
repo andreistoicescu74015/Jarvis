@@ -38,6 +38,6 @@ An admin writes a change as a few short lines, or in plain words that GitHub Cop
 
 ## What is stored, and where
 
-Everything is in two files on the machine Jarvis runs on, and they are not encrypted. One has the information, the roles, and the WhatsApp ids and phone numbers of the people who have written to Jarvis. The other has the WhatsApp session. Jarvis does not store the questions it gets.
+Everything is in two files on the machine Jarvis runs on. One has the information, the roles, and the WhatsApp ids and phone numbers of the people who have written to Jarvis; next to it are [daily copies](Running-Jarvis#daily-copies) of it. The other has the WhatsApp session. Jarvis does not store the questions it gets.
 
-[SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) lists exactly what is stored, and what is sent to WhatsApp and to GitHub Copilot.
+[SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) lists exactly what is stored, who could read it, and what is sent to WhatsApp and to GitHub Copilot.

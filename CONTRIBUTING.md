@@ -10,7 +10,7 @@ pull request merges only when CI passes.
 | `src/core/` | What every message goes through: is it for the bot, who sent it, which command or question it is. |
 | `src/commands/` | One file for each command. A command never imports another. |
 | `src/kb/` | The information: the fixed form (`syntax.js`, `when.js`), changes (`edit.js`), plain words (`draft.js`), and questions (`asked.js` reads one, `answer.js` answers it). |
-| `src/store/` | The database. All SQL is here. |
+| `src/store/` | The database and its daily copies. All SQL is here. |
 | `src/whatsapp/` | The connection to WhatsApp, and who is who on it. Nothing else imports Baileys. |
 | `src/ai/` | The one call to GitHub Copilot. |
 | `deploy/`, `scripts/` | What runs on a server, and `npm run server`. |

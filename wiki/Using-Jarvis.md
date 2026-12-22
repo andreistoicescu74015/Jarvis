@@ -58,7 +58,7 @@ An admin keeps the role after changing the phone number, and whoever gets the ol
 | Command | What it does |
 | --- | --- |
 | `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. |
-| `jarvis reset all` | Deletes all the information, then restarts. The WhatsApp session, the roles, and the ids and phone numbers of people stay. |
+| `jarvis reset all` | Deletes all the information, then restarts. The WhatsApp session, the roles, and the ids and phone numbers of people stay. What was saved before the last [daily copy](Running-Jarvis#daily-copies) can be [brought back](Running-Jarvis#go-back-to-the-copy-of-a-day) for 14 days. |
 | `jarvis restart` | Restarts the bot. |
 | `jarvis shutdown` | Stops the bot until somebody starts it. On a server set up by the [installer](Deploying), a restart of the server starts it too. |
 | `jarvis logout` | Unlinks the WhatsApp device, then restarts and prints a new QR code. |
