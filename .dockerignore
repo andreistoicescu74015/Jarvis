@@ -1,16 +1,5 @@
-# Reinstalled inside the image
-node_modules
-
-# Never bake runtime data / credentials into the image
-data
-.env
-.env.*
-!.env.example
-
-# Not needed at runtime
-.git
-.github
-test
-wiki
-*.log
-.claude
+# Only what the Dockerfile copies, so that no data, settings or backups can get into the image.
+*
+!package.json
+!package-lock.json
+!src

@@ -16,7 +16,7 @@ Most changes need nothing from you:
 | --- | --- |
 | The code of the bot, in `src/` | Nothing. |
 | A setting, such as a token | `npm run server set <name>`. The settings of the server are only on the server, because they hold secrets. |
-| `deploy/`, `docker-compose.yml` or `scripts/` | `npm run server install`, once the change is on `main`. These files are copied to the server and are not part of the image. The settings and the data stay. |
+| `deploy/`, `docker-compose.yml`, `scripts/backup.sh` or `scripts/restore.sh` | `npm run server install`, once the change is on `main`. These files are copied to the server and are not part of the image. The settings and the data stay. |
 | The wiki or the README | Nothing. The wiki is published by itself. |
 
 ## What you need
@@ -87,7 +87,7 @@ Run these on your computer, in the folder of the repository. The ones marked wit
 | `npm run server status` | Shows the state after each of the last checks for a new version. |
 | `npm run server log` * | Follows the log. Ctrl+C leaves it. |
 | `npm run server update` * | Looks for a new version now. |
-| `npm run server set <name>` * | Asks for the value of one [setting](Running-Jarvis#settings), then restarts the bot with it. An empty value goes back to the default. |
+| `npm run server set <name>` * | Asks for the value of one [setting](Running-Jarvis#settings), then restarts the bot with it. An empty value goes back to the default. Do not leave `JARVIS_IMAGE` empty. |
 | `npm run server stop` *, `npm run server start` * | Stops the bot, and starts it again. A stopped bot is not updated. It starts by itself when the server or Docker restarts. |
 | `npm run server backup` * | Copies the data to `backups/` on your computer. The bot stops for a few seconds. |
 | `npm run server restore <file>` * | Replaces the data on the server with a backup. What it replaces is first copied to `/opt/jarvis/backups`. |
@@ -113,7 +113,7 @@ The server opens that address every five minutes while the bot is connected to W
 | `npm run server status` says | Meaning |
 | --- | --- |
 | `running 1a2b3c4, healthy` | Connected to WhatsApp. `1a2b3c4` is the commit it was built from. |
-| `running 1a2b3c4, starting` | Started less than two minutes ago. |
+| `running 1a2b3c4, starting` | Started less than three minutes ago. |
 | `running 1a2b3c4, unhealthy` | Not connected. It waits for a QR code to be scanned, or WhatsApp or the internet is not reachable. Look at the log. |
 | `jarvis is stopped` | Somebody stopped it, or it lost its session. See [The container has stopped](Running-Jarvis#the-container-has-stopped). |
 | `updated and healthy` | A new version was installed and is connected. |
@@ -123,6 +123,8 @@ The server opens that address every five minutes while the bot is connected to W
 
 ## When something goes wrong
 
+[Troubleshooting](Running-Jarvis#troubleshooting) covers a bot that does not answer, has stopped or has to be paired again.
+
 ### Go back to an earlier version
 
 1. Make a backup with `npm run server backup`.
@@ -130,7 +132,7 @@ The server opens that address every five minutes while the bot is connected to W
 3. Run `npm run server set JARVIS_IMAGE` and enter `ghcr.io/andreistoicescu74015/jarvis:sha-<commit>`.
 4. Run `npm run server update`, which installs it.
 
-A version from before a change in the form of the database does not start on the present data, and the server then goes back by itself.
+Do not go back further than commit `e03b0f9`: older versions do not check the form of the database, and can misread it. From there on, a version from before a change in that form does not start on the present data, and the server goes back by itself.
 
 The server now stays on that version. To follow `main` again, set `JARVIS_IMAGE` to `ghcr.io/andreistoicescu74015/jarvis:main`.
 
@@ -144,15 +146,11 @@ sudo ls backups
 sudo ./update.sh restore backups/<file>
 ```
 
-### Pair again
-
-Send `jarvis logout` from the phone of the owner, or remove the bot from Linked devices on its phone. The bot forgets the session and prints a new QR code in the log. The information stays.
-
 ### Move to another server
 
 1. Run `npm run server backup`, then `npm run server stop`, so that the two never run at the same time.
 2. Change `.env.server` to the new server and run `npm run server install`.
-3. Run `npm run server restore backups/<file>`. The session is in the backup, so no new QR code is needed.
+3. Run `npm run server restore backups/<file>`. The session is in the backup, so no new QR code is needed. Then set the other settings again, such as the token: a backup does not hold them.
 4. [Remove Jarvis](#remove-it) from the old server, but leave the device linked on the phone. Otherwise the old bot starts again when that server restarts, and the two fight over the session.
 
 ### Remove it

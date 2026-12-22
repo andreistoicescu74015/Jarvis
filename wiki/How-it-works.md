@@ -2,7 +2,7 @@ Jarvis is a program that is logged in to WhatsApp as a linked device, the way Wh
 
 ## From a message to an answer
 
-1. A message arrives. Jarvis reads only the messages that start with `jarvis` or `@jarvis`, in groups and in private chats.
+1. A message arrives. Jarvis reads only the messages that start with its name, in groups and in private chats.
 2. If the message is a command, Jarvis checks that the sender may use it and runs it.
 3. Otherwise Jarvis treats it as a question and looks in its database.
 4. If nothing fits, it says so.
@@ -24,25 +24,20 @@ Jarvis compares the words of the question with the entries. It looks for:
 
 It then shows the entries that fit, as they were written, with the day each one was saved. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing you asked, it says so before it shows anything else about the subject.
 
-No language model takes part in answering. The same question always gets the same answer, and Jarvis cannot make one up.
+If it does not find something that is saved, ask with the name of the subject, or ask an admin to add another name for it.
+
+No language model takes part in answering, so Jarvis cannot make an answer up.
 
 ## One set of data
 
 All chats share the same information and the same roles. What an admin saves in a private chat is the answer in every group.
 
-Anyone who can write to Jarvis can ask about everything that is saved. Do not save what should not reach all of them.
-
 ## Changes
 
-An admin writes a change in plain words or as a few short lines. Plain words go to GitHub Copilot, a language model, which turns them into the same short lines. Jarvis checks these the way it checks typed ones, so the model can propose a change and nothing else. Jarvis then shows what it understood, with the old and the new values, and saves it only after the same person confirms. Every version stays in the database with its author, and the last change can be undone.
+An admin writes a change as a few short lines, or in plain words that GitHub Copilot, a language model, turns into the same lines. Jarvis checks both the same way, so the model can only propose. [Recording information](Recording-information) explains the rest.
 
 ## What is stored, and where
 
-Everything is in two files on the machine Jarvis runs on: one with the information and the roles, one with the WhatsApp session. Jarvis does not store the questions it gets. The files are not encrypted.
+Everything is in two files on the machine Jarvis runs on, and they are not encrypted. One has the information, the roles, and the WhatsApp ids and phone numbers of the people who have written to Jarvis. The other has the WhatsApp session. Jarvis does not store the questions it gets.
 
-Nothing leaves the machine except the messages to WhatsApp and, if the owner has set up GitHub Copilot, the changes that admins write in plain words. [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) lists exactly what is stored and sent.
-
-## Limits
-
-- Jarvis is not an official WhatsApp client. WhatsApp can ban accounts that use one, so run it on a separate account.
-- It understands questions by the words in them. If it does not find something that is saved, ask with the name of the subject, or ask an admin to add another name for it.
+[SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) lists exactly what is stored, and what is sent to WhatsApp and to GitHub Copilot.

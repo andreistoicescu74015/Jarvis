@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-The latest release and the latest commit on `main` are supported. Fixes land on `main`, and a fix for a
-vulnerability also gets a new release.
+Only the latest commit on `main` is supported. Fixes land there.
 
 ## Reporting a vulnerability
 
@@ -43,13 +42,17 @@ With `COPILOT_GITHUB_TOKEN` set, it also connects to GitHub Copilot, when an adm
 words after `jarvis save`. It then sends:
 
 - the text of that message
-- the number, the key, the kind and the times of the stored entries, the other names of subjects and the
-  numbered weeks, so that the model can tell what the message is about
+- of the newest 200 entries: the number, the key, the kind, the times, the group numbers a time is for, and
+  whether the entry is cancelled
+- the other names of subjects and the numbered weeks
 
-It does not send questions, the texts, places and links of entries, or anything about people. GitHub handles what
-it gets under its own terms, and on a personal plan may train models on it unless the owner of the token
-turns that off in the Copilot settings. Copilot has no tools and no access to the server, and its answer can
-only become a change that the admin has to confirm. Without the token Jarvis connects to nothing but WhatsApp.
+The model needs these to tell what the message is about.
+
+Apart from what the message itself says, it does not send questions, the texts, places and links of entries, or
+anything about people. GitHub handles what it gets under its own terms, and on a personal plan may train models on
+it unless the owner of the token turns that off in the Copilot settings. Copilot has no tools and no access to the
+server, and its answer can only become a change that the admin has to confirm. Without the token Jarvis connects to
+nothing but WhatsApp.
 
 The scripts of a server ask GitHub for new versions. With `JARVIS_PING_URL` set, they also open that address
 every five minutes while the bot is connected, and send nothing in the request.
@@ -59,16 +62,18 @@ every five minutes while the bot is connected, and send nothing in the request.
 By default Jarvis keeps its state in the `data/` directory, which is the `jarvis-data` volume under
 Docker:
 
-- `wa-auth.db` is the WhatsApp session: the keys of the linked device, and the ids of the people and groups it
-  has exchanged keys with. It holds no messages. Whoever copies it can connect
-  as the bot's number, receive its messages and send messages as it, until the linked device is
-  removed in WhatsApp on the phone.
-- `jarvis.db` holds the app data: the information with its earlier versions and who wrote each one,
-  the owner and the admins, and the WhatsApp ids and phone numbers of the people who have written to Jarvis.
+- `wa-auth.db` is the WhatsApp session: the keys of the linked device, and the phone numbers and ids of people in
+  the chats and groups of the account, also of some who never wrote to Jarvis. It holds no messages. Whoever
+  copies it can connect as the bot's number, receive its messages and send messages as it, until the linked
+  device is removed in WhatsApp on the phone.
+- `jarvis.db` holds the information with its earlier versions; for each change its text, who saved it, in which
+  chat and when; the owner and the admins; the WhatsApp ids and phone numbers of the people who have written to
+  Jarvis; and the ids of the messages it handled recently. `jarvis reset all` deletes the information and its
+  changes, and keeps the rest.
 
 Neither file is encrypted at rest today. Anyone who can read the volume, a copy of it, an archive made by
-`scripts/backup.sh`, or the copies a server keeps in `/opt/jarvis/backups` can read both. Restrict access to the host and to the backups, and keep
-backups encrypted.
+`scripts/backup.sh`, or the copies a server keeps in `/opt/jarvis/backups` can read both. Restrict access to the
+host and to the backups, and keep backups encrypted.
 
 The settings live in `.env`. Never commit `.env` or `data/`; both are gitignored, and only `.env.example`,
 with no real values, is in the repository.
