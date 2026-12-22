@@ -42,7 +42,8 @@ export default {
     `${code('text: ...')}, ${code('url: Calendar = https://...')}, ${code('certainty: tentative')}, ${code('until: 22.01')}, ${code('points: 10')}.\n` +
     `A time can also be ${code('week 13-14')}, ${code('every fri 16:00-18:00')} or ${code('tbd')}. In a change, ${code('-')} removes a field, such as ${code('until: -')}. With ${code('was:')} the change is refused when the old value is not the one you think.\n` +
     `${code('alias atlas')} with ${code('to: new office')} gives the subject one more name.\n` +
-    `${code('jarvis list atlas')} shows the entries with their numbers, and ${code('update #12')} changes that one. ${code('jarvis undo')} takes back the last save.`,
+    `${code('jarvis list atlas')} shows the entries with their numbers, and ${code('update #12')} changes that one. ${code('jarvis undo')} takes back the last save.\n` +
+    'The owner can see who changed what.',
   scope: { admin: true },
   requires: ['kb'],
   run: (ctx) => {

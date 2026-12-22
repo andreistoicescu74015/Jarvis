@@ -6,6 +6,7 @@
   - [Asking](Using-Jarvis#asking)
   - [Roles](Using-Jarvis#roles)
   - [Commands](Using-Jarvis#for-everyone)
+  - [What the owner sees](Using-Jarvis#what-the-owner-sees)
 - [Recording information](Recording-information)
   - [In plain words](Recording-information#in-plain-words)
   - [The fixed form](Recording-information#the-fixed-form)

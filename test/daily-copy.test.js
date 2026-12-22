@@ -108,6 +108,7 @@ test('daily copy: the 15th takes the place of the oldest, and no other file is d
   day(15);
   await copy();
   assert.deepEqual(files(), [...names.slice(1), ...others].sort());
+  assert.equal(daily().last(), '2026-12-15');
 });
 
 test('daily copy: one from a clock that was ahead takes no place, and a clock that is behind deletes nothing', async (t) => {
@@ -118,6 +119,7 @@ test('daily copy: one from a clock that was ahead takes no place, and a clock th
   day(23);
   await daily().copy();
   assert.deepEqual(files(), [...good, 'jarvis-2099-05-05.db']);
+  assert.equal(daily().last(), '2026-12-23');
   clock.now = new Date(1970, 0, 2).getTime();
   await daily().copy();
   assert.deepEqual(files(), ['jarvis-1970-01-02.db', ...good, 'jarvis-2099-05-05.db']);
@@ -151,7 +153,9 @@ test('daily copy: one that fails deletes nothing, is logged once a day and is tr
 
 test('daily copy: a folder that cannot be written does not stop the bot', async (t) => {
   const { dir, daily, lines } = setup(t);
+  assert.equal(daily().last(), undefined); // no folder yet
   writeFileSync(dir, 'a file where the folder should be');
+  assert.equal(daily().last(), undefined);
   await daily().copy(); // a rejection here would end the process
   assert.match(lines[0], /\[error\] the daily copy failed/);
 });

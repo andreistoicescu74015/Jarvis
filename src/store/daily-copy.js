@@ -23,11 +23,22 @@ export function createDailyCopy({ store, dir, log, now = () => Date.now() }) {
   const unfinished = join(dir, 'unfinished.db');
   let failedOn = '';
 
+  /** The copies up to today, oldest first. One from a day when the clock was wrong and ahead does not count, and stays. */
+  const copies = () => readdirSync(dir).filter((name) => COPY.test(name) && name <= `jarvis-${dayOf(now())}.db`).sort();
+
+  /** The day of the newest copy, or undefined when there is none or the folder cannot be read. */
+  function last() {
+    try {
+      return copies().at(-1)?.slice('jarvis-'.length, -'.db'.length);
+    } catch {
+      return undefined;
+    }
+  }
+
   /** Make the copy of today, unless it is there. It never throws: the bot works without it. */
   async function copy() {
     const day = dayOf(now());
-    const today = `jarvis-${day}.db`;
-    const file = join(dir, today);
+    const file = join(dir, `jarvis-${day}.db`);
     if (existsSync(file)) return;
     try {
       mkdirSync(dir, { recursive: true });
@@ -38,9 +49,7 @@ export function createDailyCopy({ store, dir, log, now = () => Date.now() }) {
       } finally {
         rmSync(unfinished, { force: true }); // the bot needs the space on a disk that is full
       }
-      // One from a day when the clock was wrong and ahead does not count, and stays.
-      const copies = readdirSync(dir).filter((name) => COPY.test(name) && name <= today).sort();
-      for (const name of copies.slice(0, -KEPT)) rmSync(join(dir, name));
+      for (const name of copies().slice(0, -KEPT)) rmSync(join(dir, name));
       log.info('the daily copy is made', { file });
     } catch (err) {
       // It is tried again every hour, and one line a day is enough to notice.
@@ -55,5 +64,5 @@ export function createDailyCopy({ store, dir, log, now = () => Date.now() }) {
     setTimeout(start, HOUR_MS).unref();
   }
 
-  return { copy, start };
+  return { copy, start, last };
 }

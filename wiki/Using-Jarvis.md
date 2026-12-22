@@ -46,17 +46,19 @@ An admin keeps the role after changing the phone number, and whoever gets the ol
 | `jarvis save ...` | Adds or changes [information](Recording-information), in plain words or in the fixed form. |
 | `jarvis yes`, `jarvis no` | Saves or drops the change Jarvis has just shown you. |
 | `jarvis list`, `jarvis list <subject>` | Shows the newest entries, or those of one subject, with their numbers. Write a dash for a space: `jarvis list new-office`. |
-| `jarvis list #12` | Shows every version of one entry. |
+| `jarvis list #12` | Shows every version of one entry, and in a private chat who saved it. |
 | `jarvis undo` | Takes back the last saved message, whoever sent it. Sent again, it takes back the one before. |
 | `jarvis weeks ...` | [Numbers the weeks](Recording-information#numbered-weeks), or shows their dates. |
 | `jarvis status` | Counts the entries and the admins, and shows what is switched on and which version runs. |
-| `jarvis admin` | Lists the owner and the admins. |
+| `jarvis admin` | Lists the owner and the admins, in a private chat. |
 | `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |
 
 ## For the owner
 
 | Command | What it does |
 | --- | --- |
+| `jarvis status`, in a private chat | Starts with [what needs attention and what the others saved](#what-the-owner-sees). |
+| `jarvis status changes` | Shows what the others changed in the last 14 days, with the old and the new values. |
 | `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. |
 | `jarvis reset all` | Deletes all the information, then restarts. The WhatsApp session, the roles, and the ids and phone numbers of people stay. What was saved before the last [daily copy](Running-Jarvis#daily-copies) can be [brought back](Running-Jarvis#go-back-to-the-copy-of-a-day) for 14 days. |
 | `jarvis restart` | Restarts the bot. |
@@ -64,3 +66,18 @@ An admin keeps the role after changing the phone number, and whoever gets the ol
 | `jarvis logout` | Unlinks the WhatsApp device, then restarts and prints a new QR code. |
 
 A person is a mention or a phone number with its country code, such as `+40 712 345 678`.
+
+## What the owner sees
+
+Jarvis does not write to the owner by itself. When the owner sends `jarvis status` in a private chat, the answer starts with what needs attention:
+
+- an admin who was added at least 14 days ago and has never written to Jarvis, because the number may be wrong
+- an entry of today or the next three days that is not confirmed, which means that it was saved with `certainty: tentative`
+- no [daily copy](Running-Jarvis#daily-copies) from today or yesterday
+- plain words that do not work, with the reason
+
+Then comes who else saved something in the last 14 days, with the newest five saves. `jarvis status changes` shows every change with the old and the new values, the newest first, as many as fit in one message. The owner's own changes are in neither.
+
+When there is nothing to look at, the first words are "All is well." A bot that is off or not connected cannot answer, not even to `jarvis ping`.
+
+`jarvis admin` in a private chat also shows the owner since when each one is an admin and the day of the last save. After a change that should not have been made, `jarvis undo` takes back the last save, whoever made it, and `jarvis admin remove` takes the role away.

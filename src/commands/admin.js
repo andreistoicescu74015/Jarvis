@@ -1,5 +1,7 @@
 import { b, i, code, bullet, esc } from '../core/format.js';
 import { friendlyId } from '../core/people.js';
+import { dayOf } from '../kb/calendar.js';
+import { dayText } from '../kb/present.js';
 
 const USAGE = 'jarvis admin | admin add <@user|number> | admin remove <@user|number> | admin claim';
 
@@ -9,10 +11,19 @@ function named(ctx) {
   return raw ? ctx.resolveUser(raw) : '';
 }
 
+/** Since when somebody is an admin and when they saved last, so that the owner sees a role that nobody uses. */
+function useOf({ id, at, used }, { kb, resolveUser }) {
+  const day = (ms) => dayText(dayOf(ms), kb.cal());
+  const saved = kb.kb.lastSaves().filter((s) => resolveUser(s.by) === resolveUser(id)).map((s) => s.at);
+  return `${at ? `, since ${day(at)}` : ''}, ${saved.length ? `last save ${day(Math.max(...saved))}` : used ? 'no save' : 'never wrote to me'}`;
+}
+
 function list(ctx) {
   const all = ctx.admins.list();
-  const lines = all.map((a) => `${b(friendlyId(a.id))} ${code(esc(a.id))}${a.owner ? ` ${i('(owner)')}` : ''}`);
-  return [`${b('Admins')} ${i(`(${all.length})`)}`, bullet(lines)].join('\n');
+  const title = `${b('Admins')} ${i(`(${all.length})`)}`;
+  if (ctx.level !== 'private') return `${title}\nI show who they are only in a private chat.`;
+  const lines = all.map((a) => `${b(friendlyId(a.id))} ${code(esc(a.id))}${a.owner ? ` ${i('(owner)')}` : ctx.isOwner && ctx.kb ? useOf(a, ctx) : ''}`);
+  return [title, bullet(lines)].join('\n');
 }
 
 /**
@@ -29,7 +40,7 @@ export default {
     'An admin records and changes the information, in every chat. The owner can too, and is the only one who can add or remove admins, ' +
     'delete all the data, or stop, restart and log out Jarvis. ' +
     'Everyone else can ask questions.\n' +
-    `${code('jarvis admin')} shows the owner and the admins.\n` +
+    `${code('jarvis admin')} shows the owner and the admins in a private chat, and how many they are in a group. The owner also sees since when each one is an admin, and the last save.\n` +
     `${code('jarvis admin add @user')} makes someone an admin; a phone number with its country code works too.\n` +
     `${code('jarvis admin remove @user')} takes it away.\n` +
     `The owner is the ${code('JARVIS_OWNER')} setting. Without it, the first person to send ${code('jarvis admin claim')} in a private chat becomes the owner.`,

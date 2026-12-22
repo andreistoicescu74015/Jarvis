@@ -3,7 +3,7 @@ import { means, readQuestion, sameWord } from './asked.js';
 import { addDays, dayOf, weekDates, weekdayOf } from './calendar.js';
 import { fold } from './fold.js';
 import { isEverydayWord, KINDS, spelled } from './label.js';
-import { dayText, labeller, rangeText, slotText } from './present.js';
+import { dayText, excerpt, labeller, rangeText, slotText } from './present.js';
 import { languageOf, WORDS } from './words.js';
 
 /**
@@ -16,7 +16,6 @@ import { languageOf, WORDS } from './words.js';
 const SHOWN = 5; // entries in one answer; more than that no longer reads as an answer
 const SHOWN_OF_A_DAY = 10; // but a day or a week is asked about to see all of it
 const ASKED = 500; // characters of a question that are read
-const EXCERPT = 300; // characters of a text when the answer has more than one entry
 
 const wordsOf = (text) => fold(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
@@ -79,6 +78,9 @@ function isIn(slot, time, entry, { weeks, breaks }) {
   return !!s && s.from <= time.to && s.to >= time.from;
 }
 
+/** The entries with a time in the asked one, each with only those times. */
+export const during = (entries, time, cal) => entries.map((e) => ({ ...e, when: e.when?.filter((s) => isIn(s, time, e, cal)) })).filter((e) => e.when?.length);
+
 /** '101/1' concerns group 101, and the whole of 101 concerns '101/1'. */
 const concerns = (groups, asked) => !groups?.length || asked.some((a) => groups.some((g) => g === a || g.startsWith(`${a}/`) || a.startsWith(`${g}/`)));
 
@@ -104,6 +106,15 @@ function order(entry, from, { weeks, breaks }) {
   return starts.filter(Boolean).sort()[0] ?? '~';
 }
 
+/** The entries by their first time from `from` on. */
+export function byDay(entries, from, cal) {
+  const keys = new Map(entries.map((e) => [e, order(e, from, cal)]));
+  return [...entries].sort((x, y) => (keys.get(x) < keys.get(y) ? -1 : keys.get(x) > keys.get(y) ? 1 : x.lineage - y.lineage));
+}
+
+/** The entries that are still worth showing. */
+export const current = (kb, today) => kb.heads().filter((e) => !e.until || e.until >= today);
+
 /**
  * The entries that mention the words of a question. One that has them all is a match; failing that, one that
  * has a word in its name. A word that is only somewhere in a text proves little on its own.
@@ -120,8 +131,6 @@ function mentioning(entries, words, labelOf) {
   const full = scored.filter((s) => s.all);
   return (full.length ? full : scored.filter((s) => s.inName)).sort((x, y) => y.inName - x.inName).map((s) => s.entry);
 }
-
-const excerpt = (text) => (text.length > EXCERPT ? `${text.slice(0, EXCERPT).replace(/\s+\S*$/, '')} [...]` : text);
 
 function entryText(entry, cal, labelOf, alone) {
   const w = WORDS[cal.lang];
@@ -150,7 +159,7 @@ export function answer(question, kb, { today }) {
   const cal = { weeks, breaks, today, lang: languageOf(said) };
   const w = WORDS[cal.lang];
   const labelOf = labeller(kb);
-  const entries = kb.heads().filter((e) => !e.until || e.until >= today);
+  const entries = current(kb, today);
   const groupsInUse = new Set(entries.flatMap((e) => [...(e.groups ?? []), ...(e.when ?? []).flatMap((s) => s.groups ?? [])]));
   const asked = readQuestion(said, { today, names: namesOf(kb), kinds: kindsOf(entries), groups: groupsInUse });
   const { about, kinds, groups, deadlines } = asked;
@@ -205,7 +214,7 @@ export function answer(question, kb, { today }) {
 
   if (deadlines && (!named || found.some((e) => e.kind === 'deadline'))) found = found.filter((e) => e.kind === 'deadline');
   if (time) {
-    const then = found.map((e) => ({ ...e, when: e.when?.filter((s) => isIn(s, time, e, cal)) })).filter((e) => e.when?.length);
+    const then = during(found, time, cal);
     if (then.length) {
       found = then;
       byDate = true;
@@ -219,11 +228,7 @@ export function answer(question, kb, { today }) {
   } else if (found.some((e) => !isPast(e, cal))) found = found.filter((e) => !isPast(e, cal));
   if (!found.length) return named ? nothing(subject || kindNames) : undefined;
 
-  if (byDate) {
-    const from = time?.from ?? today;
-    const keys = new Map(found.map((e) => [e, order(e, from, cal)]));
-    found = [...found].sort((x, y) => (keys.get(x) < keys.get(y) ? -1 : keys.get(x) > keys.get(y) ? 1 : x.lineage - y.lineage));
-  }
+  if (byDate) found = byDay(found, time?.from ?? today, cal);
   const shown = time ? SHOWN_OF_A_DAY : SHOWN;
   const out = found.slice(0, shown).map((e) => entryText(e, cal, labelOf, found.length === 1));
   if (found.length > shown) out.push(i(w.some(shown, found.length)));

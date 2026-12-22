@@ -22,7 +22,25 @@ test('admins: the owner is an admin; an admin is not the owner', () => {
   assert.deepEqual([admins.isOwner('boss'), admins.isAdmin('boss')], [true, true]);
   assert.deepEqual([admins.isOwner('ana'), admins.isAdmin('ana')], [false, true]);
   assert.deepEqual([admins.isOwner('u'), admins.isAdmin('u'), admins.isAdmin('')], [false, false, false]);
-  assert.deepEqual(admins.list(), [{ id: 'boss', owner: true }, { id: 'ana', owner: false }]);
+  assert.deepEqual(admins.list().map(({ id, owner }) => [id, owner]), [['boss', true], ['ana', false]]);
+});
+
+test('admins: the list says since when, and who has never written', () => {
+  const store = createStore();
+  const account = (id) => ({ ana: 'ana@lid' })[id] ?? '';
+  const admins = createAdmins({ owner: 'boss', store, accountOf: account, now: () => 1000 });
+  for (const id of ['ana', 'dan', 'eva']) admins.add(id, 'boss');
+  const unused = () => createAdmins({ owner: 'boss', store }).list().filter((a) => !a.owner && !a.used).map((a) => a.id); // also after a restart
+  assert.deepEqual(admins.list().map((a) => a.at), [undefined, 1000, 1000, 1000]);
+  assert.deepEqual(unused(), ['ana', 'dan', 'eva']);
+  admins.wrote('ana'); // with an account that is known
+  admins.wrote('dan'); // and without
+  admins.wrote('guest');
+  assert.deepEqual(['ana', 'dan'].map((id) => store.scoped('admins').get(id)), [{ by: 'boss', at: 1000, account: 'ana@lid' }, { by: 'boss', at: 1000, used: true }]);
+  assert.deepEqual(unused(), ['eva']);
+  assert.equal(admins.add('eva', 'boss'), false); // typed again, and that is no message from eva
+  assert.deepEqual(unused(), ['eva']);
+  store.close();
 });
 
 test('admins: adding and removing', () => {

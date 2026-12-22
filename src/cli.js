@@ -21,7 +21,7 @@ const lifecycle = {
 };
 const adapter = createCliAdapter();
 const app = createApp(adapter, {
-  handle: createDispatcher(registry, { ...ownerFromEnv(process.env, { log }), store, log, lifecycle, ask: copilotFromEnv(process.env, log) }),
+  handle: createDispatcher(registry, { ...ownerFromEnv(process.env, { log }), store, log, lifecycle, ask: copilotFromEnv(process.env, log)?.ask }),
 });
 
 await app.start();

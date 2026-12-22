@@ -75,9 +75,12 @@ const lifecycle = {
   wipe: () => { log.warn('the owner requested a full data wipe'); wipeKeepingRoles(store); return quit(1); },
 };
 
+const copilot = copilotFromEnv(process.env, log);
+const copies = createDailyCopy({ store, dir: join(dirname(dbPath), 'backups'), log });
 // match is LID-aware so an owner or admin set by phone number matches a LID sender.
 const handle = createDispatcher(registry, {
-    ask: copilotFromEnv(process.env, log),
+    ask: copilot?.ask,
+    server: { lastCopy: copies.last, credits: copilot?.credits },
     ...ownerFromEnv(process.env, { normalize: toUserJid, log }),
     store,
     log,
@@ -121,7 +124,7 @@ process.on('SIGTERM', () => quit(0));
 process.on('uncaughtException', (err) => { log.error('uncaught exception', { error: err?.message ?? String(err) }); quit(1); });
 process.on('unhandledRejection', (reason) => { log.error('unhandled rejection', { error: reason?.message ?? String(reason) }); quit(1); });
 
-createDailyCopy({ store, dir: join(dirname(dbPath), 'backups'), log }).start();
+copies.start();
 
 log.info('Jarvis starting on WhatsApp - scan the QR on first run to pair.');
 await app.start();
