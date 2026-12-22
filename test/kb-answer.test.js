@@ -147,6 +147,8 @@ test('answer: a day or a week, by name and by number, in Romanian and in English
 test('answer: deadlines, links and free text', () => {
   const { ask, titles } = setup();
   assert.deepEqual(titles('what deadlines are there'), ['Delta: plan']);
+  assert.match(ask('what deadlines are there'), /\nDue: Sunday, 17 January 2027, 23:59\n/);
+  assert.match(ask('ce termene sunt'), /\nTermen: duminică, 17 ianuarie 2027, ora 23:59\n/);
   assert.match(ask('where are the shared files?'), /Shared files: https:\/\/example\.org\/shared_files\n/);
   assert.deepEqual(titles('what is in B30'), ['Atlas: meeting']);
 });

@@ -8,6 +8,7 @@ test('labelFor: the subject, then what it is about, as the admin wrote them', ()
     ['atlas', undefined, 'Atlas'],
     ['atlas/report-2', undefined, 'Atlas: report 2'],
     ['atlas/sedinta', undefined, 'Atlas: ședință'], // the usual words get their diacritics back
+    ['atlas/adeverinta', undefined, 'Atlas: adeverință'],
     ['atlas/sedinta-saptamanala', 'ședință săptămânală', 'Atlas: ședință săptămânală'],
     ['resurse-umane', 'Resurse Umane', 'Resurse Umane'],
     ['room', undefined, 'Room'],

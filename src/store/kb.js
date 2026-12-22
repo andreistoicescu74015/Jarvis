@@ -12,7 +12,7 @@ import { fold } from '../kb/fold.js';
 const ENTRIES = `
   SELECT e.lineage, e.version, e.key, e.kind, e.place AS "where", e.certainty, e.until, e.points,
     e.text, e.note, e.status, e.change, b.by, b.at,
-    (SELECT json_group_array(json_object('type', type, 'date', date, 'weekFrom', week_from,
+    (SELECT json_group_array(json_object('type', type, 'date', date, 'dateTo', date_to, 'weekFrom', week_from,
         'weekTo', week_to, 'weekday', weekday, 'start', start, 'end', end, 'groups', json(groups)) ORDER BY pos)
       FROM kb_entry_time WHERE entry = e.id) AS "when",
     (SELECT json_group_array(name ORDER BY pos) FROM kb_entry_group WHERE entry = e.id) AS groups,
@@ -97,8 +97,8 @@ export function createKb(db, { transaction, now }) {
     INSERT INTO kb_entry (batch, lineage, version, key, kind, place, certainty, until, points, text, note, status, change)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insTime = db.prepare(`
-    INSERT INTO kb_entry_time (entry, pos, type, date, week_from, week_to, weekday, start, end, groups)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    INSERT INTO kb_entry_time (entry, pos, type, date, date_to, week_from, week_to, weekday, start, end, groups)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insGroup = db.prepare('INSERT INTO kb_entry_group (entry, pos, name) VALUES (?, ?, ?)');
   const insLink = db.prepare('INSERT INTO kb_entry_link (entry, pos, label, url) VALUES (?, ?, ?, ?)');
 
@@ -171,6 +171,7 @@ export function createKb(db, { transaction, now }) {
         pos,
         s.type,
         s.date ?? null,
+        s.dateTo ?? null,
         s.weekFrom ?? null,
         s.weekTo ?? null,
         s.weekday ?? null,

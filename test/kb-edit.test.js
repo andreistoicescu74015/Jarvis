@@ -121,7 +121,7 @@ test('edit: a cancelled entry stays cancelled until it gets a new time, and the 
   }
   assert.match(preview('move #1\nwhen: 20.11 10:00'), /\n {3}no longer cancelled\n/);
   editor.confirm(ANA);
-  assert.equal(kb.head(1).status, 'active');
+  assert.deepEqual([kb.head(1).status, kb.head(1).note], ['active', undefined]); // the note said why it was cancelled
 });
 
 test('edit: a dash takes a field away in a change, and only there', () => {
@@ -158,6 +158,7 @@ test('present: the preview shows every field that will be saved, the year of eve
   for (const line of ['kind: rule', 'when: Thursday, 1 October 2026, 14:00 (past)', 'where: B1', 'for: 101', 'certainty: tentative', 'until: 20 November 2026', 'points: 5', 'text: t', 'note: n', 'url: L: https://example.org/x']) {
     assert.ok(shown.includes(`\n   ${line}\n`), line);
   }
+  assert.doesNotMatch(toPlain(previewText(editor.propose(ANA, 'add atlas/y\nwhen: 01.10 - 30.11'), cal, labeller(kb))), /past/); // it has begun
 });
 
 test('edit: the guard refuses a change based on an old value', () => {

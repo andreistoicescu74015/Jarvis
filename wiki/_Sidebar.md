@@ -8,6 +8,7 @@
   - [Commands](Using-Jarvis#for-everyone)
   - [What the owner sees](Using-Jarvis#what-the-owner-sees)
 - [Recording information](Recording-information)
+  - [What an entry is](Recording-information#what-an-entry-is)
   - [In plain words](Recording-information#in-plain-words)
   - [The fixed form](Recording-information#the-fixed-form)
 

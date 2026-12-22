@@ -48,6 +48,22 @@ test('parseSlot: the hours after a day', () => {
   for (const text of ['19.11 16:00-14:00', '19.11 14-14']) assert.deepEqual(error(text), { code: 'reversed-range' }, text);
 });
 
+test('parseSlot: several days, with the hours of each', () => {
+  for (const text of ['19.11 - 21.11', '19.11-21.11.2026', 'thu 19.11 - sat 21.11', '2026-11-19 - 2026-11-21', '19-21 noiembrie', '19 - 21 nov. 2026', '19 nov - 21 nov', 'joi, 19 noiembrie \u2013 s\u00e2mb\u0103t\u0103, 21 noiembrie']) {
+    assert.deepEqual(slot(text), at('2026-11-19', { dateTo: '2026-11-21' }), text);
+  }
+  assert.deepEqual(slot('19-21 nov 9-17 (101)'), at('2026-11-19', { dateTo: '2026-11-21', start: '09:00', end: '17:00', groups: ['101'] }));
+  assert.deepEqual(slot('30 dec - 2 jan'), at('2026-12-30', { dateTo: '2027-01-02' }));
+  assert.deepEqual(slot('28.12.2027 - 3 jan'), at('2027-12-28', { dateTo: '2028-01-03' })); // the first one after it
+  // The year can stand only at the end, and is that of both days, or of the last one.
+  for (const text of ['3-5 feb 2028', '3 feb - 5 feb 2028', '03.02 - 05.02.2028', 'thu 3 feb - 5 feb 2028']) assert.deepEqual(slot(text), at('2028-02-03', { dateTo: '2028-02-05' }), text);
+  assert.deepEqual(slot('28 dec - 3 jan 2029'), at('2028-12-28', { dateTo: '2029-01-03' }));
+  assert.deepEqual(slot('1 ian - 31 dec 2028'), at('2028-01-01', { dateTo: '2028-12-31' }));
+  for (const text of ['21.11 - 19.11', '19.11 - 19.11']) assert.deepEqual(error(text), { code: 'reversed-range' }, text);
+  assert.deepEqual(error('30.11 - 31.11'), { code: 'bad-date' });
+  assert.equal(error('19.11 - fri 21.11').code, 'weekday-mismatch');
+});
+
 test('parseSlot: teaching weeks', () => {
   for (const text of ['week 7', 'saptamana 7', 's\u0103pt\u0103m\u00e2na 7', 'sapt 7', 'Week 7-7']) {
     assert.deepEqual(slot(text), { type: 'week', weekFrom: 7, weekTo: 7 }, text);
@@ -133,6 +149,7 @@ test('formatSlot: canonical English text, which reads back to the same slot on a
     'thu 19.11.2026',
     'fri 20.11.2026 14:00',
     'fri 20.11.2026 14:00-16:00 (101, 102/1)',
+    'thu 19.11.2026 - sat 21.11.2026 09:00-17:00 (101)',
     'week 7',
     'week 13-14 (103)',
     'every fri',

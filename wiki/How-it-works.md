@@ -18,11 +18,15 @@ The information is kept as entries. An entry is one thing to know, such as a mee
 Jarvis compares the words of the question with the entries. It looks for:
 
 - a subject, by its name or one of its other names
-- the kind of thing, such as a meeting or a report; the usual ones have the same meaning in both languages, so "ședință" finds a meeting
-- a group number
-- a day, a week or a month, such as "tomorrow", "21 December", "Thursday", "week 13" or "in January"
+- the kind of thing, such as a meeting or a report, also when a verb says it, as in "when do we move"
+- a group number, or a place written the way it is saved
+- a day, a week or a month, such as "tomorrow", "21 December", "the 21st", "Thursday", "on Thursdays", "week 13" or "in January"
 
-It then shows the entries that fit, as they were written, with the day each one was saved. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing you asked, it says so before it shows anything else about the subject.
+The usual words of a school and an office mean the same in both languages: "ședință" finds a meeting, and "physics" finds `fizica`. A word with a small typing mistake, such as "metting", is read as the one it is close to.
+
+A message can hold several questions, and Jarvis answers the first four. When a sentence ends in a question mark, Jarvis takes the question from there, with what goes on after it, such as "and the picnic", and leaves out what is told around it.
+
+It then shows the entries that fit, as they were written, with the day each one was saved. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing or the place you asked about, or the entry does not say who or how much, it says so before it shows anything else about the subject.
 
 If it does not find something that is saved, ask with the name of the subject, or ask an admin to add another name for it.
 

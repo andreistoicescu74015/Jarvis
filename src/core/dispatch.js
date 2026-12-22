@@ -56,13 +56,15 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
   /** What an admin wrote in plain words, as statements. Nothing is saved by it. */
   async function draft(text) {
     const entries = kb.heads();
-    const system = instructions({ today: today(), weeks: kb.calendar().weeks, entries, aliases: kb.aliases() });
+    const calendar = kb.calendar();
+    const names = namesOf(kb);
+    const system = instructions({ today: today(), weeks: calendar.weeks, entries, aliases: kb.aliases() });
     // Asked again once when the answer cannot be read: the model does not answer the same way every time.
     for (let tries = 0; tries < 2; tries++) {
       const answer = await ask({ system, prompt: text, schema: DRAFT_SCHEMA });
       if (!answer) return { unreachable: true };
-      const read = draftToSource(answer, { today: today(), entries });
-      if (read) return { ...read, questions: [...read.questions, ...unclearTargets(text, read.source, { today: today(), entries, names: namesOf(kb), labelOf: labeller(kb) })] };
+      const read = draftToSource(answer, { today: today(), text, entries, names });
+      if (read) return { ...read, questions: [...read.questions, ...unclearTargets(text, read.source, { today: today(), entries, names, calendar, labelOf: labeller(kb) })] };
       log.warn('kb: the model gave statements that cannot be read');
     }
     return {};
