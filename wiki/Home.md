@@ -8,7 +8,7 @@ Jarvis: Orion: workshop
         updated on 22 December
 ```
 
-It repeats what the admins have saved and makes nothing up. When nothing is saved about something, it says so.
+It repeats what the admins have saved and makes nothing up. When nothing that is saved fits a question, it says so.
 
 ## What do you want to do?
 
@@ -19,8 +19,9 @@ It repeats what the admins have saved and makes nothing up. When nothing is save
 | write a change line by line | [The fixed form](Fixed-form) |
 | look up a command, or who can do what | [Commands](Commands) |
 | have a Jarvis for your own group | [Deploying](Deploying), for a server that is always on, or [Running Jarvis](Running-Jarvis), for your own computer |
+| look after one, as its owner | why it [does not answer](Running-Jarvis#the-bot-does-not-answer), how to [bring back what was deleted](Running-Jarvis#go-back-to-the-copy-of-a-day) and how to [remove it](Running-Jarvis#remove-it) |
 | know how it finds an answer and what it stores | [How it works](How-it-works) |
 
-To reach the Jarvis of your group, start a message there with `jarvis`. To write to it in private, open it from the list of members of the group.
+To reach the Jarvis of your group, start a message there with `jarvis`. To write to it in private, open it from the list of members of the group, and start with `jarvis` there too.
 
-Jarvis is not a service that you sign up for. Each group that has one runs it on a computer of its own, with a WhatsApp account of its own. Whoever runs it is its owner, and chooses the admins.
+Jarvis is not a service that you sign up for. Whoever wants one runs it on a computer of their own, with a second WhatsApp account for it. They are its owner, and choose the admins. One Jarvis can be in several WhatsApp groups, and [gives the same answers in all of them](How-it-works#one-set-of-data).

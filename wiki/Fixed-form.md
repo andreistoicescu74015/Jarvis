@@ -1,4 +1,4 @@
-In the fixed form you write a change line by line. It always works, also when nobody has switched on [plain words](Recording-information), and no language model reads it. `jarvis help form` shows it in the chat.
+In the fixed form you write a change line by line. It works also when nobody has switched on [plain words](Recording-information), and no language model reads it, unless a mistake makes Jarvis take it for plain words. `jarvis help form` shows it in the chat, and `jarvis ajutor form` shows it in Romanian.
 
 ```
 You:    jarvis save
@@ -20,17 +20,18 @@ Jarvis: Saved. I added Atlas: invoice: Wednesday, 20 January 2027, 12:00.
         jarvis undo takes back the last save, whoever made it.
 ```
 
+- All of it is one message. On a computer, Shift+Enter begins a new line, and Enter alone sends the message.
 - The first line under `jarvis save` says what to do and with what.
 - Each line under it is a field: its name, a colon and the value.
 - An empty line starts the next change, so one message can hold several.
 
-Nothing is saved until you answer `jarvis yes`, in the same chat and within 15 minutes. When one line is wrong, nothing is saved, and Jarvis says how to correct it.
+Nothing is saved until you answer `jarvis yes`, in the same chat and within 15 minutes. When one line is wrong, nothing is saved, and Jarvis says how to correct it. Then copy your message, correct it and send all of it again.
 
 ## Names and numbers
 
 A name has a subject and, after a slash, the thing: `Atlas/invoice`. The subject alone is a name too, such as `Parking`. Write it with its capitals and diacritics the first time, because the answers show it that way. After that `atlas/invoice` means the same, and so does `Atlas: invoice`, the way the answers write it.
 
-For something that is saved already, you can write its number instead, such as `#12`. `jarvis list atlas` shows the numbers. You need the number when two entries have the same name.
+For something that is saved already, you can write its number instead, such as `#12`, but not with `alias` and `link`. `jarvis list atlas` shows the numbers, with the names in small letters, without diacritics and with a dash for every space, such as `atlas/report-2`. You can write a name that way too. You need the number when two entries have the same name.
 
 ## What to do
 
@@ -43,9 +44,9 @@ For something that is saved already, you can write its number instead, such as `
 | `cancel #12` | It does not take place any more. The answers still show it, as cancelled. Write the reason in `note`. |
 | `retire #12` | Takes it out of the answers. |
 | `alias Atlas` | Gives a subject more names: `to: new office, building B`. |
-| `link Atlas` | Connects it to another subject: `to: Orion`. When nothing is left to show about one, Jarvis shows the other. |
+| `link Atlas` | Connects it to another subject: `to: Orion`. When nothing is saved about one any more, its name alone, as in `jarvis atlas`, shows the other. |
 
-`cancel` is for good. When only one day of something weekly falls out, write a note instead:
+`cancel` is for good. When something weekly does not take place on one day, write a note instead:
 
 ```
 You:    jarvis save
@@ -60,28 +61,33 @@ Jarvis: Change: Atlas: ședință (#1)
 
 The answers show the note until somebody changes it.
 
-A new `when` replaces all the old times, and a new `url` all the old links, so repeat those that stay. A new `when` for something cancelled brings it back.
+A new value takes the place of the old one. This goes for `when`, `url` and `note` too: a new `when` replaces all the old times, so repeat those that stay. A new `when` for something cancelled brings it back, and removes the note that said why it was cancelled.
 
 Only `jarvis undo` takes back an `alias` or a `link`, together with everything saved after it.
 
 ## The fields
 
-| Field | Example | |
+| Field | Example | What it is |
 | --- | --- | --- |
-| `when` | `20.01 12:00` | [How to write a time](#times). Repeat the line for several times. |
-| `where` | `Room 2` | |
-| `for` | `101, 102/1` | The numbered classes or teams it is meant for. `102/1` is a part of 102. Without this field it is for everybody. People without a number go in the name, such as `team leaders/meeting`. |
-| `kind` | `deadline` | For a last day. Questions about deadlines show only these. The others are `event`, `rule`, `link` and `info`, and Jarvis chooses between them when you write none. |
-| `certainty` | `tentative` | The answers say "not confirmed", until `certainty: confirmed`. |
+| `when` | `20.01 12:00` | [The time](#times), or the last moment of a deadline. Each separate day has its own `when` line. |
+| `where` | `Room 2` | The place. An entry has one. |
+| `for` | `101, 102/1` | The numbers of the classes or teams it is meant for. `102/1` is a part of 102. Without this field it is for everybody. People without a number go in the name, such as `team leaders/meeting`. |
+| `kind` | `deadline` | Write `deadline` for a last day, because questions about deadlines show only these. The others are `event`, `rule`, `link` and `info`. When you write none, Jarvis takes `event` for something with a time, `link` for an address alone, and `info` for the rest. |
+| `certainty` | `tentative` | The answers say NOT CONFIRMED, until you write `certainty: confirmed`. |
 | `until` | `22.01` | The last day on which it is shown. |
-| `points` | `10` | |
-| `text`, `note` | `Bring the plan.` | It can go on over the next lines, up to an empty one. A line in it that starts with the name of a field or with a word such as `add` needs a space in front. |
+| `points` | `10` | How many points a project or an exam is worth. |
+| `text` | `Bring the plan.` | Everything else that people have to know. |
+| `note` | `Not on 15 January.` | A remark, such as one day that is left out. The answers show it under the time. |
 | `url` | `Calendar = https://example.org/x` | A name and an address. Repeat the line for several links. |
-| `was` | `Room 2` | The time or the place that you think is saved now. If something else is, the change is refused. |
+| `was` | `Room 2` | The time, with its hours, or the place that you think is saved now. If something else is saved, Jarvis refuses the change. |
 
-`-` takes a field away in `update` and `fix`, such as `until: -`. It works for all but `when`, `kind` and `certainty`.
+The names of the fields are in English. The values can be in Romanian too, such as `when: în fiecare vineri 14:00` or `certainty: neconfirmat`.
 
-An `until` that has passed goes away when you update, move or fix the entry, and so does one that comes before a new time.
+A `text` or a `note` can go on over the next lines, up to an empty one. A line in it that starts with a field, such as `when:`, or with a word such as `add` needs a space in front.
+
+`-` takes a field away in `update` and `fix`, such as `until: -`. It works for all but `when`, `kind` and `certainty`, as long as a time, a text or a link is left.
+
+When you update, move or fix an entry, an `until` that has passed is removed, and so is one that comes before the new time.
 
 ## Times
 
@@ -95,9 +101,9 @@ An `until` that has passed goes away when you update, move or fix the entry, and
 | that it is not known yet | `tbd` |
 | a time for some groups only | `every thu 12:00-14:00 (101, 102/1)` |
 
+- Two separate days need two `when` lines. For every two weeks or every month, write a line for each date.
 - The names of days and months can be in English or in Romanian. A weekday that does not fit the date is refused.
 - An hour and a group can have the usual words around them, such as `20.01 from 14:00 to 16:00` or `20.01 la 14 (grupele 101 și 102)`.
 - Without a year, it is the date between 90 days ago and 275 days from now.
-- Something weekly is shown from the day it is saved until the day in `until`. When it starts later, say so in a note.
-- For every two weeks or every month, repeat `when` with each date.
-- An end after midnight goes in the text.
+- Something weekly has no first day. It is shown until the day in `until`, or for good without one. When it starts later, say so in a note.
+- When something ends after midnight, write only the start in `when`, and the end in `text`.
