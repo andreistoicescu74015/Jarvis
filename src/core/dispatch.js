@@ -246,7 +246,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     async function nothingFound() {
       if (known?.name === 'help') return runOne({ ...known, run: (ctx) => known.run({ ...ctx, args: [] }) }); // "help me", "ajutor te rog"
       if (known && isAllowed(known)) {
-        if (['yes', 'no'].includes(known.name) && isConsent(rest)) return runOne(known); // "da, e bine", and nothing waits
+        if (!waits && ['yes', 'no'].includes(known.name) && isConsent(rest)) return runOne(known); // "da, e bine", and nothing waits
         return say(
           `I did nothing, because I do not understand the words after ${code(`jarvis ${typed}`)}. ${code(`jarvis help ${known.name}`)} explains it.`,
           `Nu am făcut nimic, pentru că nu înțeleg cuvintele de după ${code(`jarvis ${typed}`)}. ${code(`jarvis ajutor ${known.name}`)} arată cum se folosește.`,

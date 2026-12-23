@@ -17,7 +17,7 @@ Your computer:
 - [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org) 24 or newer. If PowerShell says that it cannot run `npm`, because running scripts is disabled, allow it once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 - SSH access to the server with a key, which the next steps make
 
-To set up the key, run these once. The first makes a key: leave it out if you already have one in `~/.ssh/id_ed25519`, because it would replace that one. The second copies the key to the server. In place of `user@server.local` write your own user and the name of your server: a terminal on the server shows both in front of each command, such as `ana@minipc`, which makes `ana@minipc.local`. An address such as `ana@192.168.1.20` works too.
+To set up the key, run these once. The first makes a key: leave it out if you already have one in `~/.ssh/id_ed25519`, because it would replace that one. The second copies the key to the server. In place of `user@server.local` write your own user and the name of your server: a terminal on the server shows both in front of each command, such as `ana@office`, which makes `ana@office.local`. An address such as `ana@192.168.1.20` works too.
 
 ```sh
 ssh-keygen -t ed25519

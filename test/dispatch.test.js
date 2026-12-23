@@ -190,6 +190,18 @@ test('dispatch: while a change waits, whatever else the admin sends is followed 
   store.close();
 });
 
+test('dispatch: a question or a condition after "yes" saves nothing', async () => {
+  const store = createStore();
+  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store });
+  const say = async (text) => toPlain(await handle({ text: `jarvis ${text}`, sender: 'boss', level: 'group', chatId: 'g' }));
+  await say('save\nadd fizică/examen\nwhen: 25.01.2027 10:00');
+  for (const text of ['yes, where?', 'da, e bine?', 'da, unde?', 'nu, și unde e?']) assert.match(await say(text), /^(?:I did nothing|Nu am făcut nimic), .+\n\n(?:Your change|Schimbarea ta) .*(?:not saved yet|nu e salvată încă): /, text);
+  for (const text of ['da, fără oră', 'da, la nouă', 'yes where', 'da, dacă e sigur']) assert.match(await say(text), /^(?:Nothing is saved yet, because|Încă nu am salvat nimic, pentru că) /, text);
+  assert.equal(store.kb.heads().length, 0);
+  assert.match(await say('da, salveaz-o'), /^Salvat\. Am adăugat Fizică: examen: /);
+  store.close();
+});
+
 test('dispatch: "no" with anything after it drops the change that waits, and never saves another one', async () => {
   const store = createStore();
   const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store });

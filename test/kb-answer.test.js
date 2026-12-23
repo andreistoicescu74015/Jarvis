@@ -240,6 +240,9 @@ test('answer: what is every week says when it begins again after a break', () =>
   assert.match(ask('atlas thursday'), /^Nothing is saved about Atlas for 24 December\.[\s\S]+\nWhen: every Thursday, 10:00-12:00, next on 7 January 2027\n/); // the day that was asked about has none
   assert.match(ask('atlas meeting', '2026-12-17'), /\nWhen: every Thursday, 10:00-12:00\n/); // that day itself
   assert.match(ask('atlas meeting', '2027-01-01'), /\nWhen: every Thursday, 10:00-12:00\n/);
+  // Its note can leave out just that day, or say when it begins.
+  save('update atlas/meeting\nnote: not on 7 January');
+  assert.match(ask('when is the next atlas meeting?'), /\nWhen: every Thursday, 10:00-12:00\n/);
 });
 
 test('answer: a timetable is what takes place every week, from Monday on and by the hour', () => {

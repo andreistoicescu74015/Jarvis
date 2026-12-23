@@ -162,10 +162,10 @@ function entryText(entry, cal, labelOf, { alone, sure, time }) {
   const isOff = entry.status === 'cancelled';
   const state = isOff ? ` - ${w.cancelled}` : isPast(entry, cal) ? ` (${w.past})` : '';
   const out = [`${b(esc(labelOf(entry.key)))}${state}`];
-  /** The day that "every Thursday" begins again, when the next one is in a break. */
+  /** The day that "every Thursday" begins again, when the next one is in a break. A note can say that this day is left out too. */
   const next = (s) => {
     const day = s.type === 'weekly' && (!time || time.weekday) && !isOff && nextWeekly(s, cal.today, entry.until ?? addDays(cal.today, 365), cal.breaks);
-    return day && day > addDays(cal.today, 6) ? `, ${w.next} ${dayText(day, cal)}` : '';
+    return day && day > addDays(cal.today, 6) && !entry.note ? `, ${w.next} ${dayText(day, cal)}` : '';
   };
   if (entry.when) out.push(`${entry.kind === 'deadline' ? w.due : w.when}: ${entry.when.map((s) => `${slotText(s, cal)}${next(s)}`).join('; ')}`);
   if (entry.where) out.push(`${w.where}: ${esc(entry.where)}`);

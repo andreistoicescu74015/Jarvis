@@ -35,8 +35,8 @@ test('isSure: a word that asks how certain something is', () => {
 });
 
 test('isConsent: only words that agree', () => {
-  for (const text of ['', 'mersi', 'e bine', 'please', 'ok thanks', 'da']) assert.equal(isConsent(text), true, text);
-  for (const text of ['dar la ora 12', 'nu', 'the orion one', 'but not the first', 'doar prima', 'only that']) assert.equal(isConsent(text), false, text);
+  for (const text of ['', 'mersi', 'e bine', 'please', 'ok thanks', 'da', 'save it', 'salveaz-o', 'confirm', 'go ahead', 'așa e', "that's right", 'poți să salvezi', '👍']) assert.equal(isConsent(text), true, text);
+  for (const text of ['dar la ora 12', 'nu', 'the orion one', 'but not the first', 'doar prima', 'only that', 'fără oră', 'la nouă', 'dacă e sigur', 'where', 'correct it', 'corectează']) assert.equal(isConsent(text), false, text);
 });
 
 test('WORDS: both languages have every text', () => {

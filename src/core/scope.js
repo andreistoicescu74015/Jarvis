@@ -4,7 +4,6 @@
  * @typedef {Object} Scope
  * @property {boolean} [admin]  Require a Jarvis admin, in every chat (private chats included).
  * @property {boolean} [owner]  Require the owner: for what stops the bot, unlinks it or deletes its data.
- *
  */
 
 /**

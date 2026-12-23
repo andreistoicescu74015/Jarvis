@@ -199,8 +199,14 @@ export function smallTalkIn(text) {
   return has(THANKS) && !has(GREETINGS) && !has(BOT) ? 'thanks' : 'bot';
 }
 
-/** Whether the words after a "yes" only agree: "da, e bine", "yes please". */
-export const isConsent = (text) => isSmallTalk(text) && !/\b(?:nu|no|not|dar|insa|but|doar|numai|only|just)\b/.test(fold(text));
+/** What somebody can write after a "yes" who wants nothing else. Any other word may be a correction: "da, fără oră", "da, la nouă". */
+const AGREEING = setOf(
+  'yes yeah yep ok okay it its is s that thats this all looks fine good great right correct perfect exactly definitely absolutely sure please pls thanks thank thx you very much can save confirm confirmed go ahead do jarvis ' +
+    'da e este sunt asa asta o bine bun buna corect corecta exact sigur sigura desigur super foarte te rog mersi merci multumesc multumim multam mult gata poti sa salva salveaza salveaz salvezi salvati confirm confirma confirmat',
+);
+
+/** Whether the words after a "yes" only agree: "da, e bine", "yes please, save it". */
+export const isConsent = (text) => wordsOf(text).every((w) => AGREEING.has(w)) && !/\bcorrect (?:it|this|that)\b/.test(fold(text));
 
 /** The language a text shows more of, by the words in one of the two sets above; undefined when it shows none or both alike. */
 function shownIn(text, sets) {
