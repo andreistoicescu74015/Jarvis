@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { server } from '../scripts/server.js';
@@ -13,8 +14,11 @@ function commands(argv) {
     return capture ? '/tmp/tmp.x' : undefined;
   };
   const folder = mkdtempSync(join(tmpdir(), 'jarvis-'));
-  server(argv, { host: 'me@box', run, say: () => {}, backups: join(folder, 'backups') });
-  rmSync(folder, { recursive: true });
+  try {
+    server(argv, { host: 'me@box', run, say: () => {}, backups: join(folder, 'backups') });
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
   return ran;
 }
 
@@ -58,6 +62,22 @@ test('server: a setting is asked for on the server, and its name cannot be a com
   assert.equal(owner.split("'").length, 3);
   assert.doesNotMatch(line, /country code/);
   for (const name of [undefined, '', 'lower', 'A=1', 'A; reboot', "A'"]) assert.throws(() => commands(['set', name]), /Usage: npm run server set <name>/, name);
+});
+
+test('server: the owner is stored as a number or as the id of an account, and nothing else is', { skip: process.platform === 'win32' }, (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'jarvis-'));
+  t.after(() => rmSync(cwd, { recursive: true }));
+  writeFileSync(join(cwd, 'update.sh'), '#!/bin/sh\n', { mode: 0o755 });
+  const script = commands(['set', 'JARVIS_OWNER'])[0].split("'")[1].replace('/opt/jarvis', '.');
+  const stored = (typed) => {
+    writeFileSync(join(cwd, '.env'), 'JARVIS_OWNER=before\n');
+    spawnSync('bash', ['-c', script], { cwd, input: `${typed}\n` });
+    return readFileSync(join(cwd, '.env'), 'utf8').trim().replace('JARVIS_OWNER=', '');
+  };
+  for (const typed of ['+40 712 345 678', '0040712345678', '40712345678@s.whatsapp.net']) assert.equal(stored(typed), '40712345678', typed);
+  for (const typed of ['184729301847562@lid', '1847 2930 1847562 @lid', '184729301847562@lid, my 2nd phone', 'You are *184729301847562* - id `184729301847562@lid`.']) assert.equal(stored(typed), '184729301847562@lid', typed);
+  for (const typed of ['0712345678', 'my number', 'abc@lid', '184729301847562:12@lid', 'You are *+40712345678* - id `40712345678@s.whatsapp.net`.']) assert.equal(stored(typed), 'before', typed);
+  assert.equal(stored(''), '');
 });
 
 test('server: says what is missing before it runs anything', () => {

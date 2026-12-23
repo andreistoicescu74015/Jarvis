@@ -53,11 +53,12 @@ esac
 resume
 running || { echo "jarvis is stopped"; exit 0; }
 
-# A monitor outside the house tells the owner when these calls stop, whatever the reason.
-ping=$(sed -n 's/^JARVIS_PING_URL=//p' .env)
+# A monitor outside the house tells the owner when these calls stop, whatever the reason. An address with a
+# character such as & is stored in quotes.
+ping=$(sed -n 's/^JARVIS_PING_URL=//p' .env | tr -d "'")
 if [ -n "$ping" ] && [ "$(health)" = healthy ]; then curl -fsS -m 10 -o /dev/null "$ping" || true; fi
 
-docker pull -q "$follow" >/dev/null
+docker pull -q "$follow" >/dev/null || { echo "running $(commit $RUN), $(health); could not look for a newer image"; exit 1; }
 # The versions that no tag names any more are deleted: the old ones, and the ones that did not work.
 docker image prune -f --filter "label=org.opencontainers.image.source=$SOURCE" >/dev/null
 # So is what a copy that was cut off left behind.
@@ -99,12 +100,12 @@ if [ "$(id $RUN)" = "$(cat .rejected 2>/dev/null)" ]; then
     sleep 5
   done
   # Back to the old image, with the data as it was: an older version may not read a newer database.
+  docker compose logs --tail 50 >&2 # first, because `npm run server status` shows only the last lines
   echo "the new image is $(health) after $WAIT_S s; going back" >&2
-  docker compose logs --tail 50 >&2
   before=$(find backups -name '*.tar.gz' | sort | tail -1)
   pause
   docker tag $OLD $RUN
-  ./restore.sh "$before" >/dev/null
+  GOING_BACK=1 ./restore.sh "$before" >/dev/null
   exit 1 # the trap starts the old image
 fi
 

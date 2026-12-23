@@ -14,7 +14,14 @@ if ! files=$(tar tzf - <"$archive") || ! echo "$files" | grep -qx ./jarvis.db; t
   echo "$archive is not a backup of Jarvis" >&2
   exit 1
 fi
-echo "The data until now is in $("$(dirname "$0")/backup.sh")"
+# Nothing is replaced without a copy of it, except by an update that goes back (GOING_BACK): its bot has to run
+# again, also on a full disk.
+if saved=$("$(dirname "$0")/backup.sh"); then
+  echo "The data until now is in $saved"
+elif [ -z "${GOING_BACK:-}" ]; then
+  echo "The data until now could not be copied, so nothing was replaced" >&2
+  exit 1
+fi
 docker compose run --rm -T --no-deps --user 0 --entrypoint sh jarvis \
   -c 'find /app/data -mindepth 1 -delete && tar xzf - -C /app/data' <"$archive"
 echo "Restored $archive"

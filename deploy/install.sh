@@ -41,6 +41,13 @@ REPO
   apt-get -o DPkg::Lock::Timeout=300 update -qq
   apt-get -o DPkg::Lock::Timeout=300 install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
+if [[ $(command -v docker) == */snap/bin/* ]]; then
+  echo "Docker is installed here as a snap, which cannot read $DIR. If you do not need its containers, remove it (sudo snap remove docker) and run this again." >&2
+  exit 1
+elif ! docker compose version >/dev/null 2>&1; then
+  echo "Docker is installed here without Compose. Add it (for the Docker of Ubuntu: sudo apt install docker-compose-v2) and run this again." >&2
+  exit 1
+fi
 
 # Everything is downloaded before anything is created, so a download that fails changes nothing.
 tmp=$(mktemp -d)
