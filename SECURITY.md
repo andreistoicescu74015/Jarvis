@@ -46,8 +46,8 @@ With `COPILOT_GITHUB_TOKEN` set, it also connects to GitHub Copilot, when an adm
 words after `jarvis save`. It then sends:
 
 - the text of that message
-- of the newest 200 entries: the number, the key, the kind, the times, the group numbers a time is for, and
-  whether the entry is cancelled
+- of at most 200 entries (when there are more, the oldest that are over are left out first): the number, the key,
+  the kind, the times, the group numbers a time is for, and whether the entry is cancelled
 - the other names of subjects and the numbered weeks
 
 The model needs these to tell what the message is about.

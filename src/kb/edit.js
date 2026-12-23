@@ -36,7 +36,8 @@ function guardHolds(was, entry) {
   const written = (slot, whose) => formatSlot(whose ? slot : { ...slot, groups: undefined });
   const holds = (s) => (entry.when ?? []).some((t) => written(t, s.groups) === written(s, s.groups));
   if (was.when && !was.when.every(holds)) return false;
-  if (was.where && !fold(entry.where).includes(fold(was.where))) return false;
+  const words = (text) => ` ${fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `; // "Room 2" is not in "Room 22"
+  if (was.where && !words(entry.where).includes(words(was.where))) return false;
   return true;
 }
 
@@ -52,9 +53,10 @@ function kindOf({ kind, when, urls, text }) {
  *
  * @param {import('./types.js').Op[]} ops
  * @param {ReturnType<import('../store/kb.js').createKb>} kb
+ * @param {string} today
  * @returns {{ steps: object[], problems: object[] }}
  */
-export function planOps(ops, kb) {
+export function planOps(ops, kb, today) {
   const steps = [];
   const problems = [];
   const labels = new Map(); // the keys this message creates, with their labels
@@ -62,6 +64,7 @@ export function planOps(ops, kb) {
   const named = new Map(kb.aliases().map((a) => [fold(a.form), a.key])); // folded form -> key, with the ones this message adds
   const keyOf = (key) => canonicalKey(key, kb, named);
   const missing = (key) => !kb.node(key) && !labels.has(key);
+  const { weeks } = kb.calendar();
 
   for (const op of ops) {
     const problem = (code, details = {}) => problems.push({ code, line: op.line, ...details });
@@ -117,7 +120,9 @@ export function planOps(ops, kb) {
       const key = keyOf(op.target.key);
       const found = kb.heads({ keys: [key] });
       if (found.length !== 1) {
-        problem(found.length ? 'ambiguous-entry' : 'no-entry', { key, entries: found });
+        const [subject] = key.split('/');
+        const isKnown = kb.heads().some((e) => e.key.split('/')[0] === subject);
+        problem(found.length ? 'ambiguous-entry' : 'no-entry', { key, entries: found, ...(isKnown && { subject }) });
         continue;
       }
       before = found[0];
@@ -134,7 +139,12 @@ export function planOps(ops, kb) {
     // A cancelled entry stays cancelled when only its text is corrected; a new time puts it back.
     const status = { cancel: 'cancelled', retire: 'retired' }[op.verb] ?? (op.fields.when ? 'active' : before.status);
     const isBack = before.status === 'cancelled' && status === 'active'; // and its note said why it was cancelled
-    const after = Object.fromEntries(Object.entries({ ...fieldsOf(before), ...(isBack && { note: null }), ...op.fields }).filter(([, value]) => value !== null));
+    // The last day would hide the change, when it has passed or when a new time can be after it.
+    const isNew = (s) => !before.when?.some((t) => formatSlot(t) === formatSlot(s));
+    const lastOf = (s) => s.dateTo ?? s.date ?? weekDates(s.weekTo, weeks)?.to;
+    const isLater = (s) => (lastOf(s) ? lastOf(s) > before.until : s.type !== 'weekly'); // a week without dates can be any
+    const isHidden = (before.until < today && op.verb !== 'cancel' && op.verb !== 'retire') || op.fields.when?.some((s) => isNew(s) && isLater(s));
+    const after = Object.fromEntries(Object.entries({ ...fieldsOf(before), ...(isBack && { note: null }), ...(isHidden && { until: null }), ...op.fields }).filter(([, value]) => value !== null));
     if (!after.when && !after.text && !after.urls) {
       problem('nothing-left', { lineage: before.lineage });
       continue;
@@ -202,7 +212,7 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now() }) {
     return keep(who, source, () => {
       const { ops, errors } = parseStatements(source, { today: today() });
       if (errors.length) return { problems: errors };
-      const { steps, problems } = planOps(ops, kb);
+      const { steps, problems } = planOps(ops, kb, today());
       return { steps, problems: problems.length || steps.length ? problems : [{ code: 'empty' }] };
     });
   }

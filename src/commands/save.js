@@ -1,5 +1,5 @@
 import { b, bullet, code, esc, mono } from '../core/format.js';
-import { isStatement } from '../kb/draft.js';
+import { isLikeStatement, isStatement } from '../kb/draft.js';
 import { previewText, problemsText } from '../kb/present.js';
 
 /** Text for a monospace block, where only the backtick is markup. What else `esc` adds would end up in the copy. */
@@ -50,14 +50,18 @@ export default {
   requires: ['kb'],
   run: (ctx) => {
     const { editor, cal, labelOf } = ctx.kb;
-    // A change that was shown to be corrected comes back inside its block, or with the block around it.
-    const text = /```([\s\S]+?)```/.exec(ctx.rest)?.[1].trim() ?? ctx.rest;
+    // A change that was shown to be corrected comes back inside its block, or with the block around it. What is copied
+    // from the history has the invisible characters that `esc` put there.
+    const rest = ctx.rest.replaceAll('\u200b', '');
+    const text = /```([\s\S]+?)```/.exec(rest)?.[1].trim() ?? rest;
     if (!text) return `Write what is new or what changed after ${code('jarvis save')}. ${HOW}.`;
-    if (!isStatement(text)) {
-      if (ctx.kb.draft) return fromPlainWords(ctx, text);
-      return `Plain words are not switched on here. Write it in the fixed form: ${HOW}.`;
-    }
+    const isPlain = !isStatement(text);
+    if (isPlain && ctx.kb.draft) return fromPlainWords(ctx, text);
+    // Without a model it can also be a statement with a slip in it. An ordinary sentence would only get a list of errors.
+    const notRead = isPlain ? `Plain words are not switched on here. Write it in the fixed form: ${HOW}.` : '';
+    if (isPlain && !isLikeStatement(text)) return notRead;
     const plan = editor.propose(text);
-    return plan.problems ? problemsText(plan.problems, cal()) : previewText(plan, cal(), labelOf);
+    if (!plan.problems) return previewText(plan, cal(), labelOf);
+    return `${notRead}\n${problemsText(plan.problems, cal())}`.trim();
   },
 };

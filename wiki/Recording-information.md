@@ -30,7 +30,7 @@ Write what is new or what changed after `jarvis save`, in English or in Romanian
 - `jarvis save The Atlas meeting moves to Friday 15 January at 14:00, in Room 2. Bring the plan.`
 - `jarvis save Nou: prezentarea firmei e joi, 21 ianuarie, 10:00-12:00, în Amfiteatrul B. Veniți cu cinci minute mai devreme.`
 
-After a few seconds Jarvis shows what it understood. Read it, then answer `jarvis yes` to save it or `jarvis no` to drop it. When it asks something, send the message again with the answer. Under the preview it repeats the change in the [fixed form](#the-fixed-form), so that you can correct one line and send it back.
+After a few seconds Jarvis shows what it understood. Read it, then answer `jarvis yes` to save it or `jarvis no` to drop it. If it asks something and what it shows is right, `jarvis yes` saves it; otherwise send the message again with the answer. Under the preview it repeats the change in the [fixed form](#the-fixed-form), so that you can correct one line and send it back.
 
 This works only if the owner has [set it up](Running-Jarvis#plain-language-for-admins); the fixed form always works.
 
@@ -84,7 +84,7 @@ Jarvis itself checks the result, always in the same way, and asks when:
 - the old text stays and may no longer be true, for example because the new one has other numbers
 - a new text leaves out an e-mail address or a link that the old one has
 
-It does not compare the hours with the message, nor a day that comes from "Friday" or "tomorrow". In the preview look at those, at the name and the number, and at `was`, which shows what would be replaced. After that nothing depends on the model: `jarvis yes` saves exactly what was shown, `jarvis undo` takes it back, and questions are answered without a model.
+The questions do not catch everything, and the hours are never compared. In the preview compare the name, the number, every day, the hours and the place with your message, and look at `was`, which shows what would be replaced. After that nothing depends on the model: `jarvis yes` saves exactly what was shown, `jarvis undo` takes it back, and questions are answered without a model.
 
 ## The fixed form
 
@@ -146,7 +146,7 @@ Every two weeks and every month have no form of their own: give the dates, one `
 
 ### Numbered weeks
 
-Jarvis counts the weeks from a Monday you choose and skips the breaks. It needs the first Monday, the number of weeks and the breaks, if there are any.
+Jarvis counts the weeks from a Monday you choose and skips those whose days from Monday to Friday are all free. It needs the first Monday, the number of weeks and the breaks, if there are any.
 
 ```
 jarvis weeks 05.10.2026 14 21.12-03.01

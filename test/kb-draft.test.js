@@ -133,6 +133,7 @@ test('draft: a time that says too little or too much is put right', () => {
   const rule = { lineage: 1, key: 'gym', kind: 'rule', text: 'The gym is on the ground floor.' };
   assert.equal(read([change({ verb: 'add', target: 'gym', kind: 'rule', when: [slot({ type: 'tbd' })], text: 'Bring a towel.' })]).source, 'add gym\nkind: rule\ntext: Bring a towel.');
   assert.equal(changed([rule], { when: [slot({ type: 'weekly', weekday: 6, start: '09:00', end: '13:00' })] }), 'text: The gym is on the ground floor.\n  every Saturday, 09:00-13:00'); // opening hours
+  assert.equal(changed([{ ...rule, kind: 'info' }], { when: [slot({ type: 'weekly', weekday: 6, start: '09:00', end: '13:00' })] }), 'when: every sat 09:00-13:00');
 });
 
 test('draft: a time can last several days', () => {
@@ -272,7 +273,7 @@ test('draft: a value that is none, or that would read as something else, refuses
 });
 
 // Whatever the model writes, one change is at most one statement with the verb it names: a value cannot add another.
-test('draft: no text in a draft can become a statement of its own', () => {
+test('draft: no text in a draft can become a statement of its own', async () => {
   const nasty = fc.array(fc.constantFrom('add x/y', 'retire #1', 'text: a', 'to: b', '\n', '\n\n', '\r', '\u2028', ' ', 'a', '"', '= https://example.org', ',', '#1', '*when*: tbd'), { maxLength: 6 }).map((p) => p.join(''));
   const maybe = (a) => fc.option(a, { nil: null });
   const one = fc.record({
@@ -295,7 +296,7 @@ test('draft: no text in a draft can become a statement of its own', () => {
   const isAgain = (c, n, all) => isEdit(c) && all.slice(0, n).some((d) => isEdit(d) && d.target.trim() === c.target.trim());
   const verbs = (list) => list.map(({ verb }) => verb.replace(/update|fix/, 'move'));
   let accepted = 0;
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(one, { minLength: 1, maxLength: 3 }), (changes) => {
       const out = read(changes);
       if (!out) return;
@@ -320,6 +321,17 @@ test('instructions: say which day it is, the numbered weeks and the entries, but
   assert.match(text, /\n#12 atlas\/meeting \(event, cancelled\): tue 22\.12\.2026 14:00$/);
   assert.doesNotMatch(text, /SECRET/);
   assert.match(instructions({ today, weeks: [], entries: [], aliases: [] }), /The weeks are not numbered\.\nEntries:\n\(none yet\)$/);
+});
+
+test('instructions: when there are too many entries, the oldest that have passed are left out first', () => {
+  const entry = (lineage, fields) => ({ lineage, key: `thing-${lineage}`, kind: 'event', status: 'active', ...fields });
+  const shown = (entries) => [...instructions({ today, weeks: buildWeeks('2026-10-05', 1, []), entries, aliases: [] }).matchAll(/^#(\d+) /gm)].map((m) => Number(m[1]));
+  const old = [entry(1), entry(2, { when: [{ type: 'weekly', weekday: 5 }] }), entry(3, { until: '2026-12-17' }), entry(4, { when: [{ type: 'week', weekFrom: 1, weekTo: 1 }] })];
+  const many = (date) => Array.from({ length: 200 }, (_, n) => entry(n + 5, { when: [{ type: 'at', date }] }));
+  const from = (first) => Array.from({ length: 205 - first }, (_, n) => n + first);
+  assert.deepEqual(shown([...old, ...many('2026-12-17')]), [1, 2, ...from(7)]);
+  assert.deepEqual(shown([...old, ...many('2026-12-18')]), from(5)); // too few have passed, so the newest stay
+  assert.deepEqual(shown([...old, ...many('2026-12-17')].slice(-200)), from(5)); // there is room for all
 });
 
 test('unclearTargets: asks when the message could mean another entry, and only then', () => {
@@ -375,22 +387,88 @@ test('unclearTargets: one of several times that a change leaves out is asked abo
   ]) assert.deepEqual(ask(text, source), asked ? [asked] : [], text);
 });
 
+test('unclearTargets: a day that is not in the message is asked about', () => {
+  const entries = [
+    { lineage: 1, key: 'atlas/meeting', kind: 'event', when: [{ type: 'weekly', weekday: 5 }] },
+    { lineage: 2, key: 'algebra/examen', kind: 'event', when: [{ type: 'at', date: '2027-01-20' }] },
+    { lineage: 3, key: 'fair', kind: 'event', when: [{ type: 'at', date: '2027-02-26', dateTo: '2027-02-28' }] },
+  ];
+  const names = ['atlas', 'algebra', 'fair'].map((key) => ({ form: key, key, exact: false }));
+  const calendar = { weeks: buildWeeks('2026-10-05', 14, [{ from: '2026-12-21', to: '2027-01-03' }]), breaks: [] };
+  const ask = (text, source) => unclearTargets(text, source, { today, entries, names, calendar, labelOf: (key) => key });
+  const wrong = (day) => `Is ${day} right? Your message does not name it.`;
+  for (const [text, source, asked] of [
+    ['new: the camp, 8-12 February', 'add camp\nwhen: 08.02 - 12.02'],
+    ['new: the camp, 8-12 February', 'add camp\nwhen: 09.02 - 13.02', wrong('Tuesday, 9 February 2027')],
+    ['new: the camp, 8-12 February', 'add camp\nwhen: 08.02 - 21.02', wrong('Sunday, 21 February 2027')],
+    ['new: the camp, 18 January to 5 February', 'add camp\nwhen: 18.01 - 15.02', wrong('Monday, 15 February 2027')],
+    ['nou: lift, 12 ianuarie. algebra se muta pe 14 ianuarie, 14:00-15:00', 'add lift\nwhen: 12.01\n\nmove #2\nwhen: 15.01 14:00-15:00', wrong('Friday, 15 January 2027')], // 15 is an hour
+    ['nou: lift, 12 ianuarie. algebra se muta vieri', 'add lift\nwhen: 12.01\n\nmove #2\nwhen: 25.12'],
+    ['algebra din 20 ianuarie se muta maine', 'move #2\nwhen: 19.12'],
+    ['algebra se muta pe 21 ianuarie', 'move #2\nwhen: 22.01', 'Is the date right? Your message names 21 January 2027.'], // one question about it
+    ['algebra din 20 ianuarie tine si a doua zi', 'move #2\nwhen: 20.01 - 21.01', wrong('Thursday, 21 January 2027')],
+    ['the fair of 26 February opens at 9', 'move #3\nwhen: 26.02 - 28.02 09:00'],
+    ['algebra in week 13', 'move #2\nwhen: week 13'],
+    ['algebra in week 13', 'move #2\nwhen: week 12', wrong('week 12 (4-10 January 2027)')],
+    ['algebra in saptamana 11-17 ianuarie', 'move #2\nwhen: week 13'],
+    ['new: yoga is at 18', 'add yoga\nwhen: every wed 18:00', 'Which day is it? Your message does not name one.'],
+    ['new: yoga mon and wed at 18', 'add yoga\nwhen: every mon 18:00\nwhen: every wed 18:00'],
+    ['new: yoga from Monday to Wednesday at 18', 'add yoga\nwhen: every mon 18:00\nwhen: every tue 18:00\nwhen: every wed 18:00'],
+    ['new: yoga every morning at 7', `add yoga\n${['mon', 'tue', 'wed', 'thu', 'fri'].map((day) => `when: every ${day} 07:00`).join('\n')}`],
+    ['new: yoga every Monday at 18', 'add yoga\nwhen: every tue 18:00', 'Is the day right? Your message names Monday.'],
+    ['new: yoga daily at 7, not on Sunday', `add yoga\n${['mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((day) => `when: every ${day} 07:00`).join('\n')}`],
+    ['the atlas meeting is at 9', 'move #1\nwhen: every fri 09:00'],
+    ['the atlas meeting of friday moves, from now on it is on tuesdays', 'move #1\nwhen: every tue 09:00'],
+    // a numbered week in every way of writing it, and the last one of several
+    ['algebra in saptamanile 13-14', 'move #2\nwhen: week 13-14'],
+    ['algebra in saptamanile 13-14', 'move #2\nwhen: week 12-14', wrong('weeks 12-14 (4-24 January 2027)')],
+    ['algebra in saptamana 12-13', 'move #2\nwhen: week 12-14', wrong('weeks 12-14 (4-24 January 2027)')],
+    ['algebra in săpt. 13', 'move #2\nwhen: week 12', wrong('week 12 (4-10 January 2027)')],
+    ['algebra in a 13-a săptămână', 'move #2\nwhen: week 12', wrong('week 12 (4-10 January 2027)')],
+    ['algebra in the 13th week', 'move #2\nwhen: week 12', wrong('week 12 (4-10 January 2027)')],
+    ['nou: colocviu in saptamanile 12 si 14', 'add colocviu\nwhen: week 12\nwhen: week 13', wrong('week 13 (11-17 January 2027)')],
+    // "weekly" does not say on which day
+    ['new: weekly book club at 18:30', 'add book club\nwhen: every wed 18:30', 'Which day is it? Your message does not name one.'],
+    ['nou: cenaclu in fiecare saptamana, la 18:00', 'add cenaclu\nwhen: every wed 18:00', 'Which day is it? Your message does not name one.'],
+    ['nou: yoga in weekend, la 10:00', 'add yoga\nwhen: every sat 10:00\nwhen: every sun 10:00'],
+    // short names of the days
+    ['nou: chitară, Ma și J, 18:00-19:30', 'add chitară\nwhen: every tue 18:00-19:30\nwhen: every thu 18:00-19:30'],
+    ['new: stand-up, Mon-Thu at 9:15', `add stand-up\n${['mon', 'tue', 'wed', 'thu'].map((day) => `when: every ${day} 09:15`).join('\n')}`],
+    ['new: guitar, Weds 18:00-19:30', 'add guitar\nwhen: every wed 18:00-19:30'],
+    ['nou: consultatii mierc. 12:00-13:00', 'add consultatii\nwhen: every wed 12:00-13:00'],
+    ['nou: yoga la 18:00, in Sala D', 'add yoga\nwhen: every wed 18:00\nwhere: Sala D', 'Which day is it? Your message does not name one.'],
+    // March is no Tuesday, a month no Monday, and a day named twice is one
+    ['nou: tabara, 8-12 martie', 'add tabara\nwhen: 09.03 - 12.03', wrong('Tuesday, 9 March 2027')],
+    ['nou: inot, joia la 17:00, 100 de lei pe lună', 'add inot\nwhen: every fri 17:00', 'Is the day right? Your message names Thursday.'],
+    ['atlas se muta joi: de acum e in fiecare joi, la 18:00', 'move #1\nwhen: every wed 18:00', 'Is the day right? Your message names Thursday.'],
+    ['nou: cenaclu săptămânal din 4 martie, la 18:00', 'add cenaclu\nwhen: every thu 18:00'],
+    // the number of a room is no day of the month
+    ['new: Room 1 is closed in February', 'add room 1\nwhen: 01.02 - 28.02'],
+  ]) assert.deepEqual(ask(text, source), asked ? [asked] : [], `${text} | ${source}`);
+});
+
 test('unclearTargets: an address that a new text leaves out is asked about', () => {
-  const entries = [{ lineage: 1, key: 'support', kind: 'info', text: 'Write to help@example.org or call 214.' }];
-  const names = [{ form: 'support', key: 'support', exact: false }];
-  const ask = (source) => unclearTargets('support has a new number', source, { today, entries, names, calendar: { weeks: [], breaks: [] }, labelOf: (key) => key });
+  const entries = [
+    { lineage: 1, key: 'support', kind: 'info', text: 'Write to help@example.org or call 214.' },
+    { lineage: 2, key: 'badges', kind: 'info', text: 'Write to it@example.org. The form is at https://example.org/f.' },
+    { lineage: 3, key: 'lift', kind: 'info' },
+  ];
+  const names = entries.map(({ key }) => ({ form: key, key, exact: false }));
+  const ask = (source) => unclearTargets('new numbers for support, badges and lift', source, { today, entries, names, calendar: { weeks: [], breaks: [] }, labelOf: (key) => key });
   assert.deepEqual(ask('update #1\ntext: Call 230.'), ['Should help@example.org go from support (#1)? The new text does not have it.']);
+  assert.deepEqual(ask('update #2\ntext: The form: https://example.org/f'), ['Should it@example.org go from badges (#2)? The new text does not have it.']);
+  assert.deepEqual(ask('update #3\ntext: Write to it@example.org.'), []);
   for (const kept of ['text: Call 230 or write to help@example.org.', 'text: Write to new@example.org.', 'text: Use the form.\nurl: Form = https://example.org/help', 'note: Call 230.']) assert.deepEqual(ask(`update #1\n${kept}`), [], kept);
 });
 
 test('unclearTargets: the subject alone, the day and the words of a message say which entry it is', () => {
   const at = (date) => [{ type: 'at', date }];
   const entries = [
-    { lineage: 1, key: 'nova/meeting', kind: 'event', when: at('2027-01-12') },
+    { lineage: 1, key: 'nova/meeting', kind: 'event', when: at('2027-01-12'), where: 'Room 5' },
     { lineage: 2, key: 'nova/workshop', kind: 'event', when: at('2027-01-20') },
     { lineage: 3, key: 'chimie/examen', kind: 'event', when: at('2027-01-19'), text: 'Fără telefoane.' },
     { lineage: 4, key: 'fizica/examen', kind: 'event', when: at('2027-01-27') },
-    { lineage: 5, key: 'laborator', kind: 'rule', text: 'Se poartă mănuși.' },
+    { lineage: 5, key: 'laborator', kind: 'rule', text: 'În laborator se poartă mănuși.' },
     { lineage: 6, key: 'nova/audit', kind: 'info', when: at('2026-12-01') }, // over
     { lineage: 7, key: 'gimnastica', kind: 'event', when: at('2027-02-10') },
   ];
@@ -406,15 +484,17 @@ test('unclearTargets: the subject alone, the day and the words of a message say 
     ['the nova workshop moves to 21 January', 'move #2\nwhen: 20.01 10:00', 'Is the date right? Your message names 21 January 2027.'],
     ['the nova workshop moves from 20 to 21 January', 'move #2\nwhen: 21.01'],
     ['the nova workshop is on friday', 'move #2\nwhen: 15.01'], // the model counts the days, and can mean another Friday
-    ['mănușile se iau de la intrare', 'add manusi\ntext: Se iau de la intrare.', 'Does this change laborator (#5)? It says something about the same.'],
-    ['laboratorul are program nou', 'add laborator/program\nkind: rule\ntext: Zilnic.', 'Does this change laborator (#5)? It says something about the same.'],
+    ['mănușile se iau de la intrare', 'add manusi\ntext: Se iau de la intrare.', 'Should this be a new entry beside laborator (#5)? It says something about the same.'],
+    ['laboratorul are program nou', 'add laborator/program\nkind: rule\ntext: Zilnic.', 'Should this be a new entry beside laborator (#5)? It says something about the same.'],
     ['the nova contract is signed', 'add nova/contract\ntext: Signed.'],
-    ['New: the nova workshop is on 20 January', 'move #2\nwhen: 20.01', 'Is this new? It changes nova/workshop (#2).'],
+    ['New: the nova workshop is on 20 January', 'move #2\nwhen: 20.01', 'Should this change nova/workshop (#2)? Your message says that it is new.'],
     ['Nou: ghidul. Examenul la chimie e in sala 4', 'add ghid\ntext: x\n\nmove #3\nwhere: sala 4'],
     ['#4 is in room 4', 'move #3\nwhere: room 4', 'Is this about chimie/examen (#3)? Your message names #4.'],
     ['#3 is in room 4', 'move #3\nwhere: room 4'],
     ['the laboratory is closed from 1 to 3 February', 'add laborator/closed\nwhen: 1-3 feb'],
     ['the chemistry exam on the 19th', 'add chimie/examen\nwhen: 19.01', 'There is already chimie/examen (#3). Is this another one?'],
+    ['the laboratory: no food', 'add laborator\nkind: info\ntext: No food.', 'There is already laborator (#5). Is this another one?'],
+    ['mănușile se iau de la intrare', 'add laborator\ntext: Se iau de la intrare.', 'There is already laborator (#5). Is this another one?'], // and only once
     ['the nova audit is on 21 January', 'add nova/audit\nwhen: 21.01'],
     ['the contest is on 27 and 28 febriary', 'add contest\nwhen: 27-28 feb'],
     ['add a call with the supplier at 4 pm', 'add call\nwhen: 18.12 16:00', 'Which day is it? Your message does not name one.'],
@@ -427,12 +507,15 @@ test('unclearTargets: the subject alone, the day and the words of a message say 
     ['the nova workshop is in Room 2', 'move #2\nwhere: Sala 2', 'Is the place "Sala 2"? Your message does not say so.'],
     ['workshopul nova e in amfitatrul B', 'move #2\nwhere: Amfiteatrul B'],
     ['workshopul nova e in sala 315', 'move #2\nwhere: Sala 351', 'Is the place "Sala 351"? Your message does not say so.'],
+    ['workshopul nova e in sala 12', 'move #2\nwhere: Sala 21', 'Is the place "Sala 21"? Your message does not say so.'],
+    ['workshopul nova e la 10 in sala 12', 'move #2\nwhere: Sala 12'],
     ['workshopul nova e la etajul doi', 'move #2\nwhere: Etajul 2'],
     ['workshopul nova e in amf B', 'move #2\nwhere: Amfiteatrul B'],
     ['workshopul nova e la biroul Ioanei', 'move #2\nwhere: birou, la Ioana'],
     ['the nova workshop has no place any more', 'update #2\nwhere: -'],
     ['the chemistry exam is in room 4', 'move #7\nwhere: room 4', 'Is this about gimnastica (#7)? Your message does not name it.'], // it names another one
     ['the gymnastics is in room 4', 'move #7\nwhere: room 4'], // which can be its name in the other language
+    ['it moves to Room 8', 'move #1\nwhere: Room 8', 'Is this about nova/meeting (#1)? Your message does not name it.'], // the room is the new one
     ['the 20th is off', 'update #2\nnote: Not on 20 January.', 'Is this about nova/workshop (#2)? Your message does not name it.'], // more can be on that day
     ['we meet on tuesday at 11', 'move #1\nwhen: 12.01 11:00'],
     ['the nova workshop is on 20 January and not on the 21st', 'update #2\nnote: Not on 21 January.'],

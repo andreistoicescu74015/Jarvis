@@ -50,13 +50,18 @@ test('edit: a confirmation belongs to its author and chat, and expires', () => {
 });
 
 test('edit: drop forgets the proposal, and a new message replaces it even when it is wrong', () => {
-  const { editor } = setup();
+  const { editor, clock } = setup();
   editor.propose(ANA, 'add atlas/invoice\nwhen: 19.11');
   assert.equal(editor.drop(ANA), true);
   assert.equal(editor.drop(ANA), false);
   editor.propose(ANA, 'add atlas/invoice\nwhen: 19.11');
   editor.propose(ANA, 'add atlas/invoice');
   assert.equal(editor.confirm(ANA).problems[0].code, 'nothing-pending');
+  // The preview says that something was dropped, but not after the same message again or one that had expired.
+  const replaces = (day) => editor.propose(ANA, `add atlas/invoice\nwhen: ${day}`).replaces;
+  assert.deepEqual([replaces('19.11'), replaces('19.11'), replaces('20.11')], [false, false, true]);
+  clock.now = 15 * 60_000 + 1;
+  assert.equal(replaces('21.11'), false);
 });
 
 test('edit: the admin role is checked at the proposal, at the confirmation and at undo', () => {
@@ -117,11 +122,48 @@ test('edit: a cancelled entry stays cancelled until it gets a new time, and the 
   for (const text of ['fix #1\nnote: The room is closed for repairs.', 'update #1\nwhere: Room 4', 'move #1\nwhere: Room 5']) {
     assert.match(preview(text), /\n {3}it stays cancelled\n/, text);
     editor.confirm(ANA);
-    assert.equal(kb.head(1).status, 'cancelled', text);
+    assert.deepEqual([kb.head(1).status, kb.head(1).note], ['cancelled', 'The room is closed for repairs.'], text);
   }
   assert.match(preview('move #1\nwhen: 20.11 10:00'), /\n {3}no longer cancelled\n/);
   editor.confirm(ANA);
   assert.deepEqual([kb.head(1).status, kb.head(1).note], ['active', undefined]); // the note said why it was cancelled
+  save('update #1\nnote: Bring a laptop.');
+  save('move #1\nwhen: 21.11 10:00');
+  assert.equal(kb.head(1).note, 'Bring a laptop.');
+});
+
+test('edit: a last day that would hide the change goes away, and the preview says so', () => {
+  const cal = { weeks: [{ n: 1, monday: '2026-11-30' }], breaks: [], today: TODAY };
+  const trip = 'when: 15.11\nuntil: 20.11';
+  const lift = 'text: Out of order.\nuntil: 09.11'; // yesterday
+  for (const [entry, change, until] of [
+    [trip, 'move #1\nwhen: 05.12'],
+    [trip, 'move #1\nwhen: 18.11 - 22.11'],
+    [trip, 'move #1\nwhen: week 1'],
+    [trip, 'move #1\nwhen: tbd'], // it can be after that day
+    [trip, 'move #1\nwhen: week 20'], // and this one too, because it has no dates yet
+    [trip, 'move #1\nwhen: 20.11', '2026-11-20'],
+    [trip, 'move #1\nwhen: every fri', '2026-11-20'], // a course that ends on the same day
+    [trip, 'update #1\ntext: Bring food.', '2026-11-20'],
+    [trip, 'update #1\nwhen: 05.12\nuntil: 22.11', '2026-11-22'], // what the admin wrote
+    ['when: tbd\nuntil: 20.11', 'update #1\nwhen: tbd\ntext: Bring food.', '2026-11-20'],
+    [lift, 'update #1\ntext: It works.'],
+    [lift, 'fix #1\npoints: 1'],
+    [lift, 'move #1\nwhere: B1'],
+    [lift, 'update #1\ntext: It works.\nuntil: 08.11', '2026-11-08'],
+    [lift, 'cancel #1', '2026-11-09'],
+    [lift, 'retire #1', '2026-11-09'],
+    [lift.replace('09', '10'), 'update #1\ntext: It works.', '2026-11-10'], // shown today
+  ]) {
+    const { kb, editor, save } = setup();
+    editor.proposeCalendar(ANA, { weeks: cal.weeks, breaks: [] }, 'weeks');
+    editor.confirm(ANA);
+    save(`add trip\n${entry}`);
+    const preview = toPlain(previewText(editor.propose(ANA, change), cal, labeller(kb)));
+    editor.confirm(ANA);
+    assert.equal(kb.head(1).until, until, `${entry}\n${change}`);
+    assert.equal(/\n {3}until: removed \(was: \d+ November 2026\)/.test(preview), !until, preview);
+  }
 });
 
 test('edit: a dash takes a field away in a change, and only there', () => {
@@ -168,6 +210,9 @@ test('edit: the guard refuses a change based on an old value', () => {
   assert.deepEqual(codes('move atlas/training\nwas: B30\nwhere: B31'), ['was-mismatch']);
   assert.deepEqual(codes('move atlas/training\nwas: 17.11 14:00-16:00\nwhen: 19.11 12:00'), []); // one of its times
   assert.deepEqual(codes('move atlas/training\nwas: b25\nwhere: B31'), []);
+  save('add atlas/exam\nwhen: 19.11\nwhere: Room 204, wing C');
+  for (const place of ['Room 2', 'Room 20', 'win', 'Room C']) assert.deepEqual(codes(`move atlas/exam\nwas: ${place}\nwhere: B31`), ['was-mismatch'], place);
+  for (const place of ['204', 'wing c', 'Room 204 wing C']) assert.deepEqual(codes(`move atlas/exam\nwas: ${place}\nwhere: B31`), [], place);
 });
 
 test('edit: a target has to mean exactly one entry', () => {
@@ -266,6 +311,8 @@ test('present: every problem the parser and the planner can report has a text', 
   for (const code of ['not-admin', 'expired', 'nothing-pending', 'changed-meanwhile', 'nothing-to-undo']) {
     assert.match(toPlain(problemsText([{ code }], cal)), /^\p{Lu}.+\.$/u);
   }
+  const said = (text) => toPlain(problemsText(editor.propose(ANA, text).problems, cal)).split('\n').at(-1);
+  for (const day of ['22.01 14:00', 'friday', '31.02']) assert.equal(said(`add atlas/a\ntext: x\nuntil: ${day}`), `- line 3: I do not understand the day "${day}"; write only a date, such as until: 22.01.`);
   const many = Array.from({ length: 10 }, (_, n) => ({ code: 'bad-week', line: n + 1 }));
   assert.match(toPlain(problemsText(many, cal)), /and 2 more/);
 });
