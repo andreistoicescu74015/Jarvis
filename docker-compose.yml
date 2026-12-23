@@ -4,7 +4,6 @@ services:
     image: ${JARVIS_IMAGE:-jarvis} # a server runs the published image instead of building one (deploy/)
     init: true # PID 1 signal handling, so SIGTERM reaches our graceful shutdown
     restart: on-failure # clean shutdown stays down; restart/logout and OOM come back
-    stdin_open: true # first-run QR pairing needs an attached terminal
     tty: true
     environment:
       # The time zone of the bot: it decides which day is today. Default Europe/Bucharest; override by setting

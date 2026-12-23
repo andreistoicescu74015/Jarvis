@@ -36,10 +36,15 @@ set -euo pipefail
 cd /opt/jarvis
 ${script}'`;
 
-/** The bot recognizes nobody by a number without its country code. */
-const OWNER_CHECK = `value=\${value//[^0-9]/}
-value=\${value#00}
-[[ -z $value || $value =~ ^[1-9][0-9]{7,14}$ ]] || { echo "Write the number with its country code, such as 40712345678. Nothing was changed."; exit 1; }
+/**
+ * The bot recognizes nobody by a number without its country code. When WhatsApp hides the number of the owner, it
+ * needs the id that `jarvis whoami` shows, with its ending.
+ */
+const OWNER_CHECK = `if [[ -n $value ]]; then
+  value=\${value//[[:space:]]/}
+  if [[ $value =~ [0-9]+@lid ]]; then value=\${BASH_REMATCH[0]}; else value=\${value//[^0-9]/}; value=\${value#00}; fi
+  [[ $value =~ ^[1-9][0-9]{7,14}$|^[1-9][0-9]{7,19}@lid$ ]] || { echo "Write the number with its country code, such as 40712345678, or the whole id that ends in @lid. Nothing was changed."; exit 1; }
+fi
 `;
 
 /**

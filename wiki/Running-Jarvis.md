@@ -18,7 +18,7 @@ cp .env.example .env
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `JARVIS_OWNER` | empty | The phone number of the [owner](Using-Jarvis#roles), with its country code. |
+| `JARVIS_OWNER` | empty | The phone number of the [owner](Using-Jarvis#roles), with its country code, or [the id that `jarvis whoami` shows](#the-owner). |
 | `TZ` | `Europe/Bucharest` | The time zone that decides which day is today, also used in the log. |
 | `COPILOT_GITHUB_TOKEN` | empty | Turns on [plain language for admins](#plain-language-for-admins). |
 | `JARVIS_COPILOT_MODEL` | `auto` | The model Copilot uses. `auto` lets Copilot choose, and asks it for a capable one. Copilot Free and Student accept only `auto`; with another value, plain language stops working. |
@@ -58,6 +58,10 @@ The session is stored in the `jarvis-data` volume, so later starts need no code.
 Set `JARVIS_OWNER` before the first pairing. If it is empty, the first person who sends `jarvis admin claim` to the bot in a private chat becomes the owner. The owner then adds the admins with `jarvis admin add`.
 
 Then add the bot's account to a group from WhatsApp. It answers there at once; nothing has to be turned on.
+
+If `jarvis whoami`, sent in a private chat, does not answer you with `(owner)`, set `JARVIS_OWNER` to the id in the answer. When the id ends in `@lid`, WhatsApp may be hiding your number because you have a username: write it with that ending.
+
+Jarvis remembers the owner, so emptying the setting later changes nothing. To hand the role over, set the number of the new owner. On a server, `npm run server set JARVIS_OWNER` asks for the value; elsewhere, [change `.env`](#settings).
 
 ## Everyday commands
 
@@ -103,18 +107,20 @@ Docker does not start an `on-failure` container when the host or the Docker daem
 `docker compose ps -a` shows the exit code. After exit code 0, `docker compose logs` has a line with `wa: fatal disconnect` and a reason, unless somebody stopped the bot:
 
 - `replaced`: another client opened the same session, for example a second bot that runs on a copy of the volume. Stop that client, then run `docker compose up -d`.
-- `forbidden`: WhatsApp refused the account with status 403. Check the account on the phone before you start the bot again.
+- `forbidden`: WhatsApp refused the account with status 403. Check the account on the phone before you start the bot again. If it is banned, [pair another account](#pair-again-and-keep-the-data).
 
 ### WhatsApp rejects the pairing
 
-The log says `pairing rejected by WhatsApp` and the bot restarts with a new code. Remove old entries from Linked devices on the phone, then scan once.
+The log says `pairing rejected by WhatsApp` and the bot restarts with a new code. Remove old entries from Linked devices on the phone, then scan once. If the phone asks for a passkey, the pairing cannot finish, because Baileys does not support that step: try again in a few days, or use another account.
 
 ### The bot does not answer
 
+- First look whether it runs and is connected: on a server with `npm run server status` ([what the state means](Deploying#what-the-state-means)), elsewhere with `docker compose ps -a`. If it is `healthy` and nobody gets an answer, restart it, because a connection can stay open without bringing messages: on a server with `npm run server stop` and then `npm run server start`, elsewhere with `docker compose restart`.
 - The message has to start with `jarvis` or with a mention of the bot, in private chats too.
 - A message sent more than five minutes before the bot connected again is not answered. Send it again.
 - Ten messages a minute are answered for one person, and thirty for one chat. The log says when more arrive.
 - A reply that could not be sent leaves a line with `wa: send failed` or `wa: a reply was not sent` in the log.
+- In a group where only admins can send messages, make the bot an admin of the group. In a chat with Restricted chat turned on it gets no messages, because WhatsApp keeps them from linked devices.
 
 ### Senders do not see that their message was read
 
@@ -123,7 +129,26 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 
 ### Pair again and keep the data
 
-Send `jarvis logout` from the phone of the owner, or remove the bot from Linked devices on its phone. The bot forgets the session and prints a new QR code in the log. The information stays.
+Do this only when you have to, because WhatsApp can refuse to link the account again. Send `jarvis logout` from the phone of the owner, or remove the bot from Linked devices on its phone. The bot forgets the session and prints a new QR code in the log. The information stays.
+
+If neither works, because WhatsApp has banned the account or you have lost its number, delete the session:
+
+```sh
+docker compose stop
+docker compose run --rm --no-deps --entrypoint sh jarvis -c 'rm -f data/wa-auth.db*'
+docker compose up -d
+```
+
+On a server set up by the installer, open a shell with `npm run server connect` and run:
+
+```sh
+cd /opt/jarvis
+sudo ./update.sh stop
+sudo docker compose run --rm --no-deps --entrypoint sh jarvis -c 'rm -f data/wa-auth.db*'
+sudo ./update.sh start
+```
+
+Then scan the new code in the log with another account, and add that account to the groups.
 
 ## Backup and restore
 
@@ -149,7 +174,7 @@ scripts/restore.sh backups/jarvis-20261218-180000.tar.gz
 docker compose up -d
 ```
 
-`restore.sh` replaces everything in the volume, after it has copied what was there to `backups/`. This includes the daily copies: those newer than the archive are then only in the archive that `restore.sh` has just made. It reads the whole archive first, so a damaged one, or one that is not a backup of Jarvis, leaves the volume as it was.
+`restore.sh` replaces everything in the volume, after it has copied what was there to `backups/`. This includes the daily copies: those newer than the archive are then only in the archive that `restore.sh` has just made. It reads the whole archive first, so a damaged one, or one that is not a backup of Jarvis, leaves the volume as it was. The admins are again those of the day of the archive, so look at `jarvis admin` afterwards.
 
 To move the bot to another machine, restore the archive there. Do not start both copies: the second one takes over the session and the first one stops.
 
@@ -165,14 +190,14 @@ When a copy cannot be made, for example because the disk is full, the log has a 
 
 ### Go back to the copy of a day
 
-Do this after a mistake that `jarvis undo` cannot repair, such as `jarvis reset all`. The copy of a day is from the start of that day, so for a mistake made on the 20th take the copy of the 20th, or an older one if the bot was off that night.
+Do this after a mistake that `jarvis undo` cannot repair, such as `jarvis reset all`. For a mistake made on the 20th take the copy of the 20th. If it was made in the first hour after midnight, take the one of the 19th, because the copy of the 20th can be later than the mistake.
 
-Everything in the database becomes what it was then: the information, and also the admins and the phone numbers Jarvis knows. The WhatsApp session stays, so no new QR code is needed. The steps list the copies, stop the bot, make a backup of the data as it is now, put the copy in its place and start the bot. Write the day you want instead of `2026-12-20`:
+Everything in the database becomes what it was then: the information, and also the admins and the phone numbers Jarvis knows. The WhatsApp session stays, so no new QR code is needed. The steps list the copies, stop the bot, make a backup of the data as it is now, put the copy in its place if that worked, and start the bot. Write the day you want instead of `2026-12-20`:
 
 ```sh
 docker compose run --rm --no-deps --entrypoint ls jarvis data/backups
 docker compose stop
-scripts/backup.sh
+scripts/backup.sh &&
 docker compose run --rm --no-deps --entrypoint sh jarvis -c 'cp data/backups/jarvis-2026-12-20.db data/jarvis.db && rm -f data/jarvis.db-wal data/jarvis.db-shm'
 docker compose up -d
 ```
@@ -183,7 +208,7 @@ On a server set up by the installer, open a shell with `npm run server connect` 
 cd /opt/jarvis
 sudo docker compose run --rm --no-deps --entrypoint ls jarvis data/backups
 sudo ./update.sh stop
-sudo ./update.sh backup backups
+sudo ./update.sh backup backups &&
 sudo docker compose run --rm --no-deps --entrypoint sh jarvis -c 'cp data/backups/jarvis-2026-12-20.db data/jarvis.db && rm -f data/jarvis.db-wal data/jarvis.db-shm'
 sudo ./update.sh start
 ```
