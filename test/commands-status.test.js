@@ -27,7 +27,7 @@ async function setup(t, opts = {}) {
   return { store, say, save, day, group: { level: 'group', chatId: 'g@g.us' } };
 }
 
-const FACTS = '- Entries: 1\n- Admins, besides the owner: 2\n- Plain words after save: off\n- Numbered weeks: none\n- Version: ';
+const FACTS = '- Entries: 1\n- Admins, besides the owner: 2\n- Saving in plain words: off\n- Numbered weeks: none\n- Version: ';
 const NOBODY = 'Nobody else changed anything in the last 14 days.';
 
 test('status: counts what Jarvis holds, the same for every admin and in a group', async (t) => {
@@ -38,7 +38,7 @@ test('status: counts what Jarvis holds, the same for every admin and in a group'
   assert.match(facts, /Version: \d+\.\d+\.\d+$/);
   assert.equal(await say('dan', 'status', group), facts);
   assert.equal(await say('boss', 'status', group), `${facts}\nIn a private chat I show you more.`);
-  assert.match(await say('guest', 'status', group), /Not allowed: admins only/);
+  assert.match(await say('guest', 'status', group), /^Only my admins can send that\./m);
 });
 
 test('status: shows plain words, the numbered weeks and the commit of the image', async (t) => {
@@ -46,7 +46,7 @@ test('status: shows plain words, the numbered weeks and the commit of the image'
   t.after(() => delete process.env.JARVIS_COMMIT);
   const { store, say } = await setup(t, { ask: async () => undefined });
   store.kb.batch({ by: 'boss', chatId: 'boss', source: '' }, (tx) => tx.setCalendar({ weeks: [{ n: 1, monday: '2026-10-05' }, { n: 2, monday: '2026-10-12' }], breaks: [] }));
-  assert.match(await say('ana', 'status'), /Plain words after save: on\n- Numbered weeks: 1-2\n- Version: .+ \(0123456\)$/);
+  assert.match(await say('ana', 'status'), /Saving in plain words: on\n- Numbered weeks: 1-2\n- Version: .+ \(0123456\)$/);
 });
 
 test('status: tells the owner that all is well, and then says so first', async (t) => {
@@ -57,7 +57,7 @@ test('status: tells the owner that all is well, and then says so first', async (
   await save('ana', 'add atlas\ntext: x'); // three weeks ago
   day(22);
   await save('boss', 'fix #1\ntext: y'); // the owner knows
-  assert.ok((await say('boss', 'status')).startsWith(`All is well. ${NOBODY}\n\nStatus\n${FACTS}`));
+  assert.ok((await say('boss', 'status')).startsWith(`All is well. ${NOBODY}\n\nStatus\n${FACTS.replace('off', 'off. How to switch it on: https://github.com/andreistoicescu74015/Jarvis/wiki/Running-Jarvis#plain-words-for-admins')}`));
 });
 
 test('status: the owner sees in a private chat who saved what, and with one more word the old and the new values', async (t) => {
@@ -76,12 +76,12 @@ test('status: the owner sees in a private chat who saved what, and with one more
   assert.equal(await say('boss', 'status changes'), [
     'Changed by others, last 14 days',
     '+40700000002, 22 December, 09:00',
-    '- Move #1, Atlas: meeting',
-    '   when: Friday, 15 January 2027, 11:00 (was: Thursday, 14 January 2027, 10:00)',
+    '- Move: Atlas: meeting (#1)',
+    '   When: Friday, 15 January 2027, 11:00 (was: Thursday, 14 January 2027, 10:00)',
   ].join('\n'));
   assert.equal(await say('boss', 'status changes', group), 'I show the changes only in a private chat.');
-  assert.equal(await say('dan', 'status changes'), 'Not allowed: only the owner can see that.');
-  assert.match(await say('guest', 'status changes'), /Not allowed: admins only/);
+  assert.equal(await say('dan', 'status changes'), 'Only the owner can see that.');
+  assert.match(await say('guest', 'status changes'), /^Only my admins can send that\./m);
   assert.match(await say('boss', 'status of atlas'), /^Atlas: meeting/); // a question
 });
 
@@ -131,9 +131,13 @@ test('status: names what comes in the next three days and is not confirmed, in o
     add('expired', '24.12', '\ncertainty: tentative\nuntil: 21.12'),
   ].join('\n\n'));
   await save('boss', 'cancel #5');
-  assert.deepEqual(await alerts(), ['Needs your attention', '- Not confirmed yet: #3 S: first, Wednesday, 23 December, 09:00', '- Not confirmed yet: #1 S: third, Friday, 25 December, 10:00']);
-  await save('boss', [add('weekly', 'every thu 16:00'), add('today', '22.12 23:00')].join('\n\n'));
-  assert.deepEqual((await alerts()).slice(1).map((l) => l.replace(/^.*(?:S: |either: )/, '')), ['today, Tuesday, 22 December, 23:00', 'first, Wednesday, 23 December, 09:00', 'weekly, every Thursday, 16:00', '1 more in the next 3 days']);
+  assert.deepEqual(await alerts(), [
+    'Needs your attention',
+    '- In the next 3 days, and saved as not confirmed: #3 S: first, Wednesday, 23 December, 09:00; #1 S: third, Friday, 25 December, 10:00. When it is certain: jarvis save update #3 with certainty: confirmed on the next line',
+  ]);
+  await save('boss', 'update #3\ncertainty: confirmed'); // as it says
+  await save('boss', [add('weekly', 'every thu 16:00'), add('today', '22.12 23:00'), add('fifth', '25.12 11:00')].join('\n\n'));
+  assert.match((await alerts())[1], /: #8 S: today, Tuesday, 22 December, 23:00; #7 S: weekly, every Thursday, 16:00; #1 S: third, Friday, 25 December, 10:00; and 1 more\. When/);
 });
 
 test('status: the owner sees which entries have no date', async (t) => {
@@ -160,17 +164,17 @@ test('status: the owner is told why plain words do not work, or what is left of 
   let credits = { left: 84 };
   let asked = 0;
   const { say, group } = await setup(t, { ask: async () => undefined, server: { lastCopy: () => '2026-12-22', credits: async () => { asked += 1; return credits; } } });
-  assert.match(await say('boss', 'status'), /^All is well[\s\S]+\n- Plain words after save: on, 84% of the credits of this month left\n/);
+  assert.match(await say('boss', 'status'), /^All is well[\s\S]+\n- Saving in plain words: on, 84% of the credits of this month left\n/);
   credits = {};
-  assert.match(await say('boss', 'status'), /\n- Plain words after save: on\n/);
+  assert.match(await say('boss', 'status'), /\n- Saving in plain words: on\n/);
   for (const [problem, why] of [['refused', 'GitHub refuses the token, which may have expired'], ['used up', 'the credits of this month are used up'], ['unreachable', 'GitHub Copilot cannot be reached']]) {
     credits = { problem };
     const out = await say('boss', 'status');
-    assert.ok(out.startsWith(`Needs your attention\n- Plain words after save do not work: ${why}. The fixed form works.\n`), out);
-    assert.match(out, /\n- Plain words after save: not working\n/);
+    assert.ok(out.startsWith(`Needs your attention\n- Saving in plain words does not work: ${why}. The fixed form works.\n`), out);
+    assert.match(out, /\n- Saving in plain words: not working\n/);
   }
   asked = 0;
-  assert.match(await say('ana', 'status'), /\n- Plain words after save: on\n/);
+  assert.match(await say('ana', 'status'), /\n- Saving in plain words: on\n/);
   await say('boss', 'status', group);
   assert.equal(asked, 0); // GitHub is asked only for the owner
 });

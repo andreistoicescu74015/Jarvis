@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
 import { addDays, buildWeeks, isDate, weekDates, weekOf, weekdayOf } from '../src/kb/calendar.js';
 import { fold, toKey } from '../src/kb/fold.js';
+import { problemsText } from '../src/kb/problems.js';
 import { formatOp, parseStatements } from '../src/kb/syntax.js';
 import { formatSlot, parseSlot } from '../src/kb/when.js';
 
@@ -55,6 +56,11 @@ const hours = fc.oneof(
 );
 const group = fc.tuple(fc.nat(999), fc.option(fc.nat(9))).map(([n, half]) => (half === null ? `${n}` : `${n}/${half}`));
 const groups = fc.array(group, { minLength: 1, maxLength: 3 });
+/** One of the ways in which people write a list of groups. */
+const typedGroups = (list) =>
+  fc
+    .tuple(fc.constantFrom('', 'grupele ', 'groups ', 'Grupa '), fc.constantFrom(', ', ','), fc.constantFrom(', ', ' and ', ' și ', ', and '))
+    .map(([name, between, last]) => `${name}${[list.slice(0, -1).join(between), list.at(-1)].filter(Boolean).join(last)}`);
 const audience = fc.oneof(
   fc.constant({}),
   groups.map((list) => ({ groups: list })),
@@ -93,9 +99,15 @@ const typedSlot = (slot) => {
   const typedHours = ({ start, end }) => {
     if (!start) return fc.constant('');
     const one = (time) => either(time, short(time), time.replace(':', '.'));
-    if (!end) return one(start);
     const bare = (time) => (time.endsWith(':00') ? fc.oneof(one(time), fc.constant(short(time.slice(0, 2)))) : one(time));
-    return fc.tuple(bare(start), either('-', ' - ', '\u2013'), bare(end)).map((parts) => parts.join(''));
+    const said = (...parts) => fc.tuple(...parts).map((texts) => texts.join(' '));
+    if (!end) return fc.oneof(one(start), said(either('ora', 'la', 'at', 'from', 'de la', 'la ora'), bare(start)));
+    return fc.oneof(
+      fc.tuple(bare(start), either('-', ' - ', '\u2013'), bare(end)).map((parts) => parts.join('')),
+      said(either('de la', 'De la ora'), bare(start), either('la', 'până la'), bare(end)),
+      said(either('from'), bare(start), either('to'), bare(end)),
+      said(one(start), either('to', 'la'), bare(end)),
+    );
   };
   const typedDay = (date) => {
     const [year, month, day] = date.split('-');
@@ -121,7 +133,7 @@ const typedSlot = (slot) => {
         .map((parts) => parts.join(' ')),
     tbd: () => either('tbd', 'TBD'),
   }[slot.type]();
-  const who = slot.groups ? either(`(${slot.groups.join(', ')})`, `( ${slot.groups.join(',')} )`) : fc.constant('');
+  const who = slot.groups ? fc.tuple(typedGroups(slot.groups), either('', ' ')).map(([list, space]) => `(${space}${list}${space})`) : fc.constant('');
   return fc
     .tuple(day, typedHours(slot), who, either(' ', '  ', '\u00a0'))
     .map(([a, b, c, space]) => [a, b, c].filter(Boolean).join(space));
@@ -167,6 +179,7 @@ test('parseSlot: a day without a year lands between 90 days back and 275 ahead',
 const key = fc
   .array(fc.constantFrom('atlas', 'orion', 'Report 2', 'Review', 'room', 'B25', '101', 'Ședință'), { minLength: 1, maxLength: 3 })
   .map((parts) => parts.join('/'));
+const asShown = (name) => name.replaceAll('/', ': ');
 const address = fc.constantFrom(
   'https://example.org',
   'http://example.org/a_b?x=1',
@@ -180,7 +193,7 @@ const VALUES = {
   kind: fc.constantFrom('event', 'Deadline', 'rule', 'link', 'info'),
   when: anySlot,
   where: fc.oneof(fc.constantFrom('Room 2', 'online'), words),
-  for: groups.map((list) => list.join(', ')),
+  for: groups.chain(typedGroups),
   certainty: fc.constantFrom('confirmed', 'tentative'),
   until: fc.constantFrom('30.11', 'luni 30.11.2026', '2027-01-15'),
   points: fc.constantFrom('0', '25', '2,5', '0.50', '9999.99'),
@@ -215,7 +228,7 @@ const statement = fc.constantFrom(...Object.keys(TAKES)).chain((verb) => {
     ),
   );
   return fc
-    .tuple(BY_NUMBER.includes(verb) ? fc.oneof(key, number) : key, fields)
+    .tuple(fc.oneof(key, key.map(asShown), ...(BY_NUMBER.includes(verb) ? [number] : [])), fields)
     .map(([target, lines]) => [`${verb} ${target}`, ...lines].join('\n'));
 });
 const message = fc.tuple(fc.array(maybeSlipped(statement), { minLength: 1, maxLength: 3 }), fc.constantFrom('\n', '\n\n', '\r\n')).map(
@@ -230,6 +243,25 @@ test('parseStatements: takes any text, and every op reads back from its canonica
     for (const op of ops) {
       const written = formatOp(op);
       assert.deepEqual(parseStatements(written, { today }), { ops: [{ ...op, line: 1 }], errors: [] }, written);
+    }
+  }));
+
+test('parseStatements: a name reads to the same key with a slash and the way it is shown', () =>
+  holds(300, key, today, (name, today) => {
+    const [written, shown] = [name, asShown(name)].map((text) => parseStatements(`add ${text}\nwhen: tbd`, { today }));
+    assert.deepEqual(shown, written);
+  }));
+
+test('problemsText: every problem of any text is told in both languages, with the text and without it', () =>
+  holds(1000, fc.oneof({ weight: 9, arbitrary: message }, { weight: 1, arbitrary: fc.string({ unit: 'binary' }) }), today, (text, today) => {
+    const { errors } = parseStatements(text, { today });
+    if (!errors.length) return;
+    for (const lang of ['en', 'ro']) {
+      for (const source of [text, undefined]) {
+        const told = problemsText(errors, { weeks: [], today, lang }, source);
+        assert.ok(told.split('\n').length > 1, told);
+        assert.doesNotMatch(told, /undefined|NaN|\[object/);
+      }
     }
   }));
 

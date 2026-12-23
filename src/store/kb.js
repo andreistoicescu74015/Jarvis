@@ -104,7 +104,7 @@ export function createKb(db, { transaction, now }) {
 
   const insBatch = db.prepare('INSERT INTO kb_batch (by, chat_id, source, at, undoes) VALUES (?, ?, ?, ?, ?)');
   const selUndoable = db.prepare(`
-    SELECT id, source FROM kb_batch b
+    SELECT id, by, at, source FROM kb_batch b
     WHERE undoes IS NULL AND NOT EXISTS (SELECT 1 FROM kb_batch u WHERE u.undoes = b.id)
     ORDER BY id DESC LIMIT 1`);
   const selBatches = db.prepare('SELECT id, by, at, undoes FROM kb_batch WHERE at >= ? ORDER BY id DESC');
@@ -395,7 +395,7 @@ export function createKb(db, { transaction, now }) {
           if (subject === 'node') removed = delNode.run(after.key).changes;
           if (removed) audit(batchId, subject, after, null);
         }
-        return { id: target.id, source: target.source, lineages: [...entries.keys()].sort((a, b) => a - b) };
+        return { ...plain(target), lineages: [...entries.keys()].sort((a, b) => a - b) };
       });
     },
   };

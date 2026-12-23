@@ -4,23 +4,34 @@ import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
 import { createAdmins } from '../src/core/admins.js';
 import { createStore } from '../src/store/index.js';
+import { toPlain } from '../src/core/format.js';
 import shutdown from '../src/commands/shutdown.js';
 import restart from '../src/commands/restart.js';
 import logout from '../src/commands/logout.js';
 
 const commands = [
-  [shutdown, 'shutdown'],
-  [restart, 'restart'],
-  [logout, 'logout'],
+  [shutdown, 'shutdown', 'jarvis shutdown now'],
+  [restart, 'restart', 'jarvis restart'],
+  [logout, 'logout', 'jarvis logout now'],
 ];
 
-for (const [cmd, key] of commands) {
-  test(`${key}: is for the owner and triggers ctx.lifecycle.${key}`, () => {
+for (const [cmd, key, typed] of commands) {
+  test(`${key}: is for the owner and triggers ctx.lifecycle.${key}, after the reply`, async () => {
     assert.deepEqual(cmd.scope, { owner: true });
     let called = 0;
-    const reply = cmd.run({ lifecycle: { [key]: () => { called += 1; } } });
+    const handle = createDispatcher(createRegistry([cmd]), { owner: 'boss', lifecycle: { [key]: () => { called += 1; } } });
+    const msg = { text: typed, sender: 'boss' };
+    assert.match(await handle(msg), /^(?:Stopping|Restarting|Logging out)\. /);
+    assert.equal(called, 0);
+    await msg.after();
     assert.equal(called, 1);
-    assert.ok(typeof reply === 'string' && reply.length > 0);
+  });
+
+  if (typed.endsWith('now')) test(`${key}: alone it says what it does and does nothing`, async () => {
+    const handle = createDispatcher(createRegistry([cmd]), { owner: 'boss', lifecycle: { [key]: () => assert.fail() } });
+    const msg = { text: `jarvis ${key}`, sender: 'boss' };
+    assert.ok(toPlain(await handle(msg)).includes(`Send ${typed} if you mean it.`));
+    assert.equal(msg.after, undefined);
   });
 
   test(`${key}: not offered where the platform cannot do it, and never run by a sentence`, async () => {
@@ -32,7 +43,7 @@ for (const [cmd, key] of commands) {
       return reply;
     };
     assert.match(await ask(`jarvis ${key}`, {}), /can't do that here/);
-    assert.match(await ask(`jarvis ${key} page link?`, { [key]: () => ran.push(key) }), /does not go with those words/);
+    assert.match(await ask(`jarvis ${key} the page?`, { [key]: () => ran.push(key) }), /^I did nothing, because I do not understand the words after/);
     assert.deepEqual(ran, []);
   });
 }
@@ -46,7 +57,7 @@ test('lifecycle: the dispatcher injects ctx.lifecycle and lets only the owner us
     store,
     lifecycle: { shutdown: () => { called += 1; } },
   });
-  const msg = { text: 'jarvis shutdown', sender: 'boss' };
+  const msg = { text: 'jarvis shutdown now', sender: 'boss' };
   const reply = await handle(msg);
   assert.equal(called, 0); // the answer goes out first
   await msg.after();
@@ -54,7 +65,7 @@ test('lifecycle: the dispatcher injects ctx.lifecycle and lets only the owner us
   assert.match(reply, /Stopping/);
 
   for (const sender of ['ana', 'rando']) {
-    assert.match(await handle({ text: 'jarvis shutdown', sender }), /Not allowed: only the owner can do that/, sender);
+    assert.match(await handle({ text: 'jarvis shutdown now', sender }), /^Only my owner can do that\.$/m, sender);
   }
   assert.equal(called, 1);
   store.close();

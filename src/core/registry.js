@@ -3,11 +3,10 @@
  *
  * @typedef {Object} Command
  * @property {string} name                       Unique, lowercase (e.g. 'ping').
- * @property {string} summary                    One line, shown by `help`.
- * @property {string} usage                      How it is typed.
- * @property {string} details                    The long form, shown by `help <command>`.
+ * @property {import('../kb/words.js').Said} summary  One line, shown by `help`.
+ * @property {import('../kb/words.js').Said | ((ctx: import('./dispatch.js').Ctx) => import('../kb/words.js').Said)} details  The long form, shown by `help <command>`.
  * @property {string[]} [requires]               What the command needs: `kb`, or a control of the bot such as `lifecycle.restart`. Where it is missing, the dispatcher says that the command is not available.
- * @property {(args: string[], commands: Command[]) => boolean} [takes]  Whether these words can be its arguments. If not, the message is a sentence that starts with the same word ("no idea when the meeting is"), and not this command.
+ * @property {(args: string[], now: { commands: Command[], waits: boolean, isName: (text: string) => boolean }) => boolean} [takes]  Whether these words can be its arguments. If not, the message is a sentence that starts with the same word ("no idea when the meeting is"), and not this command. `waits`: a change waits for the answer of this person. `isName`: these words are the name of a subject, and this person is an admin.
  * @property {import('./scope.js').Scope} [scope] Optional permission requirements.
  * @property {(ctx: import('./dispatch.js').Ctx) => unknown} run
  *

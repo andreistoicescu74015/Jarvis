@@ -3,8 +3,6 @@ import { friendlyId } from '../core/people.js';
 import { dayOf } from '../kb/calendar.js';
 import { dayText } from '../kb/present.js';
 
-const USAGE = 'jarvis admin | admin add <@user|number> | admin remove <@user|number> | admin claim';
-
 /** The person a command names: an @mention (preferred), or a typed id or phone number (spaces allowed). */
 function named(ctx) {
   const [mention, ...others] = ctx.mentions ?? [];
@@ -14,17 +12,25 @@ function named(ctx) {
 }
 
 /** Since when somebody is an admin and when they saved last, so that the owner sees a role that nobody uses. */
-function useOf({ id, at, used }, { kb, resolveUser }) {
+function useOf({ id, at, used }, { kb, resolveUser, say }) {
   const day = (ms) => dayText(dayOf(ms), kb.cal());
   const saved = kb.kb.lastSaves().filter((s) => resolveUser(s.by) === resolveUser(id)).map((s) => s.at);
-  return `${at ? `, since ${day(at)}` : ''}, ${saved.length ? `last save ${day(Math.max(...saved))}` : used ? 'no save' : 'has not written since'}`;
+  const last = Math.max(...saved);
+  const use = saved.length ? say(`last saved on ${day(last)}`, `a salvat ultima dată pe ${day(last)}`) : used ? say('has saved nothing yet', 'nu a salvat încă nimic') : say('has not written to me since', 'nu mi-a scris de atunci');
+  return `${at ? say(`, admin since ${day(at)}`, `, admin din ${day(at)}`) : ''}, ${use}`;
 }
 
 function list(ctx) {
+  const { say } = ctx;
   const all = ctx.admins.list();
-  const title = `${b('Admins')} ${i(`(${all.length})`)}`;
-  if (ctx.level !== 'private') return `${title}\nI show who they are only in a private chat.`;
-  const lines = all.map((a) => `${b(friendlyId(ctx.resolveUser(a.id) || a.id))} ${code(esc(a.id))}${a.owner ? ` ${i('(owner)')}` : ctx.isOwner && ctx.kb ? useOf(a, ctx) : ''}`);
+  const title = `${b(say('Owner and admins', 'Proprietarul și adminii'))} ${i(`(${all.length})`)}`;
+  if (ctx.level !== 'private') return `${title}\n${say('I show who they are only in a private chat.', 'Arăt cine sunt doar în privat.')}`;
+  const lines = all.map((a) => {
+    const name = friendlyId(ctx.resolveUser(a.id) || a.id);
+    // The id of an account whose number is hidden is what `admin remove` takes.
+    const who = `${b(name)}${name.startsWith('+') ? '' : ` ${code(esc(a.id))}`}`;
+    return `${who}${a.owner ? ` ${i(say('(owner)', '(proprietar)'))}` : ctx.isOwner && ctx.kb ? useOf(a, ctx) : ''}`;
+  });
   return [title, bullet(lines)].join('\n');
 }
 
@@ -36,44 +42,50 @@ function list(ctx) {
  */
 export default {
   name: 'admin',
-  summary: 'List the admins; the owner adds and removes them.',
-  usage: USAGE,
-  details:
-    'An admin records and changes the information, in every chat. The owner can too, and is the only one who can add or remove admins, ' +
-    'delete all the data, or stop, restart and log out Jarvis. ' +
-    'Everyone else can ask questions.\n' +
-    `${code('jarvis admin')} shows the owner and the admins in a private chat, and how many they are in a group. The owner also sees since when each one is an admin, and the last save.\n` +
-    `${code('jarvis admin add @user')} makes someone an admin; a phone number with its country code works too.\n` +
-    `${code('jarvis admin remove @user')} takes it away.\n` +
-    `The owner is the ${code('JARVIS_OWNER')} setting. Without it, the first person to send ${code('jarvis admin claim')} in a private chat becomes the owner.`,
+  summary: ['Show who the admins are. The owner adds and removes them.', 'Arată cine sunt adminii. Proprietarul îi adaugă și îi scoate.'],
+  details: [
+    'An admin saves and changes what I know, in every chat. So does the owner, who alone chooses the admins, deletes everything, and stops, restarts or unlinks me. Everybody else can ask.\n' +
+      `${code('jarvis admin')} shows who they are in a private chat, and in a group only how many. The owner also sees since when each one is an admin, and the last save.\n` +
+      `${code('jarvis admin add +40 712 345 678')}, or a mention in place of the number, makes somebody an admin. ${code('jarvis admin remove')} takes the role away, in the same way.\n` +
+      `The owner is the ${code('JARVIS_OWNER')} setting. Without it, the first person to send ${code('jarvis admin claim')} in a private chat becomes the owner.`,
+    'Un admin salvează și schimbă ce știu, în orice chat. La fel și proprietarul, singurul care alege adminii, șterge totul și mă oprește, mă repornește sau mă deconectează. Toți ceilalți pot întreba.\n' +
+      `${code('jarvis admin')} arată cine sunt în privat, iar într-un grup doar câți sunt. Proprietarul vede și de când e fiecare admin și când a salvat ultima dată.\n` +
+      `${code('jarvis admin add +40 712 345 678')}, sau o mențiune în locul numărului, face pe cineva admin. ${code('jarvis admin remove')} îi ia rolul, în același fel.\n` +
+      `Proprietarul e cel din setarea ${code('JARVIS_OWNER')}. Fără ea, primul care trimite ${code('jarvis admin claim')} în privat devine proprietar.`,
+  ],
   scope: { admin: true },
   takes: (args) => !args.length || ['list', 'add', 'remove', 'claim'].includes(args[0].toLowerCase()),
   run: (ctx) => {
+    const { say } = ctx;
     const sub = (ctx.args[0] ?? '').toLowerCase();
 
     if (sub === 'claim') {
-      if (ctx.isOwner) return 'You are already the owner.';
-      if (ctx.admins.hasOwner()) return 'Jarvis already has an owner.';
-      if (ctx.level !== 'private') return 'To claim, message me in a private chat (not from a group).';
-      return ctx.admins.claim() ? 'You are now the owner.' : 'Jarvis already has an owner.';
+      if (ctx.isOwner) return say('You are the owner already.', 'Ești deja proprietarul.');
+      if (ctx.admins.hasOwner()) return say('I have an owner already.', 'Am deja un proprietar.');
+      if (ctx.level !== 'private') return say(`To become the owner, send me ${code('jarvis admin claim')} in a private chat.`, `Ca să devii proprietarul, trimite-mi ${code('jarvis admin claim')} în privat.`);
+      if (!ctx.admins.claim()) return say('I have an owner already.', 'Am deja un proprietar.');
+      return say(`You are now the owner. ${code('jarvis help')} shows what you can do.`, `Acum ești proprietarul. ${code('jarvis ajutor')} arată ce poți face.`);
     }
 
     if (!sub || sub === 'list') return list(ctx);
 
-    if (sub === 'add' || sub === 'remove') {
-      if (!ctx.isOwner) return 'Not allowed: only the owner can add or remove admins.';
-      const person = named(ctx);
-      if (!person) return `I need one mention or one phone number with its country code, such as ${code(`jarvis admin ${sub} +40 712 345 678`)}.`;
-      // A group reads who is meant in the message this one quotes, and does not get the phone number.
-      const who = ctx.level === 'private' ? b(friendlyId(person)) : 'This person';
-      if (ctx.admins.isOwner(person)) return `${who} is the owner, and has every right an admin has.`;
-      if (sub === 'add') {
-        if (ctx.isSelf(person)) return 'Jarvis cannot be its own admin.';
-        return ctx.admins.add(person) ? `${who} is now an admin.` : `${who} is already an admin.`;
-      }
-      return ctx.admins.remove(person) ? `${who} is no longer an admin.` : `${who} is not an admin.`;
+    if (!ctx.isOwner) return say('Only the owner can add or remove admins.', 'Doar proprietarul poate adăuga sau scoate admini.');
+    const person = named(ctx);
+    if (!person) {
+      const example = code(`jarvis admin ${sub} +40 712 345 678`);
+      return say(`Name one person: a mention or a phone number with its country code, such as ${example}.`, `Numește o singură persoană: o mențiune sau un număr de telefon cu prefixul țării, de exemplu ${example}.`);
     }
-    return undefined;
-
+    // A group reads who is meant in the message this one quotes, and does not get the phone number.
+    const who = ctx.level === 'private' ? b(friendlyId(person)) : say('This person', 'Această persoană');
+    if (ctx.admins.isOwner(person)) return say(`${who} is the owner, and can do all that an admin can.`, `${who} e proprietarul și poate face tot ce poate un admin.`);
+    if (sub === 'remove') {
+      return ctx.admins.remove(person) ? say(`${who} is no longer an admin.`, `${who} nu mai e admin.`) : say(`${who} is not an admin.`, `${who} nu e admin.`);
+    }
+    if (ctx.isSelf(person)) return say('I cannot be my own admin.', 'Nu pot fi propriul meu admin.');
+    if (!ctx.admins.add(person)) return say(`${who} is an admin already.`, `${who} e deja admin.`);
+    return say(
+      `${who} is now an admin. I never write first, so ask them to send me ${code('jarvis help')}: when the number is right, it shows what an admin can do.`,
+      `${who} e acum admin. Eu nu scriu niciodată primul, așa că roagă persoana să îmi trimită ${code('jarvis ajutor')}: dacă numărul e bun, vede acolo ce poate face un admin.`,
+    );
   },
 };

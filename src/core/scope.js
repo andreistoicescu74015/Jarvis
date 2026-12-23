@@ -4,10 +4,6 @@
  * @typedef {Object} Scope
  * @property {boolean} [admin]  Require a Jarvis admin, in every chat (private chats included).
  * @property {boolean} [owner]  Require the owner: for what stops the bot, unlinks it or deletes its data.
- *
- * @typedef {Object} ScopeResult
- * @property {boolean} ok
- * @property {string} [reason]
  */
 
 /**
@@ -27,15 +23,9 @@ export function sameUser(a, b) {
 }
 
 /**
- * Check whether an invocation satisfies a command's scope.
+ * Whether somebody may run a command with this scope.
  *
  * @param {Scope} [scope]
  * @param {{ isAdmin: boolean, isOwner: boolean }} ctx
- * @returns {ScopeResult}
  */
-export function checkScope(scope, ctx) {
-  if (!scope) return { ok: true };
-  if (scope.owner && !ctx.isOwner) return { ok: false, reason: 'only the owner can do that' };
-  if (scope.admin && !ctx.isAdmin) return { ok: false, reason: 'admins only' };
-  return { ok: true };
-}
+export const isInScope = (scope, ctx) => !scope || ((!scope.owner || ctx.isOwner) && (!scope.admin || ctx.isAdmin));

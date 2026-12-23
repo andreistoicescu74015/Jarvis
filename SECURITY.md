@@ -41,7 +41,7 @@ information. Do not save anything that should not reach all of them.
 
 Jarvis also stores who saved each change. An admin sees it for one entry with `jarvis list #12`, and the owner for
 what the other admins saved in the last 14 days with
-[`jarvis status changes`](https://github.com/andreistoicescu74015/Jarvis/wiki/Using-Jarvis#what-the-owner-sees).
+[`jarvis status changes`](https://github.com/andreistoicescu74015/Jarvis/wiki/Commands#what-the-owner-sees).
 Both show people only in a private chat, and so does `jarvis admin`.
 
 ## What leaves the server
@@ -53,14 +53,14 @@ With `COPILOT_GITHUB_TOKEN` set, it also connects to GitHub Copilot, when an adm
 words after `jarvis save`. It then sends:
 
 - the text of that message
-- of at most 200 entries (when there are more, the oldest that are over are left out first): the number, the key,
+- of at most 200 entries (when there are more, the oldest that are over are left out first): the number, the name,
   the kind, the times, the group numbers a time is for, and whether the entry is cancelled
-- the other names of subjects and the numbered weeks
+- the other names that entries can be asked by, and the numbered weeks
 
 The model needs these to tell what the message is about.
 
 Apart from what the message itself says, it does not send questions, the texts, places and links of entries, or who
-asked or saved something. The name of a person in a key or in another name of a subject is sent. GitHub handles what
+asked or saved something. The name of a person is sent when it is part of the name of an entry. GitHub handles what
 it gets under its own terms, and on a personal plan may train models on it unless the owner of the token turns that
 off in the Copilot settings. Copilot has no tools and no access to the server, and its answer can only become a change
 that the admin has to confirm.
@@ -83,7 +83,7 @@ Docker:
 - `jarvis.db` holds the information with its earlier versions; for each change its text, who saved it, in which
   chat and when; the owner; the admins, since when, and whether they have ever written; the WhatsApp ids and phone
   numbers of the people who have written to Jarvis; and the ids of the messages it handled recently. `jarvis reset
-  all` deletes the information and its changes, and keeps the rest.
+  all` deletes the information and its changes, and keeps the rest. No command deletes what is kept about one person.
 - `data/backups/jarvis-<day>.db` is a daily copy of `jarvis.db`, made by the bot, and holds all that `jarvis.db` held
   at that moment. It is deleted when there are 14 newer ones, so after 14 days in which the bot ran. Until then it
   still has what was deleted since, also by `jarvis reset all`, and the people who are no longer admins.

@@ -78,7 +78,7 @@ test('roles: an admin keeps the role with a new number, and a number does not br
   assert.doesNotMatch(await say(PN, { remoteJid: PN, remoteJidAlt: '7777@lid' }, 'jarvis whoami'), /admin/);
   // The admin goes on with the same account and another number.
   assert.match(await say(LID, inGroup(LID, NEW), 'jarvis whoami'), /\(admin\)/);
-  assert.match(await boss('jarvis admin'), /^Admins \(2\)\n.+\n- \+40700000005 1001@lid, since .+, no save$/); // and is shown with it
+  assert.match(await boss('jarvis admin'), /^Owner and admins \(2\)\n.+\n- \+40700000005, admin since .+, has saved nothing yet$/); // and is shown with it
   // The owner can give the role to the new person on the old number, and take it from either.
   assert.match(await say('boss@s.whatsapp.net', {}, 'jarvis admin remove +40700000005'), /no longer an admin/);
   assert.doesNotMatch(await say(LID, inGroup(LID, NEW), 'jarvis whoami'), /admin/);
@@ -126,7 +126,7 @@ test('roles: an admin who was added by number and with a mention is listed once 
     const { store, boss, isAdmin } = bot();
     for (const id of ids) assert.match(await boss(`jarvis admin add ${id}`), /is now an admin/);
     assert.equal(await isAdmin(lid, PN), true);
-    assert.match(await boss('jarvis admin'), new RegExp(`^Admins \\(2\\)\n.+\n- \\+40700000001 ${lid}, since .+, no save$`));
+    assert.match(await boss('jarvis admin'), /^Owner and admins \(2\)\n.+\n- \+40700000001, admin since .+, has saved nothing yet$/);
     assert.match(await boss(`jarvis admin remove ${ids[0]}`), /is no longer an admin/);
     assert.equal(await isAdmin(lid, PN), false);
     store.close();
@@ -137,9 +137,9 @@ test('roles: who is known by both ids has written, also before they got the role
   const { store, boss, isAdmin } = bot();
   assert.equal(await isAdmin(LID, PN), false);
   await boss(`jarvis admin add ${PN}`);
-  assert.match(await boss('jarvis admin'), /\n- \+40700000001 .+, no save$/);
+  assert.match(await boss('jarvis admin'), /\n- \+40700000001, .+, has saved nothing yet$/);
   await boss('jarvis admin add 7777@lid');
-  assert.match(await boss('jarvis admin'), /\n- 7777 7777@lid, since .+, has not written since$/);
+  assert.match(await boss('jarvis admin'), /\n- 7777 7777@lid, admin since .+, has not written to me since$/);
   store.close();
 });
 
@@ -149,7 +149,7 @@ test('roles: what an admin saved is theirs after the number changed, whichever i
     await boss(`jarvis admin add ${PN}`);
     for (const text of ['jarvis save\nadd atlas\ntext: x', 'jarvis yes']) await say(sender, key, text, { level: 'private', chatId: sender });
     await say(LID, inGroup(LID, NEW), 'jarvis ping');
-    assert.match(await boss('jarvis admin'), /\n- \+40700000005 1001@lid, since .+, last save .+$/);
+    assert.match(await boss('jarvis admin'), /\n- \+40700000005, admin since .+, last saved on .+$/);
     assert.match(await boss('jarvis status'), /\n\+40700000005, 1 save\n/);
     store.close();
   }
@@ -174,12 +174,12 @@ test('yes: it saves the newest change of its author, whichever of the two ids a 
   const [byNumber, byAccount] = [inPrivate(PN, LID), inPrivate(LID, PN)];
   await byNumber('jarvis save\nadd atlas/old\ntext: x');
   await byAccount('jarvis save\nadd atlas/new\ntext: x');
-  assert.match(await byNumber('jarvis yes'), /^Saved: Atlas: new added/);
+  assert.match(await byNumber('jarvis yes'), /^Saved\. I added Atlas: new\./);
   assert.match(await byAccount('jarvis yes'), /nothing to confirm/);
   // In a group too, and there nobody else can confirm it.
   await say(LID, inGroup(LID, PN), 'jarvis save\nadd atlas/review\nwhen: 1.6');
   assert.match(await say('7777@lid', inGroup('7777@lid', NEW), 'jarvis yes'), /nothing to confirm/);
-  assert.match(await say(PN, inGroup(PN, LID), 'jarvis yes'), /^Saved: /);
+  assert.match(await say(PN, inGroup(PN, LID), 'jarvis yes'), /^Saved\. I added Atlas: review: /);
   store.close();
 });
 
@@ -188,9 +188,27 @@ test('yes: it saves the change of somebody whose account became known only with 
   await boss(`jarvis admin add ${PN}`);
   const inPrivate = (account, text) => say(PN, { remoteJid: PN, remoteJidAlt: account }, text, { level: 'private', chatId: PN });
   await inPrivate(undefined, 'jarvis save\nadd atlas/meeting\nwhen: 1.6');
-  assert.match(await inPrivate(LID, 'jarvis yes'), /^Saved: Atlas: meeting added/);
+  assert.match(await inPrivate(LID, 'jarvis yes'), /^Saved\. I added Atlas: meeting: /);
   assert.match(await inPrivate(LID, 'jarvis yes'), /nothing to confirm/);
   await inPrivate(LID, 'jarvis save\nadd atlas/visit\nwhen: 1.6');
   assert.match(await inPrivate(undefined, 'jarvis no'), /^Dropped/);
+  store.close();
+});
+
+test('undo: a save is one\'s own whichever id it was sent from, and somebody else is named by the number', async () => {
+  const { store, say, boss } = bot();
+  await boss(`jarvis admin add ${PN}`);
+  const inPrivate = (id, other) => (text) => say(id, { remoteJid: id, remoteJidAlt: other }, text, { level: 'private', chatId: id });
+  const [byNumber, byAccount] = [inPrivate(PN, LID), inPrivate(LID, PN)];
+  const save = async () => {
+    await byAccount('jarvis save\nadd atlas/meeting\nwhen: 1.6');
+    assert.match(await byAccount('jarvis yes'), /^Saved/);
+  };
+  for (const undo of [byNumber, byAccount]) {
+    await save();
+    assert.match(await undo('jarvis undo'), /^Took back the last save:\n/);
+  }
+  await save();
+  assert.match(await boss('jarvis undo'), /^Took back the last save, made by \+40700000001:\n/);
   store.close();
 });

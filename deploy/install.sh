@@ -74,9 +74,11 @@ systemctl start jarvis-update.timer
 
 cat <<DONE
 
-Jarvis is running. On the first start it prints a QR code; scan it with the WhatsApp account of the bot:
+Jarvis is running. On the first start its log shows a QR code, to scan with the phone of the bot:
 
-  cd $DIR && sudo docker compose logs -f
+  npm run server log                              on your own computer
+  cd $DIR && sudo docker compose logs -f   here on the server
 
-Settings are in $DIR/.env. After a change: sudo $DIR/update.sh start
+The settings are in $DIR/.env. To change one, run npm run server set <name> on your own computer, or edit the
+file here and run sudo $DIR/update.sh start
 DONE

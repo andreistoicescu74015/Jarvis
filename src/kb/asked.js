@@ -2,7 +2,7 @@ import { addDays, isDate, weekdayOf } from './calendar.js';
 import { fold } from './fold.js';
 import { isEverydayWord, KINDS, OTHER_WORDS } from './label.js';
 import { MONTHS, nearDate, WEEKDAYS } from './when.js';
-import { isQuestionWord, languageOf, SMALL_TALK, SMALL_WORDS, TIMES } from './words.js';
+import { isQuestionWord, isSure, languageOf, SMALL_TALK, SMALL_WORDS, TIMES } from './words.js';
 
 /**
  * What a question asks for, read from its words: a time, groups, the names of subjects, the kinds of thing,
@@ -54,9 +54,22 @@ export const isUsual = (word) => meaningsOf(word).length > 1;
 /** Whether `word` from a question means `name`, also in the other language. A small word is no form of a name: "care" is not "car". */
 export const means = (word, name) => word === name || ((!isQuestionWord(word) || isQuestionWord(name)) && meaningsOf(name).some((n) => sameWord(word, n)));
 
+// "At school" and "for the team" are about all there is, and choose nothing among it.
+const EVERYTHING = ('school university faculty department office college campus company firm job work scolar liceu colegiu serviciu munca lucru firma companie ' +
+  'team colleague employee student pupil staff group people everyone everybody clasa grupa elev lume toata oameni event announcement news noutati everything thing stuff').split(' ');
+// What stands where a name would, and is none: a time that is no day, a number, whose something is or how much of it.
+const NAMELESS = (`${TIMES.en} ${TIMES.ro} ore anul amiaza inceput sfarsit final mijloc jumatate timp perioada moment ordine saptamanal weekly hour year noon midnight lunch dinner ` +
+  'beginning middle rest half period dates spring summer autumn winter christmas easter unu trei patru cinci sase sapte opt zece unsprezece doisprezece ' +
+  'one two three four five six seven eight nine ten eleven twelve meu mea mei mele tau ta tai tale nostru noastra nostri noastre vostru voastra vostri voastre ' +
+  'ei ele lui ceva altceva ambele acelasi aceeasi fel complet intreg something else those all both same full whole least').split(' ');
+
+/** Whether a word means all there is, as "events" does, or the place or the people of all of it. */
+export const isEverything = (word) => EVERYTHING.some((name) => means(word, name));
+const isNameless = (word) => /^\d/.test(word) || SMALL_TALK.has(word) || isSure(word) || NAMELESS.some((name) => means(word, name));
+
 // How the words of one family end, in Romanian and in English: "lansează" and "lansare", "plătit" and "plată", "auditor" and "audit".
 const FAMILY = [
-  ' a am ati at ata ate au are area ari eaza ez ezi eze e em eti ere erea eri i im iti it ita ite ire irea iri esc esti este easca u ut uta uti ute and ind or oare ori ator atori itor itori',
+  ' a am ati at ata ate au are area ari eaza ez ezi eze heaza hez hezi heze e em eti ere erea eri i im iti it ita ite ire irea iri esc esti este easca u ut uta uti ute and ind or oare ori ator atori itor itori',
   ' s es d ed ing ings er ers or ors e ion ions ation ations ment ments',
 ].map((endings) => new Set(endings.split(' ')));
 
@@ -129,6 +142,7 @@ function kindsOf(things) {
 
 // What a question is about without its name.
 const HINTS = [
+  ['schedule', /\b(?:(?:opening|office|working|visiting) hours|ore(?:le)? de (?:program|lucru|vizita|functionare))\b/],
   ['meeting', /\b(?:ne (?:mai )?(?:vedem|intalnim|adunam|reunim|strangem)|we (?:\w+ )?(?:meet|gather))\b/],
   ['contact', /\b(?:(?:pe cine|cui|cu cine) (?:\w+ ){0,2}(?:sun|sunam|suna|scriu|scriem|scrie|anunt|anuntam|vorbesc|vorbim|vorbi|contactez|intreb|adresez|adresam|adresa|apelez)|who (?:\w+ ){1,2}(?:call|phone|write|mail|email|ask|contact|talk|speak|tell|reach|turn)|(?:call|reach|contact) (?:someone|somebody))\b/],
   ['leave', /\b(?:(?:cer|cerem|iau|luam|lua) (?:o zi |zile )?liber[ae]?|zi(?:le)? libere?a?|(?:days?|time) off)\b/],
@@ -138,6 +152,12 @@ const ASKING = 'c[aâ]nd|unde|ce|cine|cui|c[aâ]t[eiă]?|care|cum|when|where|wha
 /** How a sentence begins that goes on asking. The question mark at the end of a message is often left out. */
 const GOES_ON = new RegExp(`^(?:(?:[sșş]i|iar|dar|and|but|or|sau)\\s|(?:${ASKING})(?!\\p{L}))`, 'iu');
 const NEXT = new RegExp(`\\s+(?:[sșş]i|iar|and)\\s+(?=(?:(?:de|din|la|[iî]n|p[aâ]n[aă]|pe|cu|at|by|until|from|in|on)\\s+){0,2}(?:${ASKING})(?!\\p{L}))`, 'iu');
+
+/** What stands before the thing that a question is about: "la cantină", "about the canteen". */
+const ABOUT = 'la|despre|pentru|pt|at|for|about|of';
+const BEFORE_A_NAME = new RegExp(`\\b(?:${ABOUT}) (?:(?:the|an?) )?$`);
+/** What is only told before a question, as in "sunt la doctor, ce avem mâine?", and not "la cantină, ce e mâine?". */
+const TOLD_FIRST = new RegExp(`^(?!(?:${ASKING}|(?:de )?(?:${ABOUT}))\\b)(?:\\S+ ){2,}?\\S+[,;:] (?=(?:${ASKING})\\b)`);
 
 /**
  * The questions in a message, apart. People ask two things at once ("unde e atelierul si cand e examenul?"), and
@@ -173,11 +193,21 @@ function readTime(take, today) {
   const on = (date) => ({ from: date, to: date });
   const monday = addDays(today, 1 - weekdayOf(today));
   const month = (name) => MONTHS.get(name);
+  const named = (name) => monthOf(nearDate('1', month(name), undefined, today));
   const weekday = () => take(new RegExp(`\\b(?:(?:${DAY})s?|${Object.keys(ARTICLED).join('|')})\\b`, 'g'));
   let m;
 
   take(/(?<!\b(?:la|ora) )\b(?:doua|trei|patru|cinci|sase|cateva|multe|(?:in|peste|de) \d{1,2}) luni\b/); // months, and not Monday
-  if ((m = take(/\b(?:saptamana|sapt|week) (?:a )?(\d{1,2})(?:-a)?\b(?!\.\d)/))) return { week: Number(m[1]) };
+  // "The second week of January": a week belongs to the month that has most of its days, and with them its Thursday.
+  const [nth, week, of] = [`${[...ORDINALS.keys()].join('|')}|ultima|last|\\d(?=(?:st|nd|rd|th|-?a)\\b)`, '(?:saptamana|sapt|week)', '(?:din|in|of|a lunii)'];
+  if ((m = take(new RegExp(`\\b(?:(?:a )?(${nth})(?:st|nd|rd|th|-?a)? ${week}(?: ${of})?|${week} (?:a )?(\\d)(?:-a)? ${of}) (?:luna )?(${MONTH})\\b`)))) {
+    const { from, to } = named(m[3]);
+    const n = Number(ORDINALS.get(m[1]) ?? m[1] ?? m[2]);
+    const thursday = n ? addDays(from, ((11 - weekdayOf(from)) % 7) + 7 * (n - 1)) : addDays(to, -((weekdayOf(to) + 3) % 7));
+    return thursday > to || n === 0 ? { from, to } : { from: addDays(thursday, -3), to: addDays(thursday, 3) };
+  }
+  // "The week 11-17 January" is not week 11.
+  if ((m = take(new RegExp(`\\b(?:saptamana|sapt|week) (?:a )?(\\d{1,2})(?:-a)?\\b(?!\\.\\d|(?: ?- ?\\d{1,2})? (?:${MONTH})\\b)`)))) return { week: Number(m[1]) };
 
   // A date, with the weekday next to it if there is one. One that does not exist, such as 14.30, is no date.
   const dated = (re, read) => {
@@ -201,6 +231,11 @@ function readTime(take, today) {
     dated(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? (?:of )?(${MONTH})\\b(?: (\\d{4})\\b)?`), ([, d, mo, y]) => day(d, month(mo), y)) ??
     dated(new RegExp(`\\b(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?\\b(?![:.]\\d)`), ([, mo, d]) => day(d, month(mo))) ??
     dated(/(?<!\b(?:la|ora|at|sala|salii|camera|camerei|aula|aulei|room|cabinet\w*|etaj\w*|floor|nr|numarul|number) |[\d.:])\b(\d{1,2})\.(\d{1,2})(?:\.(\d{4}|\d{2}))?\b(?![.:]\d)/, ([, d, mo, y]) => day(d, mo, y));
+  // "The week of 11 January" has seven days, whichever of them is named.
+  if (date && date.from === date.to && take(/\b(?:week (?:of|from|starting|beginning)|(?:saptamana|sapt)(?: (?:din|de pe|de la|cu|care incepe (?:pe|la|cu)))?) (?:the )?(?=\|)/)) {
+    const first = addDays(date.from, 1 - weekdayOf(date.from));
+    return { from: first, to: addDays(first, 6) };
+  }
   if (date) return date;
 
   // The day alone, as in "pe 13" or "the 13th", is the next one that comes. Before the name of a thing it is a number.
@@ -215,7 +250,7 @@ function readTime(take, today) {
 
   if ((m = take(/\b(?:in|peste) (\d{1,2}) (?:de )?(?:zile|days)\b/))) return on(addDays(today, Number(m[1])));
   if (take(/\b(?:(?:saptamana|sapt) (?:viitoare|urmatoare|care vine)|next week)\b/)) return { from: addDays(monday, 7), to: addDays(monday, 13) };
-  if (take(/\b(?:(?:saptamana|sapt) (?:asta|aceasta|curenta)|this week)\b/)) return { from: today, to: addDays(monday, 6) };
+  if (take(/\b(?:(?:saptamana|sapt) (?:asta|aceasta|curenta)|this week|(?:restul|sfarsitul) saptamanii|(?:rest|end) of the week)\b/)) return { from: today, to: addDays(monday, 6) };
   // "Last week" has passed, and "the last week of January" can be still to come.
   const last = (what, ro) => take(new RegExp(`\\b(?:(?<!the )last (${what})(?! of)|${ro})\\b`));
   if (last('week', '(?:saptamana|sapt) trecuta')) return { from: addDays(monday, -7), to: addDays(monday, -1) };
@@ -226,8 +261,7 @@ function readTime(take, today) {
   }
   if (take(/\b(?:luna (?:viitoare|urmatoare)|next month)\b/)) return monthOf(addDays(monthOf(today).to, 1));
   if (take(/\b(?:luna (?:asta|aceasta|curenta)|this month)\b/)) return { from: today, to: monthOf(today).to };
-  const named = (name) => monthOf(nearDate('1', month(name), undefined, today));
-  if ((m = take(new RegExp(`\\b(?:in|din|pe|luna|during) (?:luna )?(${LONG_MONTH}|mai|may)\\b`)))) return named(m[1]);
+  if ((m = take(new RegExp(`\\b(?:in|din|pe|luna|during) (?:luna )?(?!noi\\b)(${MONTH})\\b`)))) return named(m[1]); // "in noi" is "in us"
   if (take(/\bweekend(?:ul)?\b/)) {
     const saturday = addDays(monday, 5);
     return { from: [today, saturday].sort()[1], to: addDays(monday, 6) };
@@ -259,10 +293,11 @@ function readTime(take, today) {
  *   groups: string[],
  *   about: string[],
  *   kinds: { name: string, typed: string, named: boolean, number?: string, byVerb?: boolean }[],
- *   others: { word: string, typed: string, named: boolean }[],
+ *   others: { word: string, typed: string, named: boolean, isUnknown: boolean }[],
  * }} `others`: the words that mean something and are none of the rest. `named`: a word stands where the name of a
  *   subject would, as "chemistry" in "the chemistry exam". In Romanian the name comes after, "examenul chimie", and what
  *   comes before is mostly a verb: "când scriem raportul". `byVerb`: only a verb says it, as in "when do we launch".
+ *   `isUnknown`: a word names something by itself, as "canteen", or because it stands after "at" or "about".
  *   `text`: the question, folded and without typing mistakes. `place`: one of the known places, written in full.
  *   `upTo`: the days before that time are meant too, as in "by Friday".
  *   `hint`: the kind it is about without naming it, as in "when do we meet".
@@ -299,7 +334,7 @@ export function readQuestion(question, { today, names: subjects, isThing = () =>
   const isSaid = (re) => subjects.some((s) => re.test(s.form)) || things.some((t) => re.test(t.name));
   if (!isSaid(/\bsession/)) take(/(?<=\b(?:training|lab|laboratory|practice|study) )sessions?\b/);
   if (isSaid(/^(?!.*\bexam).*\bses(?:sion|iun)/)) take(/\bexam(?:ination)?s?(?= session)|(?<=\bsesiun\w* (?:de )?)examen\w*/);
-  const deadlines = !!take(/\b(?:deadline\w*|due|termen\w*(?: limita)?|data limita|pana cand|(?:de|sa|se) preda\w*|preda[mu]|predat[ae]?|(?:hand|handed|turn|turned) in)\b/);
+  const deadlines = !!take(/\b(?:deadline\w*|due|termen\w*(?: limita)?|data limita|pana cand|(?:de|sa|se) preda\w*|preda[mu]|predat[ae]?|(?:hand|handed|turn|turned) in|submi(?:t|ssion)\w*)\b/);
   const hint = HINTS.find(([, re]) => take(re))?.[0];
 
   /** Whether a number goes on from the one before it, as the 10 of "room 2.10". */
@@ -386,12 +421,18 @@ export function readQuestion(question, { today, names: subjects, isThing = () =>
   const isKind = (n) => nouns.has(n);
   const nameIsAfter = languageOf(question) === 'ro';
   const isAfterOf = (n) => /^(?:la|de|din|pentru|despre|for|of|about)$/.test(tokens[n - 1]?.word ?? '');
+  const told = TOLD_FIRST.exec(text)?.[0].length ?? 0;
   const others = [...tokens.entries()]
     .filter(([n, { word }]) => !used.has(n) && !isQuestionWord(word) && !isEverydayWord(word) && !ORDINALS.has(word) && (/^\d+$/.test(word) ? isPlace(n) : word.length > 1))
-    .map(([n, { word }]) => ({
-      word,
-      typed: typed[n],
-      named: isAfterOf(n) || (nameIsAfter ? isKind(n - 1) || (isKind(n + 1) && isUsual(word)) : isKind(n + 1) && !isVerb(n)),
-    }));
+    .map(([n, { word, start }]) => {
+      const isRoom = isPlace(n + 1);
+      const before = text.slice(0, start);
+      return {
+        word,
+        typed: isRoom && /^\d{1,3}$/.test(tokens[n + 1]?.word) && !goesOn(n + 2) ? `${typed[n]} ${typed[n + 1]}` : typed[n],
+        named: !isNameless(word) && (isAfterOf(n) || (nameIsAfter ? isKind(n - 1) || (isKind(n + 1) && isUsual(word)) : isKind(n + 1) && !isVerb(n))),
+        isUnknown: start >= told && !isNameless(word) && !isEverything(word) && (isUsual(word) || BEFORE_A_NAME.test(before)) && !((isRoom || means(word, 'room')) && /\b(?:ce|care|what|which)\s+$/.test(before)),
+      };
+    });
   return { text, time, deadlines, hint, place, groups, about: [...about], kinds: longest(asked).map(({ name, at, typed: t, number, byVerb }) => ({ name, typed: t, number, byVerb, named: isAfterOf(at) || isKind(at + (nameIsAfter ? -1 : 1)) })), others };
 }

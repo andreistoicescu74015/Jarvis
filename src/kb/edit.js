@@ -9,7 +9,7 @@ import { formatSlot } from './when.js';
  * and written only when the same person confirms it in the same chat. What was confirmed is what is
  * written: if the base changed in between and the plan would come out different, the confirmation is refused.
  *
- * Problems are data (`{ code, line, ... }`); `present.js` turns them into text.
+ * Problems are data (`{ code, line, ... }`); `problems.js` turns them into text.
  */
 
 const CONFIRM_MS = 15 * 60_000;
@@ -42,7 +42,7 @@ function guardHolds(was, entry) {
 }
 
 /** The kind of an entry whose author did not say: what its fields make it. */
-function kindOf({ kind, when, urls, text }) {
+export function kindOf({ kind, when, urls, text }) {
   if (kind) return kind;
   if (when) return 'event';
   return urls && !text ? 'link' : 'info';
@@ -83,7 +83,7 @@ export function planOps(ops, kb, today) {
         labels.set(k, label);
         created.push({ key: k, label });
       }
-      steps.push({ verb: 'add', key, label: labels.get(key) ?? kb.node(key).label, created, after: fields, similar: kb.heads({ keys: [key] }).filter((e) => e.kind === fields.kind) });
+      steps.push({ verb: 'add', key, label: labels.get(key) ?? kb.node(key).label, created, after: fields, similar: kb.heads({ keys: [key] }) });
       continue;
     }
 
@@ -191,37 +191,42 @@ function write(tx, steps) {
  *   the one id of a person who can have two, or '' when it is not known.
  */
 export function createEditor(kb, { isAdmin, today, now = () => Date.now(), accountOf = () => '' }) {
-  const pending = new Map(); // chat + author -> { who, source, plan, shown, expires }
+  const pending = new Map(); // chat + author -> { who, source, isDrafted, plan, shown, expires }
   const slot = ({ by, chatId }) => [chatId, by].map((id) => accountOf(id) || id).join('|');
 
-  /** Take out what waits for this person. Their account can become known between the preview and `yes`. */
+  /** What was shown to this person and not answered. Their account can become known between the preview and `yes`. */
+  const theirs = (who) => [...pending].filter(([key, kept]) => [key, slot(kept.who)].includes(slot(who)));
+
   function take(who) {
-    const theirs = [...pending].filter(([key, kept]) => [key, slot(kept.who)].includes(slot(who)));
-    for (const [key] of theirs) pending.delete(key);
-    return theirs.at(-1)?.[1];
+    const found = theirs(who);
+    for (const [key] of found) pending.delete(key);
+    return found.at(-1)?.[1];
   }
+
+  /** Whether a change waits for the answer of this person. */
+  const waits = (who) => theirs(who).some(([, kept]) => kept.expires >= now());
 
   /**
    * Keep what `plan` gives for its author to confirm. A new message takes the place of the one that was
    * waiting, also when it has errors, so that `yes` never saves something older than the last answer.
    */
-  function keep(who, source, plan) {
+  function keep(who, source, plan, isDrafted) {
     const waiting = take(who);
     const { steps, problems } = plan();
     if (problems.length) return { problems };
-    pending.set(slot(who), { who, source, plan, shown: JSON.stringify(steps), expires: now() + CONFIRM_MS });
+    pending.set(slot(who), { who, source, isDrafted, plan, shown: JSON.stringify(steps), expires: now() + CONFIRM_MS });
     return { steps, replaces: !!waiting && waiting.expires >= now() && waiting.source !== source };
   }
 
-  /** Plan a message of statements. */
-  function propose(who, source) {
+  /** Plan a message of statements. `isDrafted`: they were made from plain words, so their author has not seen them. */
+  function propose(who, source, { isDrafted = false } = {}) {
     if (!isAdmin(who.by)) return { problems: [{ code: 'not-admin' }] };
     return keep(who, source, () => {
       const { ops, errors } = parseStatements(source, { today: today() });
       if (errors.length) return { problems: errors };
       const { steps, problems } = planOps(ops, kb, today());
       return { steps, problems: problems.length || steps.length ? problems : [{ code: 'empty' }] };
-    });
+    }, isDrafted);
   }
 
   /** Plan new numbered weeks; `source` is the command that gave them. @param {import('./types.js').Calendar} calendar */
@@ -241,8 +246,8 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now(), accou
     return { steps };
   }
 
-  /** Forget what the author was shown. @returns {boolean} whether there was anything. */
-  const drop = (who) => !!take(who);
+  /** Forget what the author was shown. @returns {{ source: string, isDrafted: boolean } | undefined} */
+  const drop = take;
 
   /** Revert the last confirmed message, whoever sent it. */
   function undo(who) {
@@ -251,5 +256,5 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now(), accou
     return undone ? { undone } : { problems: [{ code: 'nothing-to-undo' }] };
   }
 
-  return { propose, proposeCalendar, confirm, drop, undo };
+  return { propose, proposeCalendar, confirm, drop, waits, undo };
 }

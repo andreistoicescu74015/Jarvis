@@ -66,7 +66,14 @@ test('parse: the name in any case, then the command, its arguments and the rest'
     assert.equal(parse(`${lead}${body}`), null);
   }));
 
+test('parse: after a comma or a colon the space can be missing', () =>
+  holds(500, call, fc.constantFrom(',', ':'), ([pairs, lead], mark) => {
+    const body = pairs.map((pair) => pair.join('')).join('');
+    fc.pre(/^\p{L}/u.test(body));
+    assert.deepEqual(parse(`${lead}jarvis${mark}${body}`), parse(`jarvis ${body}`));
+  }));
+
 test('parse: a word that only starts with the name does not address the bot', () =>
-  holds(500, word.filter((w) => !/^:+$/.test(w)), (more) => {
+  holds(500, word.filter((w) => !/^(?::+$|:\p{L})/u.test(w)), (more) => {
     assert.equal(parse(`jarvis${more}`), null);
   }));

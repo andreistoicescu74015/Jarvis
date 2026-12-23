@@ -17,7 +17,7 @@ pull request merges only when CI passes.
 
 `src/whatsapp-main.js` puts it together for WhatsApp, and `src/cli.js` for the terminal. A new command is a file in
 `src/commands/`, an import and an entry in `src/commands/index.js`, its name in `test/commands-index.test.js`, which
-says who may run it, and a row in `wiki/Using-Jarvis.md`.
+says who may run it, and a row in `wiki/Commands.md`.
 
 ## Branches
 
@@ -71,6 +71,10 @@ Run these before you push:
 `npm test` runs the suite with `node:test` against an in-memory database, so it needs no
 WhatsApp account and no network. `npm run test:coverage` runs the same suite and fails when line
 coverage is below 85%. `npm run lint` runs Biome.
+
+Two tests guard the texts. `test/pages.test.js` sends Jarvis the messages of the README and the wiki, and fails when an
+answer is not the one on the page: copy the new answer there. `test/languages.test.js` holds the same conversation in
+English and in Romanian, and fails when a text has no translation.
 
 `npm run cli` talks to the bot in the terminal. It does not read `.env`; only Docker Compose does.
 

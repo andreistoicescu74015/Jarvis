@@ -1,4 +1,4 @@
-import { b, code, i, page } from '../core/format.js';
+import { b, code, page } from '../core/format.js';
 import { canonicalKey } from '../kb/edit.js';
 import { toKey } from '../kb/fold.js';
 import { friendlyId } from '../core/people.js';
@@ -9,31 +9,46 @@ const PAGE = 20; // entries in one listing. That of a subject is whole, because 
 /** @type {import('../core/registry.js').Command} */
 export default {
   name: 'list',
-  summary: 'Show what is saved, with its numbers.',
-  usage: 'jarvis list [<subject>|#<number>]',
-  details:
-    `${code('jarvis list')} shows the newest entries with their numbers, and ${code('jarvis list atlas')} those of one subject.\n` +
-    `${code('jarvis list #12')} shows every version of one entry, and who saved it only in a private chat.`,
+  summary: ['Show what is saved, with its numbers.', 'Arată ce e salvat, cu numere.'],
+  details: [
+    `${code('jarvis list')} shows the newest entries, each with its number, and ${code('jarvis list atlas')} those of one name.\n` +
+      `${code('jarvis list #12')} shows how one entry has changed since it was added, and in a private chat also who changed it.`,
+    `${code('jarvis list')} arată cele mai noi informații, fiecare cu numărul ei, iar ${code('jarvis list atlas')} pe cele de la un nume.\n` +
+      `${code('jarvis list #12')} arată cum s-a schimbat una de când a fost adăugată, iar în privat și cine a schimbat-o.`,
+  ],
   scope: { admin: true },
   requires: ['kb'],
-  takes: (args) => args.length <= 1,
+  // "List birou nou" is a name of two words, and "list the deadlines" a question.
+  takes: (args, { isName }) => args.length <= 1 || isName(args.join(' ').split('/')[0].trim()),
   run: (ctx) => {
+    const { say } = ctx;
     const { kb, cal } = ctx.kb;
-    const typed = ctx.args[0] ?? '';
+    const typed = ctx.args.join(' ');
     const number = /^#?(\d+)$/.exec(typed);
     if (number) {
+      const it = `#${number[1]}`;
       const versions = kb.history(Number(number[1]));
-      if (!versions.length) return `There is no ${code(`#${number[1]}`)}.`;
-      return [`${b(`History of #${number[1]}`)} ${code(versions[0].key)}`, historyText(versions, cal(), ctx.level === 'private' ? (id) => friendlyId(ctx.resolveUser(id)) : undefined)].join('\n');
+      if (!versions.length) return say(`There is no ${code(it)}. ${code('jarvis list')} shows the numbers.`, `Nu există ${code(it)}. ${code('jarvis list')} arată numerele.`);
+      return [`${b(say(`History of ${it}`, `Istoric pentru ${it}`))} ${code(versions[0].key)}`, historyText(versions, cal(), ctx.level === 'private' ? (id) => friendlyId(ctx.resolveUser(id)) : undefined)].join('\n');
     }
     const key = canonicalKey(toKey(typed), kb);
     const all = kb.heads().filter((e) => !key || e.key === key || e.key.startsWith(`${key}/`));
-    if (!all.length) return key ? `There is nothing under ${code(key)}. To ask about it, leave out list: ${code(`jarvis ${key}`)}.` : 'Nothing is saved yet.';
+    if (!all.length) {
+      if (!key) return say('Nothing is saved yet.', 'Încă nu e nimic salvat.');
+      return say(
+        `Nothing is saved under ${code(key)}. To ask about it, leave out ${code('list')}: ${code(`jarvis ${key}`)}.`,
+        `Nu e nimic salvat la ${code(key)}. Ca să întrebi, scrie fără ${code('list')}: ${code(`jarvis ${key}`)}.`,
+      );
+    }
     const { shown, hidden } = page(all.reverse(), { limit: key ? all.length : PAGE });
-    const out = [b(`Saved (${all.length})`), entriesText(shown, cal())];
+    const out = [b(`${say('Saved', 'Informații salvate')} (${all.length})`), entriesText(shown, cal())];
     if (hidden) {
       const subjects = [...new Set(all.map((e) => e.key.split('/')[0]))].sort();
-      out.push(i(`The newest ${shown.length}. For the others, ask for a subject with ${code('jarvis list <subject>')}: ${subjects.join(', ')}.`));
+      const example = code(`jarvis list ${subjects[0]}`);
+      out.push(say(
+        `The newest ${shown.length}. To see the others, name one, such as ${example}: ${subjects.join(', ')}.`,
+        `Cele mai noi ${shown.length}. Ca să le vezi pe celelalte, spune un nume, de exemplu ${example}: ${subjects.join(', ')}.`,
+      ));
     }
     return out.join('\n');
   },
