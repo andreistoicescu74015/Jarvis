@@ -1,4 +1,5 @@
 import { nullLogger } from '../core/log.js';
+import { masked } from '../core/people.js';
 
 // Right after a FRESH pairing, Baileys does not have the account's app-state keys yet. It logs "app-state
 // page failed" for each collection, with an error marked `isMissingKey`, and syncs again when a key
@@ -30,7 +31,7 @@ const HARMLESS_ERROR = [
  * @returns {any}
  */
 export function socketLogger(log = nullLogger, level = 'warn') {
-  const text = (o, m) => (typeof o === 'string' ? o : m ?? '');
+  const text = (o, m) => masked(typeof o === 'string' ? o : m); // some warnings have the phone number of a person in them
   const self = {
     level,
     trace() {},

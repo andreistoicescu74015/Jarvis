@@ -4,7 +4,7 @@ import { nullLogger } from './log.js';
 /**
  * Who may do what. There is one owner, and any number of admins. An admin manages the information, in
  * every chat; the owner may do the same, and alone chooses the admins, stops the bot, unlinks it or deletes
- * its data. Everyone else gets the read-only commands.
+ * its data. Everyone else can ask questions, and use `help`, `whoami` and `ping`.
  *
  * The owner is the `JARVIS_OWNER` setting, or else whoever sent `admin claim` first. It is stored, so that a
  * setting that gets lost does not leave the bot to the next person who claims it.
@@ -82,7 +82,7 @@ export function createAdmins({ owner: fixed = '', locked = false, match = sameUs
   /** Whether an admin entry is this person. The first message of an admin ties the entry to their account. */
   function isEntry({ key, value }, id) {
     const account = accountOf(id);
-    if (value.account && account) return value.account === account;
+    if (value.account) return value.account === account;
     if (!match(key, id)) return false;
     if (account) kv.set(key, { ...value, account });
     return true;
@@ -95,27 +95,39 @@ export function createAdmins({ owner: fixed = '', locked = false, match = sameUs
 
   /** Remember that an admin has written: a role that nobody uses may belong to a mistyped number. */
   function wrote(id) {
-    const key = kv.list().find((e) => isEntry(e, id))?.key;
-    const value = key && kv.get(key); // read again: the account may be there since the line above
-    if (value && !isUsed(value)) kv.set(key, { ...value, used: true });
+    const [entry, ...more] = kv.list().filter((e) => isEntry(e, id));
+    for (const { key } of more) kv.delete(key); // the same person, added by number and with a mention
+    const value = entry && kv.get(entry.key); // read again: the account may be there since the lines above
+    if (value && !isUsed(value)) kv.set(entry.key, { ...value, used: true });
   }
 
-  /** The owner first, then the admins: since when, and whether they ever wrote. */
+  /**
+   * The owner first, then the admins: since when, and whether they ever wrote. An admin is named by the account
+   * when it is known, because the number may have changed.
+   */
   const list = () => [
     ...(owner() ? [{ id: owner(), owner: true }] : []),
-    ...kv.list().filter((e) => !isOwner(e.key)).map(({ key, value }) => ({ id: key, owner: false, at: value.at, used: isUsed(value) })),
+    ...kv.list()
+      // The account of a number is known only from a message.
+      .map(({ key, value }) => ({ id: value.account || key, owner: false, at: value.at, used: isUsed(value) || !['', key].includes(accountOf(key)) }))
+      .filter((a) => !isOwner(a.id)),
   ];
 
   /** Add an admin. @returns {boolean} false when `id` is empty or already an admin. */
   function add(id, by) {
     if (!id || isAdmin(id)) return false;
+    const before = kv.get(id); // of an admin who had this number and keeps the role with another one
+    if (before) kv.set(before.account, before);
     kv.set(id, { by, at: now() });
     return true;
   }
 
   /** Remove an admin. @returns {boolean} false when `id` is not one; the owner is not removed. */
   function remove(id) {
-    const hits = kv.list().filter((e) => match(e.key, id) || isEntry(e, id));
+    const all = kv.list();
+    const theirs = all.filter((e) => isEntry(e, id));
+    // Nobody with this number now: then the one who was added with it.
+    const hits = theirs.length ? theirs : all.filter((e) => match(e.key, id));
     for (const { key } of hits) kv.delete(key);
     return hits.length > 0;
   }

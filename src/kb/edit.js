@@ -186,23 +186,30 @@ function write(tx, steps) {
 
 /**
  * @param {ReturnType<import('../store/kb.js').createKb>} kb
- * @param {{ isAdmin: (id: string) => boolean, today: () => string, now?: () => number }} opts
- *   `isAdmin` is asked again here, at both steps: the author may lose the role between them.
+ * @param {{ isAdmin: (id: string) => boolean, today: () => string, now?: () => number, accountOf?: (id: string) => string }} opts
+ *   `isAdmin` is asked again here, at both steps: the author may lose the role between them. `accountOf` gives
+ *   the one id of a person who can have two, or '' when it is not known.
  */
-export function createEditor(kb, { isAdmin, today, now = () => Date.now() }) {
-  const pending = new Map(); // chat + author -> { source, plan, shown, expires }
-  const slot = ({ by, chatId }) => `${chatId}|${by}`;
+export function createEditor(kb, { isAdmin, today, now = () => Date.now(), accountOf = () => '' }) {
+  const pending = new Map(); // chat + author -> { who, source, plan, shown, expires }
+  const slot = ({ by, chatId }) => [chatId, by].map((id) => accountOf(id) || id).join('|');
+
+  /** Take out what waits for this person. Their account can become known between the preview and `yes`. */
+  function take(who) {
+    const theirs = [...pending].filter(([key, kept]) => [key, slot(kept.who)].includes(slot(who)));
+    for (const [key] of theirs) pending.delete(key);
+    return theirs.at(-1)?.[1];
+  }
 
   /**
    * Keep what `plan` gives for its author to confirm. A new message takes the place of the one that was
    * waiting, also when it has errors, so that `yes` never saves something older than the last answer.
    */
   function keep(who, source, plan) {
-    const waiting = pending.get(slot(who));
-    pending.delete(slot(who));
+    const waiting = take(who);
     const { steps, problems } = plan();
     if (problems.length) return { problems };
-    pending.set(slot(who), { source, plan, shown: JSON.stringify(steps), expires: now() + CONFIRM_MS });
+    pending.set(slot(who), { who, source, plan, shown: JSON.stringify(steps), expires: now() + CONFIRM_MS });
     return { steps, replaces: !!waiting && waiting.expires >= now() && waiting.source !== source };
   }
 
@@ -226,8 +233,7 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now() }) {
   /** Write what the author was shown. */
   function confirm(who) {
     if (!isAdmin(who.by)) return { problems: [{ code: 'not-admin' }] };
-    const kept = pending.get(slot(who));
-    pending.delete(slot(who));
+    const kept = take(who);
     if (!kept || kept.expires < now()) return { problems: [{ code: kept ? 'expired' : 'nothing-pending' }] };
     const { steps } = kept.plan();
     if (JSON.stringify(steps) !== kept.shown) return { problems: [{ code: 'changed-meanwhile' }] };
@@ -236,7 +242,7 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now() }) {
   }
 
   /** Forget what the author was shown. @returns {boolean} whether there was anything. */
-  const drop = (who) => pending.delete(slot(who));
+  const drop = (who) => !!take(who);
 
   /** Revert the last confirmed message, whoever sent it. */
   function undo(who) {

@@ -37,7 +37,8 @@ function alerts(ctx, words) {
   for (const { id, at, used } of ctx.admins.list()) {
     if (used || saved.has(ctx.resolveUser(id)) || !(at < since())) continue;
     const who = friendlyId(id);
-    out.push(`${b(who)} has been an admin since ${dayText(dayOf(at), cal)} and has never written to me. If the number is wrong: ${code(`jarvis admin remove ${who}`)}`);
+    const typed = ctx.resolveUser(who) === ctx.resolveUser(id) ? who : id; // the id of an account needs its ending
+    out.push(`${b(who)} has been an admin since ${dayText(dayOf(at), cal)} and has not written to me since. If the number is wrong: ${code(`jarvis admin remove ${typed}`)}`);
   }
   const unsure = current(kb, today).filter((e) => e.status === 'active' && e.certainty === 'tentative');
   const { shown, hidden } = page(byDay(during(unsure, { from: today, to: addDays(today, SOON) }, cal), today, cal), { limit: NAMED });
@@ -85,7 +86,7 @@ export default {
   usage: 'jarvis status | status changes',
   details:
     'Counts the entries and the people, and shows whether plain words are on, how the weeks are numbered, and which version runs.\n' +
-    `In a private chat the owner also sees who saved what in the last ${DAYS} days, and before that what needs attention: an admin who was added ${DAYS} days ago and never wrote, ` +
+    `In a private chat the owner also sees who saved what in the last ${DAYS} days, and before that what needs attention: an admin who was added ${DAYS} days ago and has not written since, ` +
     `entries of the next ${SOON} days that are not confirmed, a daily copy that was not made, and plain words that do not work. ` +
     `${code('jarvis status changes')} shows the old and the new value of each change.`,
   scope: { admin: true },

@@ -74,6 +74,8 @@ test('admins: the setting replaces a claimed owner, and is remembered when it ge
   assert.deepEqual([set.isOwner('boss'), set.isAdmin('ana')], [true, false]);
   const lost = createAdmins({ store }); // an .env that was emptied by accident
   assert.deepEqual([lost.isOwner('boss'), lost.claim('mallory')], [true, false]);
+  const mistyped = createAdmins({ locked: true, store }); // a setting that names nobody
+  assert.deepEqual([mistyped.isOwner('boss'), mistyped.claim('mallory')], [false, false]);
   store.close();
 });
 

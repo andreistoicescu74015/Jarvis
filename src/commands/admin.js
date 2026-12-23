@@ -7,7 +7,9 @@ const USAGE = 'jarvis admin | admin add <@user|number> | admin remove <@user|num
 
 /** The person a command names: an @mention (preferred), or a typed id or phone number (spaces allowed). */
 function named(ctx) {
-  const raw = ctx.mentions?.length ? ctx.mentions[0] : ctx.args.slice(1).join(' ');
+  const [mention, ...others] = ctx.mentions ?? [];
+  if (others.length || (mention && ctx.args.some((arg) => /^\+?\d/.test(arg)))) return ''; // or the second one would be left out without a word
+  const raw = mention ?? ctx.args.slice(1).join(' ');
   return raw ? ctx.resolveUser(raw) : '';
 }
 
@@ -15,14 +17,14 @@ function named(ctx) {
 function useOf({ id, at, used }, { kb, resolveUser }) {
   const day = (ms) => dayText(dayOf(ms), kb.cal());
   const saved = kb.kb.lastSaves().filter((s) => resolveUser(s.by) === resolveUser(id)).map((s) => s.at);
-  return `${at ? `, since ${day(at)}` : ''}, ${saved.length ? `last save ${day(Math.max(...saved))}` : used ? 'no save' : 'never wrote to me'}`;
+  return `${at ? `, since ${day(at)}` : ''}, ${saved.length ? `last save ${day(Math.max(...saved))}` : used ? 'no save' : 'has not written since'}`;
 }
 
 function list(ctx) {
   const all = ctx.admins.list();
   const title = `${b('Admins')} ${i(`(${all.length})`)}`;
   if (ctx.level !== 'private') return `${title}\nI show who they are only in a private chat.`;
-  const lines = all.map((a) => `${b(friendlyId(a.id))} ${code(esc(a.id))}${a.owner ? ` ${i('(owner)')}` : ctx.isOwner && ctx.kb ? useOf(a, ctx) : ''}`);
+  const lines = all.map((a) => `${b(friendlyId(ctx.resolveUser(a.id) || a.id))} ${code(esc(a.id))}${a.owner ? ` ${i('(owner)')}` : ctx.isOwner && ctx.kb ? useOf(a, ctx) : ''}`);
   return [title, bullet(lines)].join('\n');
 }
 
@@ -61,8 +63,9 @@ export default {
     if (sub === 'add' || sub === 'remove') {
       if (!ctx.isOwner) return 'Not allowed: only the owner can add or remove admins.';
       const person = named(ctx);
-      if (!person) return `I need a mention or a phone number with its country code, such as ${code(`jarvis admin ${sub} +40 712 345 678`)}.`;
-      const who = b(friendlyId(person));
+      if (!person) return `I need one mention or one phone number with its country code, such as ${code(`jarvis admin ${sub} +40 712 345 678`)}.`;
+      // A group reads who is meant in the message this one quotes, and does not get the phone number.
+      const who = ctx.level === 'private' ? b(friendlyId(person)) : 'This person';
       if (ctx.admins.isOwner(person)) return `${who} is the owner, and has every right an admin has.`;
       if (sub === 'add') {
         if (ctx.isSelf(person)) return 'Jarvis cannot be its own admin.';

@@ -176,7 +176,7 @@ export function migrate(db) {
       db.exec(`PRAGMA user_version = ${i + 1}`); // version is a controlled integer
       db.exec('COMMIT');
     } catch (err) {
-      db.exec('ROLLBACK');
+      if (db.isTransaction) db.exec('ROLLBACK'); // SQLite has already done it when the disk is full
       throw err;
     }
     version = i + 1;

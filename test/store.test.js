@@ -101,6 +101,24 @@ test('store: transactions are re-entrant (a nested call joins the outer; one rol
   s.close();
 });
 
+test('store: on a full disk the error says so, for a write and for a migration', () => {
+  const known = MIGRATIONS.length;
+  MIGRATIONS.push((db) => db.exec('PRAGMA max_page_count = 1')); // no less than the present size, so the database cannot grow
+  try {
+    const s = createStore({ path: ':memory:' });
+    assert.throws(() => s.transaction(() => s.kv.set('n', 'k', 'x'.repeat(100_000))), /disk is full/);
+    s.transaction(() => s.kv.set('n', 'k', 'x'));
+    assert.equal(s.kv.get('n', 'k'), 'x');
+    s.close();
+    MIGRATIONS.push((db) => db.exec("INSERT INTO kv VALUES ('n', 'k', zeroblob(100000))"));
+    const db = new DatabaseSync(':memory:');
+    assert.throws(() => migrate(db), /disk is full/);
+    db.close();
+  } finally {
+    MIGRATIONS.length = known;
+  }
+});
+
 test('store: a file-backed db uses WAL (a -wal sidecar appears on write)', () => {
   const base = mkdtempSync(join(tmpdir(), 'jarvis-store-'));
   try {

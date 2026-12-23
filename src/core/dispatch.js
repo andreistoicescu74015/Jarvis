@@ -40,7 +40,7 @@ import { isQuestionWord, isSmallTalk, languageOf, WORDS } from '../kb/words.js';
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
- * @param {{ owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, server?: Ctx['server'], locked?: boolean, accountOf?: (id: string) => string, ask?: ReturnType<import('../ai/copilot.js').createCopilot> }} [opts]
+ * @param {{ owner?: string, store?: import('../store/index.js').Store, log?: import('./log.js').Logger, match?: (a: string, b: string) => boolean, lifecycle?: object, resolveUser?: (token: string) => string, server?: Ctx['server'], locked?: boolean, accountOf?: (id: string) => string, ask?: ReturnType<import('../ai/copilot.js').createCopilot>['ask'] }} [opts]
  *   `owner` is the one from the environment; without it the first `admin claim` takes the role. `ask` is the
  *   language model, which only the plain language of an admin reaches.
  * @returns {(msg: import('./app.js').InboundMessage) => Promise<string | undefined>}
@@ -51,7 +51,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
   const canon = resolveUser ?? ((token) => String(token ?? '').trim());
   const kb = store?.kb;
   const today = () => dayOf(Date.now());
-  const editor = kb ? createEditor(kb, { isAdmin: admins.isAdmin, today }) : null;
+  const editor = kb ? createEditor(kb, { isAdmin: admins.isAdmin, accountOf, today }) : null;
 
   /** What an admin wrote in plain words, as statements. Nothing is saved by it. */
   async function draft(text) {
@@ -77,6 +77,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     const level = msg.level ?? 'private';
     const sender = msg.sender ?? '';
     const chatId = msg.chatId ?? 'cli';
+    const who = { by: accountOf?.(sender) || sender, chatId }; // the number of a person can change, and the account stays
     // The same in every chat. WhatsApp's own group-admin flag grants nothing.
     const isAdmin = admins.isAdmin(sender);
     const isOwner = admins.isOwner(sender);
@@ -85,7 +86,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     // to act on it (e.g. making the bot an admin would be meaningless).
     const self = msg.self ?? [];
     const isSelf = (id) => {
-      if (!id || id === '*') return false;
+      if (!id) return false;
       const s = String(id);
       return s.toLowerCase() === NAME || self.some((x) => (match ?? sameUser)(s, x));
     };
@@ -132,11 +133,11 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
           ? {
               kb,
               editor: {
-                propose: (text) => editor.propose({ by: sender, chatId }, text),
-                proposeCalendar: (calendar, source) => editor.proposeCalendar({ by: sender, chatId }, calendar, source),
-                confirm: () => editor.confirm({ by: sender, chatId }),
-                drop: () => editor.drop({ by: sender, chatId }),
-                undo: () => editor.undo({ by: sender, chatId }),
+                propose: (text) => editor.propose(who, text),
+                proposeCalendar: (calendar, source) => editor.proposeCalendar(who, calendar, source),
+                confirm: () => editor.confirm(who),
+                drop: () => editor.drop(who),
+                undo: () => editor.undo(who),
               },
               cal: () => ({ ...kb.calendar(), today: today() }),
               labelOf: labeller(kb),
@@ -161,7 +162,8 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     }
 
     // As typed on a phone: `Yes!` is `yes`. The words everybody needs are accepted in Romanian too.
-    const typed = fold(command).replace(/[.,!?]+$/, '');
+    // A run of marks is tried only from its start: from each mark, thousands of dots would take seconds.
+    const typed = fold(command).replace(/(?<![.,!?])[.,!?]+$/, '');
     const known = registry.get({ da: 'yes', nu: 'no', ajutor: 'help' }[typed] ?? typed);
     if (known && (known.takes?.(args, registry.all()) ?? true)) return runOne(known);
 

@@ -59,7 +59,7 @@ export function createStore({ path = ':memory:' } = {}) {
       db.exec('COMMIT');
       return result;
     } catch (err) {
-      db.exec('ROLLBACK');
+      if (db.isTransaction) db.exec('ROLLBACK'); // SQLite has already done it when the disk is full
       throw err;
     } finally {
       depth -= 1;

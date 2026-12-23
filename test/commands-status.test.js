@@ -5,6 +5,7 @@ import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
 import { commands } from '../src/commands/index.js';
 import { toPlain } from '../src/core/format.js';
+import { toUserJid } from '../src/whatsapp/identity.js';
 
 /** A bot on 22 December 2026 with an owner, `boss`, and two admins who were added in October and have written. */
 async function setup(t, opts = {}) {
@@ -91,13 +92,22 @@ test('status: an admin who never wrote is named after two weeks, because the num
   day(22, 8);
   assert.match(await say('boss', 'status'), /^All is well/);
   day(22, 10);
-  const alert = 'Needs your attention\n- eva has been an admin since 8 December and has never written to me. If the number is wrong: jarvis admin remove eva\n\n';
+  const alert = 'Needs your attention\n- eva has been an admin since 8 December and has not written to me since. If the number is wrong: jarvis admin remove eva\n\n';
   assert.ok((await say('boss', 'status')).startsWith(`${alert}${NOBODY}\n\nStatus\n`));
   await say('eva', 'when is the party?');
   assert.match(await say('boss', 'status'), /^All is well/);
 });
 
-test('status: an admin who saved something is not said to have never written', async (t) => {
+test('status: the command it suggests removes an admin who was added with a mention', async (t) => {
+  const { say, day, group } = await setup(t, { resolveUser: (typed) => toUserJid(typed) || typed });
+  day(1);
+  await say('boss', 'admin add @200000000000022', { ...group, mentionedJid: ['200000000000022@lid'] });
+  day(22);
+  const [, command] = /^- 200000000000022 has been an admin since 1 December .*: jarvis (.+)$/m.exec(await say('boss', 'status'));
+  assert.match(await say('boss', command), /is no longer an admin/, command);
+});
+
+test('status: an admin who saved something is not said to have written nothing', async (t) => {
   const { store, say, save, day } = await setup(t);
   await save('ana', 'add atlas\ntext: x');
   const admins = store.scoped('admins');

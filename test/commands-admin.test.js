@@ -64,7 +64,7 @@ test('admin: the owner sees since when each one is an admin and the last save, a
     '- boss boss (owner)',
     '- ana ana, since 3 December, last save 21 December',
     '- dan dan, since 3 December, no save',
-    '- eva eva, since 3 December, never wrote to me',
+    '- eva eva, since 3 December, has not written since',
   ].join('\n'));
   assert.equal(await say('ana@lid', 'jarvis admin'), 'Admins (4)\n- boss boss (owner)\n- ana ana\n- dan dan\n- eva eva');
   for (const sender of ['boss', 'dan']) assert.equal(await say(sender, 'jarvis admin', { level: 'group', chatId: 'g@g.us' }), 'Admins (4)\nI show who they are only in a private chat.');
@@ -82,15 +82,41 @@ test('admin: the owner can be neither added nor removed', async () => {
 test('admin: a mention names the person, never the bot it addresses', async () => {
   const { store, say } = setup({ owner: 'boss' });
   const over = { level: 'group', chatId: 'g@g.us', self: ['bot@lid'], mentionedJid: ['bot@lid', '7@lid'] };
-  assert.match(await say('boss', 'jarvis admin add @7', over), /7 is now an admin/);
+  assert.match(await say('boss', 'jarvis admin add @7', over), /is now an admin/);
+  assert.deepEqual(store.scoped('admins').list().map((e) => e.key), ['7@lid']);
   assert.match(await say('boss', 'jarvis admin add jarvis'), /cannot be its own admin/);
+  store.close();
+});
+
+test('admin: a group does not see the phone number of the person, whichever id the mention has', async () => {
+  const PN = '40733333333@s.whatsapp.net';
+  const { store, say } = setup({ owner: 'boss', resolveUser: (id) => (id === '7@lid' ? PN : id) });
+  for (const id of ['7@lid', PN]) {
+    const inGroup = (sub, mentioned = id) => say('boss', `jarvis admin ${sub} @7`, { level: 'group', chatId: 'g@g.us', mentionedJid: [mentioned] });
+    assert.deepEqual([await inGroup('add'), await inGroup('add')], ['This person is now an admin.', 'This person is already an admin.']);
+    assert.deepEqual([await inGroup('remove'), await inGroup('remove')], ['This person is no longer an admin.', 'This person is not an admin.']);
+    assert.match(await inGroup('add', 'boss'), /^This person is the owner/);
+    assert.equal(await say('boss', `jarvis admin remove ${id}`), '+40733333333 is not an admin.');
+  }
+  store.close();
+});
+
+test('admin: two people in one message are refused, or the second one would be left out', async () => {
+  const { store, say } = setup({ owner: 'boss' });
+  await say('boss', 'jarvis admin add 7@lid');
+  const over = { level: 'group', chatId: 'g@g.us', self: ['bot@lid'], mentionedJid: ['bot@lid', '7@lid', '8@lid'] };
+  const withNumber = { ...over, mentionedJid: ['bot@lid', '7@lid'] };
+  for (const sub of ['add', 'remove']) for (const [who, how] of [['@7 @8', over], ['@7 +40733333333', withNumber], ['40733333333 @7', withNumber]]) {
+    assert.match(await say('boss', `jarvis admin ${sub} ${who}`, how), /^I need one mention or one phone number with its country code/, `${sub} ${who}`);
+  }
+  assert.deepEqual(store.scoped('admins').list().map((e) => e.key), ['7@lid']);
   store.close();
 });
 
 test('admin: a person who cannot be resolved is refused, not stored', async () => {
   const { store, say } = setup({ owner: 'boss', resolveUser: toUserJid });
   for (const junk of ['@Ana', 'Ana', '+40', '0712345678', '']) {
-    assert.match(await say('boss', `jarvis admin add ${junk}`), /I need a mention or a phone number with its country code/, junk);
+    assert.match(await say('boss', `jarvis admin add ${junk}`), /I need one mention or one phone number with its country code/, junk);
   }
   assert.match(await say('boss', 'jarvis admin add +40 712 345 678'), /\+40712345678 is now an admin/);
   assert.deepEqual(store.scoped('admins').list().map((e) => e.key), ['40712345678@s.whatsapp.net']);

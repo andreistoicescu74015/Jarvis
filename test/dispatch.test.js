@@ -82,6 +82,13 @@ test('dispatch: nothing that somebody typed comes back in the answer to an unkno
   assert.doesNotMatch(text, /ANNOUNCEMENT|example\.org/);
 });
 
+test('dispatch: a long run of dots does not keep the bot busy', async () => {
+  const start = performance.now();
+  await run(`jarvis ${'.'.repeat(65_000)}x`);
+  const ms = performance.now() - start;
+  assert.ok(ms < 1000, `it took ${Math.round(ms)} ms`);
+});
+
 test('dispatch: a mistyped command is suggested (corrected line), never auto-run', async () => {
   const sent = await run('jarvis pingg');
   assert.equal(sent.length, 1);
