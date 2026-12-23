@@ -18,7 +18,7 @@ const numbered = (lists) =>
 export const WEEKDAYS = numbered([
   'luni monday',
   'marti tuesday tues',
-  'miercuri wednesday',
+  'miercuri mierc wednesday weds',
   'joi thursday thur thurs',
   'vineri friday',
   'sambata saturday',

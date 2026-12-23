@@ -4,7 +4,7 @@ import { toKey } from '../kb/fold.js';
 import { friendlyId } from '../core/people.js';
 import { entriesText, historyText } from '../kb/present.js';
 
-const PAGE = 20; // entries in one listing
+const PAGE = 20; // entries in one listing. That of a subject is whole, because the line under a cut one could only name the same subject again.
 
 /** @type {import('../core/registry.js').Command} */
 export default {
@@ -28,8 +28,8 @@ export default {
     }
     const key = canonicalKey(toKey(typed), kb);
     const all = kb.heads().filter((e) => !key || e.key === key || e.key.startsWith(`${key}/`));
-    if (!all.length) return key ? `Nothing is saved about ${code(key)}.` : 'Nothing is saved yet.';
-    const { shown, hidden } = page(all.reverse(), { limit: PAGE });
+    if (!all.length) return key ? `There is nothing under ${code(key)}. To ask about it, leave out list: ${code(`jarvis ${key}`)}.` : 'Nothing is saved yet.';
+    const { shown, hidden } = page(all.reverse(), { limit: key ? all.length : PAGE });
     const out = [b(`Saved (${all.length})`), entriesText(shown, cal())];
     if (hidden) {
       const subjects = [...new Set(all.map((e) => e.key.split('/')[0]))].sort();

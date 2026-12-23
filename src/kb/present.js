@@ -1,6 +1,7 @@
 import { b, code, esc, i } from '../core/format.js';
 import { dayOf, weekDates, weekdayOf } from './calendar.js';
 import { labelFor } from './label.js';
+import { formatDate, formatSlot } from './when.js';
 import { WORDS } from './words.js';
 
 /**
@@ -155,8 +156,9 @@ export function savedText(steps, cal, labelOf) {
   const one = (s) => {
     if (s.verb === 'weeks') return `the numbered weeks: ${calendarText(s.after, cal)}`;
     if (s.verb === 'alias' || s.verb === 'link') return `${b(esc(labelOf(s.key)))}: ${s.to.map(esc).join(', ')}`;
-    const when = s.after.when ? `, ${fieldText('when', s.after.when, cal)}` : '';
-    return `${b(esc(labelOf(s.key)))} ${DONE[s.verb]}${s.verb === 'retire' ? '' : when}`;
+    const when = s.after.when && s.verb !== 'retire' ? `, ${fieldText('when', s.after.when, cal)}` : '';
+    const where = s.after.where && s.after.where !== s.before?.where ? `, ${esc(s.after.where)}` : '';
+    return `${b(esc(labelOf(s.key)))} ${DONE[s.verb]}${when}${where}`;
   };
   if (steps.length === 1) return `Saved: ${one(steps[0])}.`;
   const lines = steps.slice(0, SAVED).map((s) => `- ${one(s)}`);
@@ -170,9 +172,9 @@ const WHEN_HELP = `examples: ${list(['20.11 14:00-16:00', '19.11 23:59', '3-5 fe
 /** What each problem means, for the admin who has to correct it. */
 const PROBLEMS = {
   // how a statement is written
-  'unknown-verb': (p) => `${code(esc(p.value))} is not a statement. Start with ${list(['add', 'update', 'move', 'fix', 'cancel', 'retire', 'link', 'alias'])}. If the line belongs to the text above it, remove the empty line between them`,
+  'unknown-verb': (p) => `${code(esc(p.value))} is not a statement. Start with ${list(['add', 'update', 'move', 'fix', 'cancel', 'retire', 'link', 'alias'])}${p.line > 1 ? '. If the line belongs to the text above it, remove the empty line between them' : ''}`,
   'unexpected-line': (p) => `I do not know what "${esc(p.value)}" belongs to`,
-  'bad-target': (p) => `after ${code(p.verb)} write what it is about, such as ${code('atlas/meeting')}${p.verb === 'add' || p.verb === 'alias' || p.verb === 'link' ? '' : ` or ${code('#12')}`}`,
+  'bad-target': (p) => `after ${code(p.verb)} write what it is about, in at most three parts, such as ${code('atlas/meeting')}${p.verb === 'add' || p.verb === 'alias' || p.verb === 'link' ? '' : ` or ${code('#12')}`}`,
   'one-line': (p) => `put each field on its own line, under ${code(esc(p.value))}`,
   'unknown-field': (p) => `there is no field ${code(esc(p.value))}`,
   'field-not-allowed': (p) => `${code(p.verb)} has no field ${code(p.value)}`,
@@ -185,7 +187,7 @@ const PROBLEMS = {
   'bad-key': (p) => `"${esc(p.value)}" cannot be a name`,
   'bad-group': (p) => `"${esc(p.value)}" is not a group; write ${code('101')} or ${code('101/2')}`,
   'bad-when': (p) => `I do not understand the date "${esc(p.value)}"; ${WHEN_HELP}`,
-  'bad-date': (p) => `the day "${esc(p.value)}" does not exist`,
+  'bad-date': (p) => (p.field === 'until' ? `I do not understand the day "${esc(p.value)}"; write only a date, such as ${code('until: 22.01')}` : `the day "${esc(p.value)}" does not exist`),
   'weekday-mismatch': (p, cal) => `${dayText(p.date, cal)} is a ${WORDS.en.days[p.expected - 1]}, but you wrote "${esc(p.value)}"`,
   'bad-time': (p) => `I do not understand the time in "${esc(p.value)}"; write ${code('14:00')} or ${code('14:00-16:00')}`,
   'reversed-range': (p) => `in "${esc(p.value)}" the end is not after the start`,
@@ -194,8 +196,8 @@ const PROBLEMS = {
   'unknown-node': (p) => `I do not know ${code(p.key)}; add something about it first`,
   'alias-taken': (p) => `"${esc(p.form)}" already means ${code(p.key)}`,
   'unknown-entry': (p) => `there is no #${p.lineage}`,
-  'no-entry': (p) => `there is nothing under ${code(p.key)}`,
-  'ambiguous-entry': (p) => `there is more than one under ${code(p.key)}: ${p.entries.map((e) => `#${e.lineage} (${e.kind})`).join(', ')}. Write the number, such as ${code(`update #${p.entries[0].lineage}`)}`,
+  'no-entry': (p) => `there is no entry ${code(p.key)}; to find the right one, use ${code(`jarvis list ${p.subject ?? ''}`.trim())}`,
+  'ambiguous-entry': (p) => `there is more than one under ${code(p.key)}: ${p.entries.map((e) => `#${e.lineage} (${e.kind})`).join(', ')}. Write the number instead, such as ${code(`#${p.entries[0].lineage}`)}`,
   'entry-twice': (p) => `#${p.lineage} is there twice; put its changes together`,
   'nothing-left': (p) => `#${p.lineage} would have nothing left; to remove it, use ${code(`retire #${p.lineage}`)}`,
   'was-mismatch': (p, cal) => `#${p.entry.lineage} is not "${p.was.when ? slotText(p.was.when[0], cal) : esc(p.was.where)}" but ${p.was.when ? fieldText('when', p.entry.when ?? [], cal) || 'without a date' : esc(p.entry.where ?? 'without a place')}`,
@@ -227,13 +229,22 @@ function summary(e, cal) {
 
 /** Entries as an admin manages them: with the number and the key to type. */
 export function entriesText(entries, cal) {
-  return entries.map((e) => `- #${e.lineage} ${code(e.key)} ${i(e.kind + (e.status === 'cancelled' ? ', cancelled' : ''))}: ${summary(e, cal)}`).join('\n');
+  return entries.map((e) => `- #${e.lineage} ${code(e.key)} ${i(e.kind + (e.status === 'cancelled' ? ', cancelled' : '') + (e.until ? `, until ${dayText(e.until, cal)}` : ''))}: ${summary(e, cal)}`).join('\n');
 }
 
 export const DONE = { add: 'added', update: 'updated', move: 'moved', fix: 'fixed', cancel: 'cancelled', retire: 'retired', undo: 'undone' };
 
+/** The value of one field the way it is typed. */
+function typedText(field, value) {
+  if (field === 'when') return value.map(formatSlot).join('; when: ');
+  if (field === 'until') return formatDate(value);
+  if (field === 'urls') return value.map((u) => (u.label ? `${esc(u.label)} = ${u.url}` : u.url)).join('; url: ');
+  return fieldText(field, value);
+}
+
 /**
- * Every version of one entry, oldest first: the first one in short, and of the others what changed.
+ * Every version of one entry, oldest first: all of the first one, and of the others what changed. The values can be
+ * typed again as they are, because nothing else shows a version that is gone.
  *
  * @param {import('./types.js').Entry[]} versions
  * @param {Cal} cal
@@ -243,9 +254,9 @@ export function historyText(versions, cal, nameOf) {
   const change = (e, before) => {
     if (e.status === 'retired') return 'removed';
     const fields = Object.keys(FIELD_NAMES).filter((f) => JSON.stringify(e[f]) !== JSON.stringify(before[f]));
-    const said = fields.map((f) => `${FIELD_NAMES[f]}: ${e[f] === undefined ? 'removed' : fieldText(f, e[f], cal)}`);
-    if (e.status !== before.status) said.unshift(e.status === 'cancelled' ? 'cancelled' : 'no longer cancelled');
+    const said = fields.map((f) => `${FIELD_NAMES[f]}: ${e[f] === undefined ? 'removed' : typedText(f, e[f])}`);
+    if (e.status !== before.status) said.unshift(before.status === 'retired' ? UNDONE[e.status] : e.status === 'cancelled' ? 'cancelled' : 'no longer cancelled');
     return said.join('; ') || 'nothing changed';
   };
-  return versions.map((e, n) => `- ${DONE[e.change]} on ${dayText(dayOf(e.at), cal)}${nameOf ? ` by ${nameOf(e.by)}` : ''}: ${n ? change(e, versions[n - 1]) : summary(e, cal)}`).join('\n');
+  return versions.map((e, n) => `- ${DONE[e.change]} on ${dayText(dayOf(e.at), cal)}${nameOf ? ` by ${nameOf(e.by)}` : ''}: ${change(e, versions[n - 1] ?? { status: 'active', certainty: 'confirmed' })}`).join('\n');
 }

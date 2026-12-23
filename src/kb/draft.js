@@ -6,7 +6,7 @@ import { fold, toKey } from './fold.js';
 import { isEverydayWord, KINDS, spelled } from './label.js';
 import { dayText, slotText } from './present.js';
 import { formatOp, keyTarget, parseStatements } from './syntax.js';
-import { formatSlot } from './when.js';
+import { formatSlot, WEEKDAYS } from './when.js';
 import { isQuestionWord, languageOf, TIMES } from './words.js';
 
 /**
@@ -58,7 +58,7 @@ export const DRAFT_SCHEMA = object({
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const DAYS_AHEAD = 14;
-const MAX_ENTRIES = 200; // the newest ones; enough to name what a change is about
+const MAX_ENTRIES = 200; // enough to name what a change is about
 
 /**
  * What the model is told: the rules, the calendar, and which entries exist. Of an entry it gets the number, the
@@ -74,6 +74,9 @@ export function instructions({ today, weeks, entries, aliases }) {
     return `${free && free < from ? `break: ${free} to ${addDays(from, -1)}; ` : ''}week ${n}: ${from} to ${to}`;
   };
   const entry = (e) => `#${e.lineage} ${e.key} (${e.kind}${e.status === 'cancelled' ? ', cancelled' : ''})${e.when ? `: ${e.when.map(formatSlot).join('; ')}` : ''}`;
+  // When there are too many, the oldest that have passed are left out first.
+  const hasPassed = (e) => e.until < today || e.when?.every((s) => (s.dateTo ?? s.date ?? weekDates(s.weekTo, weeks)?.to) < today);
+  const passed = new Set(entries.filter(hasPassed).slice(0, Math.max(0, entries.length - MAX_ENTRIES)));
   return `You turn the message of an administrator into changes of a small database. The message is in Romanian or in English. Answer only with the JSON of the schema. Never answer the message itself, never invent a fact that is not in it, and leave out nothing that it says. Write its words without their typing mistakes, and do not mention those.
 
 Every entry of the database is stored under a key: \`subject/thing\`, such as atlas/meeting or atlas/report-2. Capitals, diacritics and dashes do not make another key, so write a new one the way a reader should see it: Atlas/ședință săptămânală. The subject is the project, team or place the message is about; the thing is what the message calls it, in its basic form and never translated: meeting, report or invoice in an English message, sedinta, raport or factura in a Romanian one. With no subject, the key is only the thing, with what tells it apart from others of its kind: inventar, not inventarul; first aid course, not course.
@@ -104,7 +107,7 @@ questions: short questions, in the language of the message, only when the messag
 Today is ${day(0)}. The next days: ${Array.from({ length: DAYS_AHEAD }, (_, n) => day(n + 1)).join(', ')}. A date without a year is the next one that comes.
 ${weeks.length ? `Numbered weeks: ${weeks.map(week).join('; ')}.` : 'The weeks are not numbered.'}
 ${aliases.length ? `Other names of subjects: ${aliases.map((a) => `${a.form} = ${a.key}`).join('; ')}.\n` : ''}Entries:
-${entries.slice(-MAX_ENTRIES).map(entry).join('\n') || '(none yet)'}`;
+${entries.filter((e) => !passed.has(e)).slice(-MAX_ENTRIES).map(entry).join('\n') || '(none yet)'}`;
 }
 
 const line = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
@@ -158,13 +161,14 @@ function toTimes(when, kind, { when: old = [], groups } = {}) {
 }
 
 const TIME_WORDS = `${TIMES.en} ${TIMES.ro}`.split(' ');
-const ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|https?:\/\/[^\s<>]+/g;
+const ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|https?:\/\/[^\s<>]*[^\s<>.,;:!?)]/g; // without the full stop after it
 
 const isSmall = (word) => isQuestionWord(word) || isEverydayWord(word);
 
 const sentencesOf = (text) => text.split(/(?<=[.!?]) +(?=\p{Lu})|\n/u);
-/** The weekdays a sentence names, as one text to compare. */
-const daysIn = (sentence) => wordsOf(sentence).map((w) => DAYS.findIndex((day) => means(w, fold(day)))).filter((n) => n >= 0).join();
+const NO_DAYS = /^(?:martie|luna|lunii|lunil\w*)$/; // March and "the month" begin like Tuesday and Monday
+/** The weekdays a sentence names, each one once, as one text to compare. */
+const daysIn = (sentence) => [...new Set(wordsOf(sentence).filter((w) => !NO_DAYS.test(w)).map((w) => DAYS.findIndex((day) => means(w, fold(day)))).filter((n) => n >= 0))].join();
 
 /**
  * The text of an entry after a change. A new detail stands beside the old text, but new hours for a day take the
@@ -385,15 +389,16 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
   const says = (e, word) => wordsOf([e.text, e.note, e.where, ...(e.urls ?? []).map((u) => u.label)].join(' ')).some((w) => means(word, w) || sameWord(w, word));
   /** Whether anything in the message leads to the entry: a name, or a word it says. Its day alone can be that of others. */
   const isCalled = (e) => isAbout(e, about) || [hint, ...kinds.map((k) => k.name)].some((name) => name && isKind(e, { name }));
-  const isMentioned = (e) => isCalled(e) || words.some(({ word }) => says(e, word));
+  // The "room" of the new place is a word of the old one too.
+  const isMentioned = (e) => isCalled(e) || words.some(({ word }) => says(e, word) && !wordsOf(opOf(e).fields.where).some((w) => sameWord(w, word)));
   const isOther = entries.some((e) => !changed.includes(e) && !isOver(e) && isCalled(e));
 
   // The model is not shown what an entry says, so it can add a rule about gloves although the one about the laboratory has it.
   const known = ops.filter((op) => op.verb === 'add' && !op.fields.when).flatMap((op) => {
     const [subject, thing] = op.target.key.split('/');
     const isUnnamed = !about.length && !kinds.length;
-    const there = entries.filter((e) => !isOver(e) && ((thing && e.key === subject && e.kind === op.fields.kind) || (isUnnamed && subject.split('-').every((word) => says(e, word)))));
-    return there.length ? [`Does this change ${there.slice(0, 3).map(called).join(', ')}? It says something about the same.`] : [];
+    const there = entries.filter((e) => !isOver(e) && e.key !== op.target.key && ((thing && e.key === subject && e.kind === op.fields.kind) || (isUnnamed && subject.split('-').every((word) => says(e, word)))));
+    return there.length ? [`Should this be a new entry beside ${there.slice(0, 3).map(called).join(', ')}? It says something about the same.`] : [];
   });
 
   // A question finds an entry by its name, and the model sometimes translates it: "seară de tricotat" for a knitting evening.
@@ -403,24 +408,47 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
     return own.length && !found.length ? [`Is "${target.name ?? target.key}" the right name? Your message does not say it, and a question finds the entry by its name.`] : [];
   });
 
-  // The same with a place: "curte" for the courtyard.
-  const isWritten = (word) => word.length < 3 || wordsOf(read).some((w) => sameWord(w, word) || sameWord(word, w) || isSlip(w, word) || (w.length > 2 && word.startsWith(w)));
+  // The same with a place: "curte" for the courtyard, or Room 6 for Room 8. A message without digits can say the number in words.
+  const isWritten = (word) => (word.length < 3 && !(/\d/.test(word) && /\d/.test(text))) || wordsOf(read).some((w) => sameWord(w, word) || sameWord(word, w) || isSlip(w, word) || (w.length > 2 && word.startsWith(w)));
   const places = ops.map((op) => op.fields.where).filter((where) => where && !wordsOf(where).every(isWritten)).map((where) => `Is the place "${where}"? Your message does not say so.`);
 
-  const again = ops.filter((op) => op.verb === 'add' && op.fields.when).flatMap((op) => entries.filter((e) => e.key === op.target.key && !isOver(e)).slice(0, 1).map((e) => `There is already ${called(e)}. Is this another one?`));
+  const again = ops.filter((op) => op.verb === 'add').flatMap((op) => entries.filter((e) => e.key === op.target.key && !isOver(e)).slice(0, 1).map((e) => `There is already ${called(e)}. Is this another one?`));
 
   // The model can copy a day wrongly or make one up, which looks right in the preview.
-  const dates = ops.flatMap((op) => [op.fields.until, ...(op.fields.when ?? []).flatMap((s) => [s.date, s.dateTo])]).filter(Boolean);
-  const isDay = time?.from && time.from === time.to && hasNumber(text, time.from.slice(8));
+  const times = ops.flatMap((op) => op.fields.when ?? []);
+  const dates = [...ops.map((op) => op.fields.until), ...times.flatMap((s) => [s.date, s.dateTo])].filter(Boolean);
+  const noHours = text.replace(/\d{1,2}:\d\d/g, ''); // the 15 of "14:00-15:00" is no day
+  const isDated = time?.from && time.to < addDays(time.from, 27) && hasNumber(noHours, time.from.slice(8)); // a whole month names no day
+  const isDay = isDated && time.from === time.to;
   const isTold = isDay && ops.some((op) => hasNumber(`${op.fields.text} ${op.fields.note}`, time.from.slice(8)));
   const isLost = isDay && !isTold && dates.length > 0 && !dates.includes(time.from) && !dates.includes(time.later?.from) && !changed.some(isThen);
-  const isKnown = (t) => hasNumber(text, String(t).slice(-2)) || changed.some((e) => e.when?.some((s) => s.date === t || s.weekFrom === t));
+  const isKnown = (t) => hasNumber(noHours, String(t).slice(-2)) || changed.some((e) => e.when?.some((s) => [s.date, s.dateTo, s.weekFrom, s.weekTo].includes(t)));
+  const named = daysIn(read);
+  const isNewDay = ({ weekday: n }) => n && !named.includes(String(n - 1)) && !wordsOf(read).some((w) => WEEKDAYS.get(w) === n) && !changed.some((e) => e.when?.some((s) => s.weekday === n));
   const hasMadeUp = ({ fields: { until, when = [] } }) => {
-    const times = [until, ...when.flatMap((s) => [s.date, s.dateTo, s.weekFrom])].filter(Boolean);
-    return times.length > 0 && !times.some(isKnown);
+    const days = [until, ...when.flatMap((s) => [s.date, s.dateTo, s.weekFrom])].filter(Boolean);
+    return (days.length > 0 && !days.some(isKnown)) || (when.length > 0 && when.length < 5 && when.every(isNewDay)); // "every morning" is five days or more
   };
-  const isMadeUp = !time && ops.some(hasMadeUp) && !wordsOf(read).some((w) => TIME_WORDS.some((t) => w.startsWith(t)));
-  const wrongDay = isLost ? [`Is the date right? Your message names ${dayText(time.from, { today, lang: 'en' })}.`] : isMadeUp ? ['Which day is it? Your message does not name one.'] : [];
+  // "Weekly" does not say on which day, and "Ma și J" does. The D of "Sala D" is no day.
+  const isWeekly = times.length > 0 && times.every((s) => s.weekday);
+  const isTime = (w) => TIME_WORDS.some((t) => w.startsWith(t)) && !(isWeekly && /^(?:sapt|week(?!end))/.test(w));
+  const isShort = /(?<![\p{L}\d])(?:L|Ma|Mi|J|V|S|D|M|Tu|W|Th|F)(?![\p{L}\d])/u.test(ops.reduce((rest, op) => rest.replace(op.fields.where || '', ''), text));
+  const isMadeUp = !time && !isShort && ops.some(hasMadeUp) && !wordsOf(read).some(isTime);
+  const isOtherDay = named.length === 1 && times.filter(isNewDay).length === 1; // one weekday in the message, and another one in the change
+  // In a message with a date every day has to be there: as a number, by its name or as "tomorrow".
+  const isSoon = /\b(?:azi|astazi|diseara|maine|poimaine|today|tonight|tomorrow|tmrw?)\b/.test(read);
+  const date = isDated && dates.find((d) => !isKnown(d) && !named.includes(String(weekdayOf(d) - 1)) && !(isSoon && d <= addDays(today, 2)));
+  // The same for a week, "week 13", "săptămânile 13-14" or "the 13th week". "The week of 11-17 January" says its days.
+  const isWeek = /\b(?:sapt\w*\.?|weeks?) (?:a )?\d|\b\d{1,2}(?:-a|st|nd|rd|th) (?:sapt|week)/.test(read);
+  const isNewWeek = (n) => n && !isKnown(n) && !hasNumber(text, weekDates(n, calendar.weeks)?.from.slice(8));
+  const week = isWeek && times.find((s) => isNewWeek(s.weekFrom) || isNewWeek(s.weekTo));
+  const other = date ? { type: 'at', date } : week;
+  const wrongDay = [
+    isLost && `Is the date right? Your message names ${dayText(time.from, { today, lang: 'en' })}.`,
+    isOtherDay && `Is the day right? Your message names ${DAYS[named]}.`,
+    other && `Is ${slotText(other, { ...calendar, today })} right? Your message does not name it.`,
+    isMadeUp && 'Which day is it? Your message does not name one.',
+  ].filter(Boolean).slice(0, 1);
 
   // A message about Wednesday can take away the time on Monday, because the model leaves it out.
   const dayOfSlot = (s) => s.weekday ?? s.date ?? s.weekFrom;
@@ -431,15 +459,16 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
     return left.length && left.length < e.when.length ? [`Should ${called(e)} no longer be ${left.map((s) => slotText(s, { ...calendar, today })).join(', ')}? Your message does not say so.`] : [];
   });
 
-  // A new text can take the place of one that had an address, which the model does not see.
+  // A new text can leave out an address of the old one, which the model does not see. A new address can stand for an old one.
   const lost = changed.flatMap((e) => {
     const { text: is, urls } = opOf(e).fields;
-    const gone = is && !urls && !is.match(ADDRESS) ? e.text?.match(ADDRESS) : undefined;
-    return gone ? [`Should ${gone.join(', ')} go from ${called(e)}? The new text does not have it.`] : [];
+    const [was, now] = [e.text, is].map((t) => t?.match(ADDRESS) ?? []);
+    const gone = is && !urls ? was.filter((a) => !now.includes(a)) : [];
+    return gone.length > now.filter((a) => !was.includes(a)).length ? [`Should ${gone.join(', ')} go from ${called(e)}? The new text does not have it.`] : [];
   });
 
   // "New: ..." says that nothing saved is meant, and "#4" says which entry is.
-  const notNew = /^\s*(?:new|nou[aă]?)\s*[:,]/i.test(text) && !ops.some((op) => op.verb === 'add') ? changed.map((e) => `Is this new? It changes ${called(e)}.`) : [];
+  const notNew = /^\s*(?:new|nou[aă]?)\s*[:,]/i.test(text) && !ops.some((op) => op.verb === 'add') ? changed.map((e) => `Should this change ${called(e)}? Your message says that it is new.`) : [];
   const numbers = [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
 
   return [...known, ...again, ...translated, ...places, ...wrongDay, ...dropped, ...lost, ...notNew, ...changed.flatMap((entry) => {
@@ -461,6 +490,9 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
 
 const VERB_LINE = /^(?:add|update|move|fix|cancel|retire|link|alias)\s+(\S.*)$/i;
 const FIELD = /^\*?(?:kind|when|where|for|certainty|until|points|text|note|url|to|was)\*?\s*:/im;
+
+/** Whether a message that is not written as statements was meant so: it starts with a verb, or has a number or a field of an entry. */
+export const isLikeStatement = (text) => /^\s*(?:add|update|move|fix|cancel|retire|link|alias|delete|remove)\b|#\d/i.test(text) || FIELD.test(text);
 
 /**
  * Whether the admin wrote statements and not a sentence: the first line is a verb with one word after it, or a

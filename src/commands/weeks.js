@@ -24,10 +24,11 @@ function readWeeks(args, today) {
   const count = /^\d+$/.test(args[1] ?? '') ? Number(args[1]) : 0;
   if (count < 1 || count > MAX_WEEKS) return `After the first Monday write how many weeks there are, from 1 to ${MAX_WEEKS}.`;
   const breaks = args.slice(2).map((range) => {
-    const [from, to] = range.split('-').map((text) => day(text, first));
+    const [from, to = from] = range.split(/[-\u2010-\u2015\u2212]/).map((text) => day(text, first)); // phones write long dashes
     return { from, to };
   });
-  if (!breaks.every((x) => x.from && x.to && x.from <= x.to)) return `Write a break as ${code('21.12-03.01')}, the first and the last free day.`;
+  if (!breaks.every((x) => x.from && x.to && x.from <= x.to)) return `Write a break as ${code('21.12-03.01')}, the first and the last free day, or as one day.`;
+  if (new Set(breaks.map((x) => x.from)).size < breaks.length) return 'Two breaks start on the same day. Write them as one.';
   return { weeks: buildWeeks(first, count, breaks), breaks };
 }
 
@@ -37,7 +38,7 @@ export default {
   summary: 'Number the weeks, or show their dates.',
   usage: USAGE,
   details:
-    `${code(EXAMPLE)} numbers the weeks: the first Monday, how many, and the breaks, which get no number.\n` +
+    `${code(EXAMPLE)} numbers the weeks: the first Monday, how many, and the breaks. A week whose days from Monday to Friday are all free gets no number.\n` +
     `${code('jarvis weeks')} alone shows the dates of each week.`,
   scope: { admin: true },
   requires: ['kb'],
