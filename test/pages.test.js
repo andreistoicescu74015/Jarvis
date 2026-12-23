@@ -66,8 +66,9 @@ for (const page of PAGES) {
     });
   }
 
-  // Not the ones with a place to fill in, such as `jarvis save ...`, and not what the server says.
-  const examples = [...new Set([...read(page).replace(/^```[\s\S]*?^```$/gm, '').matchAll(/`((?:Hi )?jarvis(?: [^`]*)?)`/gi)].map((m) => m[1]))].filter((x) => !/\.\.\.|<|^jarvis is stopped$/.test(x));
+  // Not the ones with a place to fill in, such as `jarvis save ...`, not what the server says, and not the correction of
+  // a change, such as `jarvis no, at 10:00`, which needs one that waits.
+  const examples = [...new Set([...read(page).replace(/^```[\s\S]*?^```$/gm, '').matchAll(/`((?:Hi )?jarvis(?: [^`]*)?)`/gi)].map((m) => m[1]))].filter((x) => !/\.\.\.|<|^jarvis (?:is stopped$|no, )/.test(x));
   if (examples.length) {
     test(`${page}: Jarvis understands every example`, async (t) => {
       atNoon(t);

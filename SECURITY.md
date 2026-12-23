@@ -53,17 +53,23 @@ With `COPILOT_GITHUB_TOKEN` set, it also connects to GitHub Copilot, when an adm
 words after `jarvis save`. It then sends:
 
 - the text of that message
-- of at most 200 entries (when there are more, the oldest that are over are left out first): the number, the name,
-  the kind, the times, the group numbers a time is for, and whether the entry is cancelled
+- of at most 200 entries (when there are more, the oldest that are over are left out first): the number of the entry
+  (such as `#12`), the name, the kind, the times, the classes or teams a time is for (such as 102), and whether the
+  entry is cancelled
 - the other names that entries can be asked by, and the numbered weeks
 
 The model needs these to tell what the message is about.
 
-Apart from what the message itself says, it does not send questions, the texts, places and links of entries, or who
-asked or saved something. The name of a person is sent when it is part of the name of an entry. GitHub handles what
-it gets under its own terms, and on a personal plan may train models on it unless the owner of the token turns that
-off in the Copilot settings. Copilot has no tools and no access to the server, and its answer can only become a change
-that the admin has to confirm.
+When Jarvis has shown such a change, or asked something about it, it waits at most 15 minutes for the answer of that
+admin in the same chat. Words that correct the change or answer the question are sent too, together with the earlier
+messages about it and what Jarvis made of them. An ordinary message to Jarvis can be taken for such an answer, but not a
+command, and not a question that has a question mark.
+
+Apart from what these messages say, it does not send questions, phone numbers, the texts, places and links of
+entries, or who asked or saved something. The name or the number of a person is sent when it is part of the name of an
+entry. GitHub handles what it gets under its own terms, and on a personal plan may train models on it unless the owner
+of the token turns that off in the Copilot settings. Copilot has no tools and no access to the server, and its answer
+can only become a change that the admin has to confirm, or a question to that admin.
 
 When the owner sends `jarvis status` in a private chat, Jarvis asks GitHub how much the account of the token has left
 this month, and sends nothing but the token. Without the token Jarvis connects to nothing but WhatsApp.

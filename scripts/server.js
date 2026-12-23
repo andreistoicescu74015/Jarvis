@@ -118,7 +118,7 @@ chown "$SUDO_UID" ${dir}/*`));
   };
 
   if (!Object.hasOwn(actions, action ?? '')) throw new Error(USAGE);
-  if (!host) throw new Error('Name the server in .env.server, in the folder of the repository: JARVIS_SERVER=user@host');
+  if (!host) throw new Error('Name the server in the file .env.server, in the folder Jarvis: JARVIS_SERVER=user@host');
   if (action === 'restore' && !existsSync(argument ?? '')) throw new Error(`There is no file ${argument ?? ''}. Usage: npm run server restore <file>`);
   if (action === 'set' && !/^[A-Z][A-Z0-9_]*$/.test(argument ?? '')) throw new Error('Usage: npm run server set <name>, such as COPILOT_GITHUB_TOKEN');
   actions[action]();

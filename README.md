@@ -18,13 +18,17 @@ Jarvis: Atlas: ședință
         actualizat pe 22 decembrie
 ```
 
-- Answers come from what the admins have saved, without a language model, so Jarvis cannot make one up.
-- An admin writes a change in a short fixed form, or in plain English or Romanian if you connect GitHub Copilot.
-  Jarvis shows what it understood and saves it only when the admin agrees. The last save can be taken back.
+- Answers come from what the admins have saved. No language model (AI) takes part in an answer, so Jarvis cannot make
+  one up.
+- An admin writes a change in [a short fixed form](https://github.com/andreistoicescu74015/Jarvis/wiki/Fixed-form), or
+  in plain English or Romanian if you connect GitHub Copilot, a language model. Its free plan is enough. Jarvis shows
+  what it understood and saves it only when the admin agrees. The last save can be taken back.
 - It answers in English and in Romanian. It never writes first, so it sends no reminders.
-- Everybody who can write to it can ask about all that is saved, so it is no place for secrets.
-- It is free and runs on your own computer or server. What the admins save is kept there, and GitHub Copilot gets
-  [parts of it](SECURITY.md#what-leaves-the-server) only if you connect it.
+- One Jarvis can be in several groups, and gives the same answers in all of them. Everybody who can write to it can
+  ask about all that is saved, so it is no place for secrets.
+- It is free and runs on your own computer or server. It keeps there what the admins save, and
+  [the phone numbers of people](SECURITY.md#what-is-stored-and-how) in its chats and groups, also of some who never
+  wrote to it. GitHub Copilot gets [parts of what is saved](SECURITY.md#what-leaves-the-server) only if you connect it.
 
 If your group already has a Jarvis, read [how to ask it](https://github.com/andreistoicescu74015/Jarvis/wiki/Using-Jarvis)
 or, as an admin, [how to save something](https://github.com/andreistoicescu74015/Jarvis/wiki/Recording-information).
@@ -32,7 +36,8 @@ To have one for your group, start here.
 
 ## Get the code
 
-You need [Git](https://git-scm.com/downloads). On Windows, type the commands of this page in Git Bash, which comes with it.
+You need [Git](https://git-scm.com/downloads). On Windows, type the commands of this page in Git Bash, which comes with
+it. A right click there offers Paste.
 
 ```bash
 git clone https://github.com/andreistoicescu74015/Jarvis.git
@@ -41,14 +46,16 @@ cd Jarvis
 
 ## Try it in the terminal
 
-You need [Node.js](https://nodejs.org) 24 or newer, and no WhatsApp account:
+You need [Node.js](https://nodejs.org) 24 or newer, and no WhatsApp account. The first command downloads what Jarvis is
+built on, and the second starts it:
 
 ```bash
 npm ci
 npm run cli
 ```
 
-Then type these lines, one at a time. The first makes you the owner, and `\n` stands for a line break:
+It shows no prompt. Type these lines, one at a time. The first makes you the owner, who chooses the admins and controls
+the bot. `\n` stands for a line break:
 
 ```
 jarvis admin claim
@@ -57,28 +64,21 @@ jarvis yes
 jarvis when is the Atlas meeting?
 ```
 
-What you save stays in `data/jarvis.db`.
+Ctrl+C ends it. What you saved stays in `data/jarvis.db`. The bot that you start with Docker does not see it.
 
 ## Run it on WhatsApp
 
 You need:
 
 - a computer or a server that stays on, because Jarvis answers only while it runs
-- [Docker](https://docs.docker.com/get-started/get-docker/) with Compose
+- [Docker](https://docs.docker.com/get-started/get-docker/) with Compose: on Windows and a Mac, Docker Desktop. On a
+  server, the installer adds it.
 - a second WhatsApp account for the bot, with a phone number of its own. Jarvis is an unofficial client built on
   [Baileys](https://github.com/WhiskeySockets/Baileys), and WhatsApp can ban accounts that use one.
 
-In the folder `Jarvis`:
-
-```bash
-cp .env.example .env            # then write your own number in it, not that of the bot: JARVIS_OWNER=40712345678
-docker compose up -d --build
-docker compose logs -f          # scan the QR code with the phone of the bot, under Linked devices
-```
-
-[Running Jarvis](https://github.com/andreistoicescu74015/Jarvis/wiki/Running-Jarvis) explains each step and what to do
-after it. On a server, [an installer](https://github.com/andreistoicescu74015/Jarvis/wiki/Deploying) sets everything up
-and keeps it up to date.
+[Running Jarvis](https://github.com/andreistoicescu74015/Jarvis/wiki/Running-Jarvis) leads you through the steps on your
+own computer: a file with your phone number, two commands and a QR code to scan. On a server, [an
+installer](https://github.com/andreistoicescu74015/Jarvis/wiki/Deploying) sets everything up and keeps it up to date.
 
 ## More
 
