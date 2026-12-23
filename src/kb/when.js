@@ -93,11 +93,20 @@ function readDay(text, today, last) {
   return { ok: true, date, rest: parts.rest ?? '', hasYear: !!parts.year };
 }
 
-/** Read '14:00', '14:00-16:00', '14.00' or '14-16'. An hour alone needs its minutes: "19.11 14" may be a typo. */
+/**
+ * Read '14:00', '14:00-16:00', '14.00', '14-16', 'la 14' or 'de la 14 la 16'. An hour alone needs its minutes or a word
+ * before it: "19.11 14" may be a typo.
+ */
 function readHours(text) {
   if (!text) return { ok: true, hours: {} };
-  const m = /^(\d{1,2})(?:[:.](\d{2}))?(?: ?- ?(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(text);
-  if (!m || (!m[2] && !m[3])) return fail('bad-time');
+  const isNamed = /^(?:ora|orele|la|at|from|de la) /.test(text);
+  const hours = text
+    .replace(/\bor(?:a|ele) /g, '')
+    // "10 to 12" is also ten to twelve, so without its minutes it is a range only after "from".
+    .replace(/^((?:from|de la) \S+|\d{1,2}[:.]\d{2}) (?:to|la|pana la) (?=\d)/, '$1-')
+    .replace(/^(?:de la|la|at|from) /, '');
+  const m = /^(\d{1,2})(?:[:.](\d{2}))?(?: ?- ?(\d{1,2})(?:[:.](\d{2}))?)?$/.exec(hours);
+  if (!m || (!isNamed && !m[2] && !m[3])) return fail('bad-time');
   const clock = (h, min = '00') => (h < 24 && min < 60 ? `${h.padStart(2, '0')}:${min}` : '');
   const start = clock(m[1], m[2]);
   if (!m[3]) return start ? { ok: true, hours: { start } } : fail('bad-time');
@@ -107,13 +116,14 @@ function readHours(text) {
 }
 
 /**
- * Read a comma-separated audience: '101, 102/1'.
+ * Read an audience: '101, 102/1', '101 and 102', or 'grupele 101, 102' as answers show it.
  *
  * @param {string} text
  * @returns {{ ok: true, groups: string[] } | { ok: false, code: 'bad-group', value: string }}
  */
 export function parseGroups(text) {
-  const groups = text.split(',').map((g) => g.trim());
+  const items = text.normalize('NFC').split(/,?\s+(?:and|[sșş]i)\s+|,/iu);
+  const groups = items.map((g) => g.trim().replace(/^(?:groups?|grup(?:a|e|ele))\s+/i, ''));
   const bad = groups.find((g) => !/^\d+(?:\/\d+)?$/.test(g));
   return bad === undefined ? { ok: true, groups } : fail('bad-group', { value: bad });
 }
@@ -194,6 +204,44 @@ function readTime(text, today) {
   if (days && last.date <= day.date) return fail('reversed-range');
   const read = readHours(last.rest);
   return read.ok ? { ok: true, slot: { type: 'at', date: day.date, ...(days && { dateTo: last.date }), ...read.hours } } : read;
+}
+
+// What people can get wrong in a time, with the way it is written.
+const CORRECTIONS = [
+  [/^(\d{1,2}[:.]\d{2}(?: ?- ?\d{1,2}[:.]\d{2})?),? (.+?)( ?\(.+)?$/, '$2 $1$3'], // the hours before the day
+  [/ (\d{1,2})(?= ?\(|$)/, ' $1:00'], // an hour without its minutes
+  [/^(?:on|by|until|pe|p[aâ]n[aă] (?:la|pe)) /i, ''], // a word before the day
+  [/ (?:for|pentru) ([^()]+)$/i, ' ($1)'], // the groups without parentheses, before the time, or without commas
+  [/(:\d{2}) ([^()]+)$/, '$1 ($2)'],
+  [/^(\d[\d/, ]*): (.+)$/, '$2 ($1)'],
+  [/(\d) (?=[\d/ ]+\)$)/g, '$1, '],
+];
+const SOON = new Map([['azi', 0], ['astazi', 0], ['today', 0], ['maine', 1], ['tomorrow', 1], ['poimaine', 2]]);
+
+/**
+ * A time that cannot be read, the way its author may have meant it. It is only for them to see, because nothing that is
+ * guessed may be saved.
+ *
+ * @param {string} text
+ * @param {{ today: string }} opts
+ * @returns {string | undefined}
+ */
+export function likelySlot(text, { today }) {
+  const written = text
+    .trim()
+    .replace(DASHES, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^(\D*\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![^\s,])/, (_, ...date) => date.slice(0, 3).filter(Boolean).join('.'));
+  let dated = written;
+  // "Monday" alone gets the date of the next one, and "tomorrow" becomes a date.
+  const [, word, rest = ''] = /^(\p{L}+)\.?,?(?: (.+))?$/u.exec(written) ?? [];
+  const weekday = WEEKDAYS.get(fold(word));
+  const days = weekday ? ((weekday - weekdayOf(today) + 6) % 7) + 1 : SOON.get(fold(word));
+  if (days !== undefined && !readDay(clean(rest), today).ok) {
+    const [, month, day] = addDays(today, days).split('-');
+    dated = `${weekday ? `${word} ` : ''}${day}.${month} ${rest}`.trim();
+  }
+  return [written, dated, ...CORRECTIONS.map(([from, to]) => dated.replace(from, to))].find((t) => parseSlot(t, { today }).ok);
 }
 
 /**

@@ -342,7 +342,8 @@ test('kb undo: a created entry is retired, and the names, edges and nodes of the
     tx.add('atlas/review', { text: 'unu' });
     tx.add('atlas', { text: 'doi' });
   });
-  assert.deepEqual(kb.undo(META), { id, source: META.source, lineages: [1, 2] });
+  const [{ at }] = kb.batchesSince(0);
+  assert.deepEqual(kb.undo(META), { id, by: META.by, at, source: META.source, lineages: [1, 2] });
   assert.deepEqual(kb.nodes().map((n) => n.key), ['atlas']);
   assert.deepEqual(kb.aliases(), []);
   assert.deepEqual(kb.neighbours(['atlas']), [{ key: 'atlas', distance: 0 }]);

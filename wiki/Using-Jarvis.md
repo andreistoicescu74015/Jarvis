@@ -1,86 +1,87 @@
-Start the message with `jarvis`, `@jarvis` or a mention of its account, in a group and in a private chat. Jarvis ignores everything else, and does not notice when you edit a message: send it again.
+Jarvis is a bot: a WhatsApp account that answers questions. It knows what its admins have saved, such as dates, places, deadlines, rules and links. To ask it something you need nothing but WhatsApp.
 
-A word such as `list` or `help` is a command only when the rest fits it. `jarvis list of deadlines` is a question.
+## Ask a question
 
-## Asking
+Start the message with `jarvis`. Then ask as you would ask a person, in English or in Romanian. The answer comes in the same language:
 
-Ask in plain words, in English or in Romanian. The answer comes in the language of the question; the texts stay as the admins wrote them. A message that does not show its language, such as `jarvis atlas`, is answered in Romanian.
+```
+You:    jarvis when is the physics exam?
+Jarvis: Fizică: examen
+        When: Monday, 25 January 2027, 09:00
+        Where: Sala 310
+        For: groups 101, 102
+        updated on 22 December
 
-- `jarvis when is the atlas meeting?`
-- `jarvis where is the meeting?`
-- `jarvis what is on tomorrow`, `jarvis what is on 21 December`, `jarvis what is on in week 13`
-- `jarvis what week is it?`, if the weeks are numbered
-- `jarvis what deadlines are there`
-- `jarvis link to the invoice form`
-- `jarvis când e ședința?`
+You:    jarvis unde e ședința Atlas?
+Jarvis: Atlas: ședință
+        Când: în fiecare vineri, 10:00-11:30, următoarea dată pe 8 ianuarie 2027
+        Unde: Sala 2
+        Se discută stadiul lucrărilor.
+        actualizat pe 22 decembrie
 
-Every question has to say what it is about, because Jarvis does not remember the one before. It only answers: it sends no reminders and does not say when something changes, so ask again before the day.
+You:    jarvis what happens on 13 January?
+Jarvis: For Wednesday, 13 January 2027:
 
-How Jarvis chooses what to show:
+        Orion: meeting
+        When: Wednesday, 13 January 2027, 14:00-15:00
+        Where: Room 5
+        updated on 22 December
 
-- With a group number in the question, such as 102, it leaves out what is meant for other groups.
-- It shows what has passed, marked as past, only when there is nothing newer or when you ask about that time.
-- It shows at most five entries, or ten for a day, a week or a month. A text longer than 300 characters is cut when there is more than one.
-- A name that is also a short everyday word in either language, such as LA or IT, has to be written in capitals.
+        Engleză: curs
+        When: every Wednesday, 16:00-18:00
+        Where: online
+        updated on 22 December
+```
 
-## Roles
+- The name comes first in a private chat too. Without it Jarvis stays silent. A greeting may stand before it, as in `Hi Jarvis, when is the physics exam?`, and you can mention its account instead.
+- Say in every question what it is about, because Jarvis does not remember the one before.
+- `jarvis help` names what it knows about. `jarvis ajutor` does the same in Romanian.
 
-- The owner can run every command, and is the only one who can run those in [For the owner](#for-the-owner). There is one owner.
-- An admin saves and changes the information.
-- Everyone else can ask questions and run the commands in [For everyone](#for-everyone).
+## What you can ask
 
-The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis.
+| About | In English | In Romanian |
+| --- | --- | --- |
+| one thing | `jarvis what do you know about Orion?` | `jarvis ce știi despre Orion?` |
+| a day | `jarvis what is on tomorrow?` | `jarvis ce avem mâine?` |
+| a week | `jarvis what is on in week 13?` | `jarvis ce avem săptămâna viitoare?` |
+| last days | `jarvis what deadlines are there?` | `jarvis ce termene sunt?` |
+| the newest changes | `jarvis what is new?` | `jarvis ce e nou?` |
+| a link | `jarvis link to the expense form` | `jarvis linkul pentru formularul de decont` |
+| your own group | `jarvis what does group 102 have on Friday?` | `jarvis ce are grupa 102 vineri?` |
+| what it has every week | `jarvis what is the timetable for group 102?` | `jarvis care e orarul grupei 102?` |
+| the number of the week | `jarvis what week is it?` | `jarvis ce săptămână e?` |
 
-An admin who has written to Jarvis since getting the role keeps it after changing the phone number, and whoever gets the old number does not get it. The owner is known by a phone number, or by an id when WhatsApp hides the number: set the new number in the [settings](Running-Jarvis#the-owner) before you give the old one up.
+A group here is a numbered class or team, not a WhatsApp group. When its number is in the question, Jarvis leaves out what is meant for other groups.
 
-## For everyone
+## Read the answer
 
-| Command | What it does |
+| It says | It means |
 | --- | --- |
-| `jarvis help`, or `jarvis ajutor` | Shows how to ask and what you can send, and names the subjects that have something that is not over, the newest first, at most 20. |
-| `jarvis help <command>` | Explains one command. |
-| `jarvis whoami` | Shows your id, and whether you are the owner or an admin. In a private chat the id is your phone number, when WhatsApp shows it. |
-| `jarvis ping` | Answers `pong`. |
+| updated on 22 December | An admin saved or changed it that day. |
+| not confirmed | It is not certain yet. Ask again before the day. |
+| CANCELLED | It does not take place. |
+| past | It is over, and nothing newer is saved about it. |
+| Nothing is saved about ... | No admin has saved it. If something follows, it is what Jarvis knows about the same thing. |
 
-## For admins
+Jarvis shows at most five things, or ten when you ask about days. The last line says when there are more. When it shows several, a long text is cut: ask about that one thing to read all of it.
 
-| Command | What it does |
-| --- | --- |
-| `jarvis save ...` | Adds or changes [information](Recording-information), in plain words or in the fixed form. |
-| `jarvis yes`, `jarvis no` | Saves or drops the change Jarvis has just shown you. |
-| `jarvis list`, `jarvis list <subject>` | Shows the newest entries, or those of one subject, with their numbers. Write a dash for a space: `jarvis list new-office`. |
-| `jarvis list #12` | Shows every version of one entry, and in a private chat who saved it. |
-| `jarvis undo` | Takes back the last saved message at once, whoever sent it. Sent again, it takes back the one before. To put one back, send the lines it shows with `jarvis save` above them, or with `jarvis` in front when they number the weeks. |
-| `jarvis weeks ...` | [Numbers the weeks](Recording-information#numbered-weeks), or shows their dates. |
-| `jarvis status` | Counts the entries and the admins, and shows what is switched on and which version runs. |
-| `jarvis admin` | Lists the owner and the admins, in a private chat. |
-| `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else, with the phone number of a mention only in a private chat. |
+## What it does not do
 
-## For the owner
+- It does not write when something changes. Ask what is new, or ask again before the day.
+- It sends no reminders. Set one on your phone.
+- It does not see photos, files, voice messages, or the message you reply to.
+- It does not notice when you edit a message. Send it again.
 
-| Command | What it does |
-| --- | --- |
-| `jarvis status`, in a private chat | Starts with [what needs attention and what the others saved](#what-the-owner-sees). |
-| `jarvis status changes` | Shows what the others changed in the last 14 days, with the old and the new values. |
-| `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. Jarvis does not tell them, so ask a new admin to send `jarvis whoami`: `(admin)` in the answer shows that the number was right. |
-| `jarvis reset all` | Deletes all the information, then restarts. The WhatsApp session, the roles, and the ids and phone numbers of people stay. What was saved before the last [daily copy](Running-Jarvis#daily-copies) can be [brought back](Running-Jarvis#go-back-to-the-copy-of-a-day) for 14 days. |
-| `jarvis restart` | Restarts the bot. |
-| `jarvis shutdown` | Stops the bot until somebody starts it. On a server set up by the [installer](Deploying), a restart of the server starts it too. |
-| `jarvis logout` | Unlinks the WhatsApp device, then restarts and prints a new QR code. |
+## When something is wrong or missing
 
-A person is a mention or a phone number with its country code, such as `+40 712 345 678`. Name one person in a message. Use a mention for somebody with a WhatsApp username, because WhatsApp can hide their number from the bot.
+Tell one of the admins of Jarvis: only they can change what it knows. The owner of Jarvis chooses them, and they are not always the admins of the WhatsApp group, so ask in the group who they are.
 
-## What the owner sees
+## When it does not answer
 
-Jarvis does not write to the owner by itself. When the owner sends `jarvis status` in a private chat, the answer starts with what needs attention:
+1. Check that the message starts with `jarvis`.
+2. Send it again after a minute. Jarvis answers at most ten messages a minute from one person and thirty in one chat, and none that it received more than five minutes late.
+3. If it is still silent, tell an admin. It may be off.
 
-- an admin who was added at least 14 days ago and has not written to Jarvis since, because the number may be wrong
-- an entry of today or the next three days that is not confirmed, which means that it was saved with `certainty: tentative`
-- no [daily copy](Running-Jarvis#daily-copies) from today or yesterday
-- plain words that do not work, with the reason
+## Who sees what you ask
 
-Then comes who else saved something in the last 14 days, with the newest five saves. `jarvis status changes` shows every change with the old and the new values, the newest first, as many as fit in one message. The owner's own changes are in neither.
-
-When there is nothing to look at, the first words are "All is well." A bot that is off or not connected cannot answer, not even to `jarvis ping`.
-
-`jarvis admin` in a private chat also shows the owner since when each one is an admin and the day of the last save. After a change that should not have been made, `jarvis undo` takes back the last save, whoever made it, and `jarvis admin remove` takes the role away.
+In a group, everybody in it. In a private chat, you and whoever has the phone of the bot. Jarvis does not store questions, but it keeps the WhatsApp id and the phone number of everybody who has written to it. [How it works](How-it-works#what-is-stored-and-where) says what else it stores.

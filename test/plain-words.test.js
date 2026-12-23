@@ -2,22 +2,12 @@
 // invented. For a change the answer of the language model is a recorded one, so this checks what the code does with it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { commands } from '../src/commands/index.js';
 import { createDispatcher } from '../src/core/dispatch.js';
 import { toPlain } from '../src/core/format.js';
 import { createRegistry } from '../src/core/registry.js';
 import { createStore } from '../src/store/index.js';
-
-const SETS = JSON.parse(readFileSync(new URL('fixtures/plain-words.json', import.meta.url), 'utf8'));
-
-// The recorded answers leave out the fields without a value.
-const CHANGE = { kind: null, when: [], where: null, groups: [], certainty: null, until: null, points: null, text: null, note: null, urls: [], replaces: false, to: [] };
-const SLOT = { date: null, date_to: null, week_from: null, week_to: null, weekday: null, start: null, end: null, groups: [] };
-const whole = ({ changes = [], questions = [] }) => ({
-  changes: changes.map((c) => ({ ...CHANGE, ...c, when: (c.when ?? []).map((s) => ({ ...SLOT, ...s })) })),
-  questions,
-});
+import { SETS, whole } from './fixtures/plain-words.js';
 
 /** A bot that has what the messages of a set are about. */
 async function setup(t, { now, weeks, base }) {
@@ -40,8 +30,9 @@ for (const [n, set] of SETS.entries()) {
     for (const { message, answer, statements, asks = [] } of set.changes) {
       answers(answer);
       const reply = await say(`jarvis save ${message}`);
-      const asked = /I am not sure about this:\n((?:- .*\n?)+)/.exec(reply)?.[1].trim().split('\n').map((l) => l.slice(2)) ?? [];
-      assert.deepEqual({ message, statements: reply.split('send them after jarvis save:\n')[1], asks: asked }, { message, statements, asks });
+      const asked = /^(?:Check this first|Verifică întâi|I need to know this first|Am nevoie să știu întâi):\n((?:- .*\n?)+)/.exec(reply)?.[1].trim().split('\n').map((l) => l.slice(2)) ?? [];
+      const [, made] = (await say('jarvis no')).split('jarvis save\n'); // "no" shows the statements, to be corrected
+      assert.deepEqual({ message, statements: made, asks: asked }, { message, statements, asks });
     }
   });
 

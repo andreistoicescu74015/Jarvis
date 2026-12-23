@@ -1,53 +1,41 @@
-How Jarvis gets onto a server, how a change reaches it, and how to look after it. To run it on your own computer instead, see [Running Jarvis](Running-Jarvis).
+This page shows how to put Jarvis on a server, a machine that is always on. An installer does most of it, and afterwards the server keeps itself up to date. Without a server, [run Jarvis on your own computer](Running-Jarvis) instead.
 
-## How it fits together
-
-1. A change is merged into `main` on GitHub.
-2. GitHub runs the checks, builds an image and publishes it as `ghcr.io/andreistoicescu74015/jarvis:main`.
-3. The server looks for a new image every five minutes. It asks GitHub; GitHub cannot reach the server, so no port has to be open.
-4. When there is a new image, the server stops the bot, copies its data, and starts the new version.
-5. If the bot was connected to WhatsApp before and the new version does not connect within four minutes, the server goes back to the old version and the old data.
-
-From the merge to the new version on the server it takes up to ten minutes.
-
-Most changes need nothing from you:
-
-| What changed | What you do |
-| --- | --- |
-| The code of the bot, in `src/` | Nothing. |
-| A setting, such as a token | `npm run server set <name>`. The settings of the server are only on the server, because they hold secrets. |
-| `deploy/`, `docker-compose.yml`, `scripts/backup.sh` or `scripts/restore.sh` | `npm run server install`, once the change is on `main`. These files are copied to the server and are not part of the image. The settings and the data stay. |
-| `scripts/server.js`, which is `npm run server` | `git pull` in the folder of the repository on your computer. |
-| The wiki or the README | Nothing. The wiki is published by itself. |
+You type the commands on your own computer, and `npm run server` runs them on the server over SSH. The server needs no port that is open to the internet.
 
 ## What you need
 
-- A machine with Ubuntu and a 64-bit Intel or AMD processor that is always on, and a user on it who can use `sudo`. Jarvis uses at most 512 MB of memory. Ubuntu Desktop comes without an SSH server and `curl`: run `sudo apt install openssh-server curl` on it first.
-- A separate WhatsApp account for the bot, on a phone you have at hand, because WhatsApp has to be opened on it [at least every 14 days](Running-Jarvis#first-pairing). WhatsApp [can ban accounts](Running-Jarvis) that use an unofficial app.
-- Your own phone number, which makes you the [owner](Using-Jarvis#roles).
-- On your computer: Git, Node.js 24 or newer, and SSH access to the server with a key.
+The server:
 
-To set up the key, run these once on your computer. The first makes a key: leave it out if you already have one in `~/.ssh/id_ed25519`, because it would replace that one. The second copies the key to the server:
+- Ubuntu on a 64-bit Intel or AMD processor: `uname -m` answers `x86_64`. A Raspberry Pi has another kind. Jarvis uses at most 512 MB of memory.
+- a user who can use `sudo`
+- an SSH server and `curl`. Ubuntu Desktop comes without them: run `sudo apt install openssh-server curl` on it first.
+
+A second WhatsApp account for the bot, with a phone number of its own, on a phone you have at hand. Do not use your own account, because WhatsApp [can ban accounts](Running-Jarvis#what-you-need) that use an unofficial app. Open WhatsApp on that phone at least every 14 days, or [WhatsApp unlinks the bot](https://faq.whatsapp.com/1317564962315842).
+
+Your computer:
+
+- [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org) 24 or newer. If PowerShell says that it cannot run `npm`, because running scripts is disabled, allow it once with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- SSH access to the server with a key, which the next steps make
+
+To set up the key, run these once. The first makes a key: leave it out if you already have one in `~/.ssh/id_ed25519`, because it would replace that one. The second copies the key to the server. In place of `user@server.local` write your own user and the name of your server: a terminal on the server shows both in front of each command, such as `ana@minipc`, which makes `ana@minipc.local`. An address such as `ana@192.168.1.20` works too.
 
 ```sh
 ssh-keygen -t ed25519
 ssh user@server.local "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys" < ~/.ssh/id_ed25519.pub
 ```
 
-If the name of your server does not work, use its address, such as `user@192.168.1.20`.
-
 In PowerShell the second one is `Get-Content ~/.ssh/id_ed25519.pub | ssh user@server.local "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"`.
 
 ## Install
 
-1. On your computer, clone the repository and go into its folder:
+1. Get the code and go into its folder:
 
    ```sh
    git clone https://github.com/andreistoicescu74015/Jarvis.git
    cd Jarvis
    ```
 
-2. Name the server in a file `.env.server` in that folder. Git ignores the file.
+2. Make a file `.env.server` in that folder with the name of your server. Git ignores the file.
 
    ```
    JARVIS_SERVER=user@server.local
@@ -55,13 +43,13 @@ In PowerShell the second one is `Get-Content ~/.ssh/id_ed25519.pub | ssh user@se
 
    In PowerShell: `Set-Content .env.server "JARVIS_SERVER=user@server.local"`.
 
-3. Run the installer. It asks for your `sudo` password on the server and for your phone number, installs Docker if it is missing, and starts Jarvis. Write the number with its country code, such as `40712345678`: the bot does not recognize `0712345678`.
+3. Run the installer. It asks for the `sudo` password of the server and for your own phone number, which makes you the [owner](Commands#who-can-do-what). Write the number with its country code: `40712345678`, not `0712345678`. The installer adds Docker if it is missing, and starts Jarvis.
 
    ```sh
    npm run server install
    ```
 
-4. Show the log, which prints a QR code:
+4. Link the bot to WhatsApp. Show the log, which prints a QR code:
 
    ```sh
    npm run server log
@@ -69,21 +57,19 @@ In PowerShell the second one is `Get-Content ~/.ssh/id_ed25519.pub | ssh user@se
 
    On the phone of the bot, open Linked devices in WhatsApp, tap Link a device and scan the last code. When the log says `wa: connected`, leave it with Ctrl+C. The bot keeps running.
 
-5. After five minutes, check that the server sees it:
+5. From your own phone, send `jarvis whoami` to the bot. The answer says `(owner)`. If it does not, see [The owner](Running-Jarvis#the-owner).
+
+6. After five minutes, check that the server sees it too. The last line says `healthy`, which means connected to WhatsApp:
 
    ```sh
    npm run server status
    ```
 
-   The last line says `healthy`, which means connected to WhatsApp.
-
-6. Send the bot `jarvis whoami` from your own phone. It answers with your number and `(owner)`. If `(owner)` is missing, see [The owner](Running-Jarvis#the-owner).
-
-7. Optionally, turn on [plain language for admins](Running-Jarvis#plain-language-for-admins) with `npm run server set COPILOT_GITHUB_TOKEN`.
+Then take the [first steps](Running-Jarvis#first-steps): save something, add the bot to a group, choose the admins. To let admins write in plain words, make [a token](Running-Jarvis#plain-words-for-admins) and set it with `npm run server set COPILOT_GITHUB_TOKEN`.
 
 ## Look after it
 
-Run these on your computer, in the folder of the repository. The ones marked with * ask for the `sudo` password of the server, so they need a terminal. `status` needs a user in the group `adm`, as the first user of an Ubuntu installation is.
+Run these on your computer, in the folder of the repository. The ones marked with * ask for the `sudo` password of the server. `status` needs a user in the group `adm`, as the first user of an Ubuntu installation is.
 
 | Command | What it does |
 | --- | --- |
@@ -103,7 +89,7 @@ The bot updates itself, but Ubuntu and Docker are yours to update. Ubuntu instal
 
 ### Get told when it is down
 
-A monitor outside your house can write to you when the bot stops, whatever the reason: a lost session, no internet, no power. Make a check at a service such as [Healthchecks](https://healthchecks.io), with a period of five minutes and a grace time of fifteen, and give its address to the server:
+A bot that is off cannot tell you so. A monitor outside your house can, whatever the reason: a lost session, no internet, no power. Make a check at a service such as [Healthchecks](https://healthchecks.io), with a period of five minutes and a grace time of fifteen, and give its address to the server:
 
 ```sh
 npm run server set JARVIS_PING_URL
@@ -184,7 +170,27 @@ cd /opt/jarvis && sudo docker compose down -v
 sudo rm -r /opt/jarvis /etc/systemd/system/jarvis.service /etc/systemd/system/jarvis-update.*
 ```
 
-This deletes all its data, the backups on the server too. [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#when-the-machine-is-lost-sold-or-repaired) says what else to do before the machine leaves you, or when it is lost.
+This deletes all its data, the backups on the server too. The ones you copied to your own computer stay in its folder `backups/`. [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#when-the-machine-is-lost-sold-or-repaired) says what else to do before the machine leaves you, or when it is lost.
+
+## How updates reach the server
+
+1. A change is merged into `main` on GitHub.
+2. GitHub runs the checks, builds an image (the program with everything it needs) and publishes it as `ghcr.io/andreistoicescu74015/jarvis:main`.
+3. The server looks for a new image every five minutes. It asks GitHub; GitHub cannot reach the server, so no port has to be open.
+4. When there is a new image, the server stops the bot, copies its data, and starts the new version.
+5. If the bot was connected to WhatsApp before and the new version does not connect within four minutes, the server goes back to the old version and the old data.
+
+From the merge to the new version on the server it takes up to ten minutes.
+
+Most changes need nothing from you:
+
+| What changed | What you do |
+| --- | --- |
+| The code of the bot, in `src/` | Nothing. |
+| A setting, such as a token | `npm run server set <name>`. The settings of the server are only on the server, because they hold secrets. |
+| `deploy/`, `docker-compose.yml`, `scripts/backup.sh` or `scripts/restore.sh` | `npm run server install`, once the change is on `main`. These files are copied to the server and are not part of the image. The settings and the data stay. |
+| `scripts/server.js`, which is `npm run server` | `git pull` in the folder of the repository on your computer. |
+| The wiki or the README | Nothing. The wiki is published by itself. |
 
 ## What is on the server
 

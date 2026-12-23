@@ -93,7 +93,7 @@ italian | italiana
 romanian | romana
 new | nou
 office | birou sediu
-move relocation | mutare mutam
+move moving relocation | mutare mutam
 building | cladire
 entrance | intrare
 floor | etaj
@@ -107,7 +107,7 @@ archive | arhiva
 warehouse storage | depozit magazie
 lift elevator | lift ascensor
 stairs | scara
-secretariat | secretariat
+secretariat secretary | secretariat secretara
 accounting | contabilitate
 management | conducere
 administration | administratie

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkScope, sameUser } from '../src/core/scope.js';
+import { isInScope, sameUser } from '../src/core/scope.js';
 import { createRegistry } from '../src/core/registry.js';
 import { createDispatcher } from '../src/core/dispatch.js';
 import { createApp } from '../src/core/app.js';
@@ -16,19 +16,12 @@ test('sameUser: matches ignoring device suffix and case; empty is never equal', 
   assert.ok(!sameUser('', 'a'));
 });
 
-// --- unit: checkScope ---
-test('checkScope: a command without a scope is open to everyone', () => {
-  assert.deepEqual(checkScope(undefined, { isAdmin: false }), { ok: true });
-});
-
-test('checkScope: an admin command needs an admin', () => {
-  assert.deepEqual(checkScope({ admin: true }, { isAdmin: true }), { ok: true });
-  assert.deepEqual(checkScope({ admin: true }, { isAdmin: false }), { ok: false, reason: 'admins only' });
-});
-
-test('checkScope: an owner command refuses an admin', () => {
-  assert.deepEqual(checkScope({ owner: true }, { isAdmin: true, isOwner: true }), { ok: true });
-  assert.deepEqual(checkScope({ owner: true }, { isAdmin: true, isOwner: false }), { ok: false, reason: 'only the owner can do that' });
+// --- unit: isInScope ---
+test('isInScope: a command without a scope is open, an admin command needs an admin, and an owner command the owner', () => {
+  const [guest, admin, owner] = [{ isAdmin: false, isOwner: false }, { isAdmin: true, isOwner: false }, { isAdmin: true, isOwner: true }];
+  assert.deepEqual([guest, admin, owner].map((who) => isInScope(undefined, who)), [true, true, true]);
+  assert.deepEqual([guest, admin, owner].map((who) => isInScope({ admin: true }, who)), [false, true, true]);
+  assert.deepEqual([guest, admin, owner].map((who) => isInScope({ owner: true }, who)), [false, false, true]);
 });
 
 // --- integration: dispatcher enforces scope + builds ctx identity ---
@@ -46,7 +39,7 @@ test('dispatch: an admin command runs for an admin in every kind of chat, and fo
   for (const level of ['private', 'group', 'community']) {
     const ask = (sender) => run('jarvis secret', { commands: [secret], owner: 'boss', msg: { sender, level } });
     assert.deepEqual(await ask('boss'), ['top secret']);
-    assert.deepEqual(await ask('rando'), ['Not allowed: admins only.']);
+    assert.match((await ask('rando'))[0], /^Only my admins can send that\. You can ask me, and jarvis help shows how\.$/m);
   }
 });
 

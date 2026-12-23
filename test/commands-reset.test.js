@@ -22,7 +22,7 @@ test('reset cmd: an admin who is not the owner cannot wipe anything', async () =
   const lifecycle = { wipe: () => assert.fail('only the owner may reach the wipe') };
   const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store, lifecycle });
   for (const sender of ['ana', 'rando']) {
-    assert.match(await handle({ text: 'jarvis reset all', sender, chatId: 'gA', level: 'group' }), /Not allowed: only the owner can do that/, sender);
+    assert.match(await handle({ text: 'jarvis reset all', sender, chatId: 'gA', level: 'group' }), /^Only my owner can do that\.$/m, sender);
   }
   store.close();
 });
@@ -32,7 +32,7 @@ test('reset cmd: "reset all" answers first, and wipes the whole store after that
   const handle = createDispatcher(createRegistry([reset]), { owner: 'boss', store, lifecycle: { wipe: () => store.clearAll() } });
   store.scoped('any').set('k', 'data');
   const msg = { text: 'jarvis reset all', sender: 'boss', chatId: 'gA', level: 'group' };
-  assert.match(toPlain(await handle(msg)), /Wiping all data.*the daily copies of the last 14 days are kept/i);
+  assert.match(toPlain(await handle(msg)), /^Deleting everything that is saved, and restarting\..* and the daily copies of the last 14 days stay\.$/);
   assert.equal(store.scoped('any').get('k'), 'data');
   await msg.after();
   assert.equal(store.scoped('any').get('k'), undefined);

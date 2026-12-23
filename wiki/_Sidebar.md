@@ -1,28 +1,31 @@
 **[Home](Home)**
 
-**Use it**
+**Ask**
 
 - [Using Jarvis](Using-Jarvis)
-  - [Asking](Using-Jarvis#asking)
-  - [Roles](Using-Jarvis#roles)
-  - [Commands](Using-Jarvis#for-everyone)
-  - [What the owner sees](Using-Jarvis#what-the-owner-sees)
+  - [What you can ask](Using-Jarvis#what-you-can-ask)
+  - [Read the answer](Using-Jarvis#read-the-answer)
+  - [When it does not answer](Using-Jarvis#when-it-does-not-answer)
+
+**Save**
+
 - [Recording information](Recording-information)
-  - [What an entry is](Recording-information#what-an-entry-is)
-  - [In plain words](Recording-information#in-plain-words)
-  - [The fixed form](Recording-information#the-fixed-form)
+  - [Your first save](Recording-information#your-first-save)
+  - [How to say it](Recording-information#how-to-say-it)
+- [The fixed form](Fixed-form)
+- [Commands](Commands)
+  - [What the owner sees](Commands#what-the-owner-sees)
 
-**Run it**
+**Set up**
 
-- [Deploying](Deploying)
-  - [Install](Deploying#install)
+- [Deploying](Deploying), on a server
   - [Look after it](Deploying#look-after-it)
   - [When something goes wrong](Deploying#when-something-goes-wrong)
-- [Running Jarvis](Running-Jarvis)
+- [Running Jarvis](Running-Jarvis), on your computer
   - [Settings](Running-Jarvis#settings)
   - [Troubleshooting](Running-Jarvis#troubleshooting)
 
-**Understand it**
+**Understand**
 
 - [How it works](How-it-works)
 - [What Jarvis stores](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md)

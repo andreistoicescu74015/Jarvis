@@ -100,9 +100,10 @@ test('draft: a new detail stands beside what the entry has, unless it replaces i
 
 test('draft: an old text that may not be true any more is asked about', () => {
   const garage = { lineage: 1, key: 'garage', kind: 'rule', text: 'The garage closes at 22:00. Teams of three share a place.' };
-  const questions = (fields) => draftToSource({ changes: [change({ verb: 'update', target: '#1', ...fields })], questions: [] }, { today, entries: [garage] }).questions;
+  const questions = (fields, lang) => draftToSource({ changes: [change({ verb: 'update', target: '#1', ...fields })], questions: [] }, { today, entries: [garage], lang }).questions;
   for (const fields of [{ text: 'Open until 23:00 now.' }, { text: 'Up to four people can share.' }, { text: 'Nobody needs a key any more.', replaces: true }]) assert.deepEqual(questions(fields), ['Is the old text of #1 still true? It stays before the new one.'], fields.text);
   for (const fields of [{ text: 'Keep the gate shut.' }, { text: 'Closed from 4 to 8 January.' }, { text: 'The garage closes at 23:00.', replaces: true }, { points: 5, replaces: true }]) assert.deepEqual(questions(fields), [], fields.text);
+  assert.deepEqual(questions({ text: 'Open until 23:00 now.' }, 'ro'), ['Textul vechi de la #1 mai e valabil? Rămâne înaintea celui nou.']);
   const lift = { lineage: 1, key: 'lift', kind: 'info', text: 'Out of order.' };
   assert.equal(changed([lift], { text: 'It goes up to the third floor.', replaces: true }), 'text: It goes up to the third floor.'); // it said one thing
 });
@@ -484,8 +485,8 @@ test('unclearTargets: the subject alone, the day and the words of a message say 
     ['the nova workshop moves to 21 January', 'move #2\nwhen: 20.01 10:00', 'Is the date right? Your message names 21 January 2027.'],
     ['the nova workshop moves from 20 to 21 January', 'move #2\nwhen: 21.01'],
     ['the nova workshop is on friday', 'move #2\nwhen: 15.01'], // the model counts the days, and can mean another Friday
-    ['mănușile se iau de la intrare', 'add manusi\ntext: Se iau de la intrare.', 'Should this be a new entry beside laborator (#5)? It says something about the same.'],
-    ['laboratorul are program nou', 'add laborator/program\nkind: rule\ntext: Zilnic.', 'Should this be a new entry beside laborator (#5)? It says something about the same.'],
+    ['mănușile se iau de la intrare', 'add manusi\ntext: Se iau de la intrare.', 'Should this be something new beside laborator (#5)? It says something about the same.'],
+    ['laboratorul are program nou', 'add laborator/program\nkind: rule\ntext: Zilnic.', 'Should this be something new beside laborator (#5)? It says something about the same.'],
     ['the nova contract is signed', 'add nova/contract\ntext: Signed.'],
     ['New: the nova workshop is on 20 January', 'move #2\nwhen: 20.01', 'Should this change nova/workshop (#2)? Your message says that it is new.'],
     ['Nou: ghidul. Examenul la chimie e in sala 4', 'add ghid\ntext: x\n\nmove #3\nwhere: sala 4'],
@@ -528,7 +529,42 @@ test('unclearTargets: the subject alone, the day and the words of a message say 
   ]) assert.deepEqual(ask(text, source), asked ? [asked] : [], text);
 });
 
+test('unclearTargets: the questions are in the language of the reader', () => {
+  const entries = [
+    { lineage: 1, key: 'atlas/meeting', kind: 'event', when: [{ type: 'weekly', weekday: 1, start: '10:00' }, { type: 'weekly', weekday: 3, start: '10:00' }] },
+    { lineage: 2, key: 'orion/meeting', kind: 'event', when: [{ type: 'at', date: '2027-01-20' }] },
+    { lineage: 3, key: 'laborator', kind: 'rule', text: 'În laborator se poartă mănuși.' },
+    { lineage: 4, key: 'suport', kind: 'info', text: 'Scrie la ana@example.org sau la dan@example.org.' },
+  ];
+  const names = ['atlas', 'orion', 'suport'].map((key) => ({ form: key, key, exact: false }));
+  const calendar = { weeks: buildWeeks('2026-10-05', 14, [{ from: '2026-12-21', to: '2027-01-03' }]), breaks: [] };
+  const ask = (text, source, lang) => unclearTargets(text, source, { today, entries, names, calendar, labelOf: (key) => key, lang });
+  for (const [text, source, romanian, english] of [
+    ['mănușile se iau de la intrare', 'add manusi\ntext: Se iau de la intrare.', 'Să fie ceva nou, pe lângă laborator (#3)? Acolo scrie ceva despre același lucru.', 'Should this be something new beside laborator (#3)? It says something about the same.'],
+    ['the knitting evening is on 20 January', 'add seară de tricotat\nwhen: 20.01', 'E bun numele "seară de tricotat"? Nu apare în mesajul tău, iar o întrebare găsește informația după nume.', 'Is "seară de tricotat" the right name? Your message does not say it, and a question finds the entry by its name.'],
+    ['ședința orion e în curte', 'move #2\nwhere: Sala 4', 'Locul e "Sala 4"? Mesajul tău nu spune asta.', 'Is the place "Sala 4"? Your message does not say so.'],
+    ['în laborator nu se mănâncă', 'add laborator\ntext: Nu se mănâncă.', 'Există deja laborator (#3). Vrei să fie încă unul?', 'There is already laborator (#3). Is this another one?'],
+    ['ședința orion se mută pe 21 ianuarie', 'move #2\nwhen: 22.01', 'Data e bună? Mesajul tău spune 21 ianuarie 2027.', 'Is the date right? Your message names 21 January 2027.'],
+    ['nou: yoga în fiecare vineri la 18', 'add yoga\nwhen: every thu 18:00', 'Ziua e bună? Mesajul tău spune vineri.', 'Is the day right? Your message names Friday.'],
+    ['nou: tabăra, 8-12 februarie', 'add tabăra\nwhen: 09.02 - 13.02', 'E bine marți, 9 februarie 2027? Mesajul tău nu spune asta.', 'Is Tuesday, 9 February 2027 right? Your message does not name it.'],
+    ['ședința orion e în săptămâna 13', 'move #2\nwhen: week 12', 'E bine săptămâna 12 (4-10 ianuarie 2027)? Mesajul tău nu spune asta.', 'Is week 12 (4-10 January 2027) right? Your message does not name it.'],
+    ['nou: yoga la 18', 'add yoga\nwhen: every wed 18:00', 'În ce zi? Mesajul tău nu spune niciuna.', 'Which day is it? Your message does not name one.'],
+    ['ședința atlas e miercuri la 11', 'move #1\nwhen: every wed 11:00', 'atlas/meeting (#1) să nu mai fie în fiecare luni, ora 10:00? Mesajul tău nu spune asta.', 'Should atlas/meeting (#1) no longer be every Monday, 10:00? Your message does not say so.'],
+    ['suport: scrie la ana@example.org', 'update #4\ntext: Scrie la ana@example.org.', 'Să dispară dan@example.org de la suport (#4)? Textul nou nu o mai are.', 'Should dan@example.org go from suport (#4)? The new text does not have it.'],
+    ['suport: sună la 230', 'update #4\ntext: Sună la 230.', 'Să dispară ana@example.org, dan@example.org de la suport (#4)? Textul nou nu le mai are.', 'Should ana@example.org, dan@example.org go from suport (#4)? The new text does not have it.'],
+    ['Nou: ședința orion e pe 20 ianuarie', 'move #2\nwhen: 20.01', 'Să schimb orion/meeting (#2)? Mesajul tău spune că e ceva nou.', 'Should this change orion/meeting (#2)? Your message says that it is new.'],
+    ['#2 e în sala 4', 'update #3\nnote: Sala 4.', 'E vorba de laborator (#3)? Mesajul tău spune #2.', 'Is this about laborator (#3)? Your message names #2.'],
+    ['ședința se mută', 'move #2\nwhen: tbd', 'Mai există atlas/meeting (#1). Te referi la orion/meeting (#2)?', 'There is also atlas/meeting (#1). Did you mean orion/meeting (#2)?'],
+    ['se mută în sala 4', 'move #2\nwhere: Sala 4', 'E vorba de orion/meeting (#2)? Mesajul tău nu îi spune numele.', 'Is this about orion/meeting (#2)? Your message does not name it.'],
+    ['ședința orion se mută pe 22 ianuarie', 'move #2\nwhen: 22.01'],
+  ]) {
+    assert.deepEqual(ask(text, source, 'ro'), romanian ? [romanian] : [], text);
+    assert.deepEqual(ask(text, source, 'en'), english ? [english] : [], text);
+    assert.deepEqual(ask(text, source), english ? [english] : [], text); // when no language is given
+  }
+});
+
 test('isStatement: tells the fixed form from a sentence', () => {
-  for (const text of ['cancel #12', 'retire atlas/meeting', 'add atlas/meeting\nwhen: fri', 'add Atlas/Report 2\n*text:* x', '\n  Update #3\nnote: x', 'add atlas/meeting']) assert.equal(isStatement(text), true, text);
-  for (const text of ['cancel the atlas meeting', 'the atlas meeting moves', 'Update: the meeting moved', 'add a meeting for atlas on 14/12', 'Note: bring a laptop', 'ședința atlas e luni\ntext: x']) assert.equal(isStatement(text), false, text);
+  for (const text of ['cancel #12', 'retire atlas/meeting', 'add atlas/meeting\nwhen: fri', 'add Atlas/Report 2\n*text:* x', '\n  Update #3\nnote: x', 'add atlas/meeting', 'cancel Orion: meeting', 'Retire Fizică: examen', 'add Fizică: examen\nwhen: tbd']) assert.equal(isStatement(text), true, text);
+  for (const text of ['cancel the atlas meeting', 'the atlas meeting moves', 'Update: the meeting moved', 'add a meeting for atlas on 14/12', 'Note: bring a laptop', 'ședința atlas e luni\ntext: x', 'cancel the meeting: Ana is ill', 'cancel meeting: Ana is ill', 'add homework: essay', 'cancel at 10:00']) assert.equal(isStatement(text), false, text);
 });

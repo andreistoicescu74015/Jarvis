@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatSlot, parseDate, parseSlot } from '../src/kb/when.js';
+import { formatSlot, likelySlot, parseDate, parseGroups, parseSlot } from '../src/kb/when.js';
 
 const TODAY = '2026-11-10';
 const slot = (text, today = TODAY) => {
@@ -92,6 +92,53 @@ test('parseSlot: an audience at the end of any time', () => {
   assert.deepEqual(error('19.11 (101 102)'), { code: 'bad-group', value: '101 102' });
   assert.deepEqual(error('19.11 (101,)'), { code: 'bad-group', value: '' });
   assert.deepEqual(error('19.11 (Seria A)'), { code: 'bad-group', value: 'Seria A' });
+});
+
+test('parseSlot: the hours after a word, with which an hour alone is clear', () => {
+  for (const text of ['19.11 ora 9:00', '19.11 la 9:00', '19.11 at 9:00', '19.11, ora 9', '19.11 la 9', '19.11 at 9', '19.11 la ora 9', 'joi, 19 noiembrie, de la 9', '19 Nov from 9.00', '19.11 orele 9']) {
+    assert.deepEqual(slot(text), at('2026-11-19', { start: '09:00' }), text);
+  }
+  for (const text of ['19.11 de la 10:00 la 12:00', '19.11 from 10:00 to 12:00', '19.11 10:00 to 12:00', '19.11 10:00 la 12', '19.11 de la 10 la 12', '19.11 from 10 to 12', '19.11 de la 10 p\u00e2n\u0103 la 12', '19.11 ora 10-12', '19.11 de la ora 10 la ora 12', '19.11 la 10:00-12:00', '19.11 from 10-12']) {
+    assert.deepEqual(slot(text), at('2026-11-19', { start: '10:00', end: '12:00' }), text);
+  }
+  assert.deepEqual(slot('\u00een fiecare vineri de la 16 la 18 (101)'), { type: 'weekly', weekday: 5, start: '16:00', end: '18:00', groups: ['101'] });
+  assert.deepEqual(slot('19-21 nov from 9 to 17'), at('2026-11-19', { dateTo: '2026-11-21', start: '09:00', end: '17:00' }));
+  // "10 to 12" is also ten to twelve, and a word is no hour.
+  for (const text of ['19.11 14', '19.11 10 to 12', '19.11 at 10 to 12', '19.11 10 la 12', '19.11 ora', '19.11 la', '19.11 de la 10 la', '19.11 from 10:00 to noon', '19.11 at 25', '19.11 la B12', '19.11 10:00 to 12:00 to 14:00', 'every fri 16', 'every fri at noon']) {
+    assert.deepEqual(error(text), { code: 'bad-time' }, text);
+  }
+  assert.deepEqual(error('19.11 de la 12 la 10'), { code: 'reversed-range' });
+  for (const text of ['la 10', 'ora 10:00', 'from 10 to 12']) assert.deepEqual(error(text), { code: 'bad-when' }, text); // no day
+});
+
+test('parseGroups: a list the way people write it, and the way answers show it', () => {
+  for (const text of ['101, 102/1', '101,102/1', '101 and 102/1', '101 \u0219i 102/1', '101 \u015fi 102/1', '101 s\u0326i 102/1', '101 SI 102/1', 'grupele 101, 102/1', 'Grupele 101 \u0219i 102/1', 'groups 101 and 102/1', 'group 101, group 102/1']) {
+    assert.deepEqual(parseGroups(text), { ok: true, groups: ['101', '102/1'] }, text);
+    assert.deepEqual(slot(`19.11 14:00 (${text})`), at('2026-11-19', { start: '14:00', groups: ['101', '102/1'] }), text);
+  }
+  for (const text of ['101, 102 \u0219i 103', '101, 102, and 103']) assert.deepEqual(parseGroups(text).groups, ['101', '102', '103'], text);
+  for (const text of ['grupa 101', 'grupe 101', 'group 101', ' 101 ']) assert.deepEqual(parseGroups(text).groups, ['101'], text);
+  for (const [text, value] of [['101 102', '101 102'], ['grupele 101 102', '101 102'], ['101, toate', 'toate'], ['grupa', 'grupa'], ['Seria A', 'Seria A'], ['101 and', '101 and'], ['101,', ''], ['101 or 102', '101 or 102'], ['101-103', '101-103'], ['', '']]) {
+    assert.deepEqual(parseGroups(text), { ok: false, code: 'bad-group', value }, text);
+  }
+});
+
+test('likelySlot: what cannot be read is only shown the way it may be meant, and is still refused', () => {
+  for (const [text, meant] of [
+    ['14:00 20.11', '20.11 14:00'], ['14:00-16:00, vineri 20.11 (101)', 'vineri 20.11 14:00-16:00 (101)'], // the hours before the day
+    ['19.11 14', '19.11 14:00'], ['19.11 14 (101)', '19.11 14:00 (101)'], ['every fri 16', 'every fri 16:00'],
+    ['20/11 10:00', '20.11 10:00'], ['20/11/2026', '20.11.2026'], ['vineri 20/11, ora 10', 'vineri 20.11, ora 10'], ['vineri 20.11 14', 'vineri 20.11 14:00'],
+    ['19.11 14:00 for 101 and 102', '19.11 14:00 (101 and 102)'], ['19.11 14:00 101', '19.11 14:00 (101)'], ['19.11 (101 102)', '19.11 (101, 102)'], ['101: every fri 16:00', 'every fri 16:00 (101)'],
+    ['vineri', 'vineri 13.11'], ['vineri 10.00', 'vineri 13.11 10.00'], ['Tuesday 10:00', 'Tuesday 17.11 10:00'], // today is one, so it is the next
+    ['m\u00e2ine la 10', '11.11 la 10'], ['today 18:00', '10.11 18:00'],
+    ['until 19.11', '19.11'], ['p\u00e2n\u0103 pe 19.11 14:00', '19.11 14:00'], ['on 19 November', '19 November'],
+  ]) {
+    assert.equal(likelySlot(text, { today: TODAY }), meant, text);
+    error(text);
+    slot(meant);
+  }
+  for (const text of ['', 'later', '31.11', 'joi 20.11', '19.11 B12', 'week 0', 'every day', '19.11 16:00-14:00', 'next friday']) assert.equal(likelySlot(text, { today: TODAY }), undefined, text);
+  assert.equal(likelySlot('19.11 14:00', { today: TODAY }), '19.11 14:00'); // nothing to correct
 });
 
 test('parseSlot: a day without a year lands between 90 days back and 275 ahead, over New Year too', () => {

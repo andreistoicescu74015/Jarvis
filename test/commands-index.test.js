@@ -13,19 +13,19 @@ test('commands manifest: everyone reads, admins manage the information, the owne
   const open = commands.filter((c) => !c.scope).map((c) => c.name);
   const admin = commands.filter((c) => c.scope?.admin).map((c) => c.name);
   const owner = commands.filter((c) => c.scope?.owner).map((c) => c.name);
-  assert.deepEqual(open, ['ping', 'help', 'whoami']);
-  assert.deepEqual(admin, ['save', 'yes', 'no', 'list', 'undo', 'weeks', 'status', 'admin']);
-  assert.deepEqual(owner, ['reset', 'shutdown', 'restart', 'logout']);
+  assert.deepEqual(open, ['whoami', 'ping', 'help']);
+  assert.deepEqual(admin, ['save', 'yes', 'no', 'undo', 'list', 'weeks', 'status', 'admin']);
+  assert.deepEqual(owner, ['reset', 'restart', 'logout', 'shutdown']);
 });
 
-test('commands manifest: every command documents itself (summary, usage and details)', () => {
-  // `help <command>` is the in-chat manual, so a command without one answers with a single line and
-  // sends the reader to the README. Guarding it here keeps a new command from shipping undocumented.
+const detailsOf = (c) => (typeof c.details === 'function' ? [{ kb: {} }, { kb: { draft: async () => ({}) } }].flatMap((ctx) => c.details(ctx)) : c.details);
+
+test('commands manifest: every command documents itself, in English and in Romanian', () => {
+  // `help <command>` is the manual in the chat, and the only one in Romanian.
   for (const c of commands) {
-    assert.ok(c.summary?.trim(), `${c.name} needs a summary`);
-    assert.ok(c.usage?.trim(), `${c.name} needs a usage line`);
-    assert.ok(c.details?.trim(), `${c.name} needs details`);
-    assert.ok(c.usage.startsWith('jarvis '), `${c.name} usage should read as a typed line`);
+    assert.equal(c.summary.length, 2, `${c.name} needs a summary in both languages`);
+    assert.equal(detailsOf(c).length % 2, 0, `${c.name} needs details in both languages`);
+    for (const text of [...c.summary, ...detailsOf(c)]) assert.match(text, /[.?!]$|https:\/\/\S+$/, c.name);
   }
 });
 
@@ -45,7 +45,7 @@ const plainPartOf = (details) =>
 
 test('commands manifest: no manual page leaves a live WhatsApp marker in plain text', () => {
   for (const c of commands) {
-    const offenders = plainPartOf(c.details).split(/\s+/).filter((w) => /[*_~`]/.test(w));
+    const offenders = [...c.summary, ...detailsOf(c)].flatMap((text) => plainPartOf(text).split(/\s+/)).filter((w) => /[*_~`]/.test(w));
     assert.deepEqual(offenders, [], `${c.name}: wrap these in code() so they render literally - ${offenders.join(' ')}`);
   }
 });

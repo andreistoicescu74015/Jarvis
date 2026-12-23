@@ -203,6 +203,47 @@ test('parseStatements: errors in names and lines', () => {
   assert.deepEqual(codesOf('constructor x'), ['unknown-verb']);
 });
 
+test('parseStatements: a name can be written as answers show it', () => {
+  for (const name of ['Fizică: examen', 'Fizică/examen', 'Fizică : examen']) assert.deepEqual(one(`add ${name}`, 'when: tbd').target, { key: 'fizica/examen', name: 'Fizică/examen' }, name);
+  for (const line of ['cancel', 'retire', 'update', 'move', 'fix', 'alias', 'link']) {
+    const fields = { cancel: [], retire: [], alias: ['to: x'], link: ['to: x'] }[line] ?? ['where: B12'];
+    assert.deepEqual(one(`${line} Orion: customer visit`, ...fields).target, { key: 'orion/customer-visit' }, line);
+  }
+  assert.deepEqual(one('link atlas', 'to: Room: B12, orion/visit').to, ['room/b12', 'orion/visit']);
+  assert.deepEqual(errorsOf('retire a: b: c: d'), [{ line: 1, code: 'bad-target', value: 'a: b: c: d', verb: 'retire' }]);
+  // A field on the line of the verb is still an error, and not a part of the name.
+  assert.deepEqual(errorsOf('add atlas/meeting when: every fri'), [{ line: 1, code: 'one-line', value: 'add atlas/meeting' }]);
+  assert.deepEqual(errorsOf('update Atlas: meeting where: B12'), [{ line: 1, code: 'one-line', value: 'update Atlas: meeting' }]);
+});
+
+test('parseStatements: a field without its colon is an error, but not under a text', () => {
+  assert.deepEqual(errorsOf('add atlas', 'when 20.11 10:00', '  (101)', 'where: B12'), [{ line: 2, code: 'no-colon', value: '20.11 10:00', field: 'when' }]);
+  assert.deepEqual(errorsOf('update atlas', 'where: B12', 'FOR 101 and 102'), [{ line: 3, code: 'no-colon', value: '101 and 102', field: 'for' }]);
+  assert.deepEqual(errorsOf('add atlas', 'text', 'Bring a laptop.'), [{ line: 2, code: 'no-colon', value: '', field: 'text' }]); // and the line under it is its text
+  assert.equal(one('add atlas', 'text: We meet', 'when everybody is here,', 'for one hour').fields.text, 'We meet\nwhen everybody is here,\nfor one hour');
+  assert.equal(one('cancel atlas', 'note: Sorry', 'to all of you').fields.note, 'Sorry\nto all of you');
+  assert.deepEqual(codesOf('add atlas', 'when: tbd', 'whenever you like'), ['unexpected-line']); // another word
+  assert.deepEqual(codesOf('when 20.11 10:00'), ['unknown-verb']); // it belongs to no statement
+});
+
+test('parseStatements: several fields on one line are one error, but not in a text', () => {
+  assert.deepEqual(errorsOf('add atlas', 'kind: deadline, when: 20.11 23:59; for: 101'), [{ line: 2, code: 'one-line', value: 'kind: deadline, when: 20.11 23:59; for: 101' }]);
+  assert.deepEqual(errorsOf('add atlas', 'when: tbd', 'where: B12, note: second floor'), [{ line: 3, code: 'one-line', value: 'where: B12, note: second floor' }]);
+  assert.deepEqual(errorsOf('update #1', 'where: Room 2', '  note: No lift.'), [{ line: 2, code: 'one-line', value: 'where: Room 2 note: No lift.' }]); // spaces before it do not make it a part of the place
+  assert.equal(one('add atlas', 'text: The form asks for: when: 20.11, where: B12').fields.text, 'The form asks for: when: 20.11, where: B12');
+  assert.deepEqual(one('add atlas', 'url: Form = https://example.org/?for:x').fields.urls, [{ label: 'Form', url: 'https://example.org/?for:x' }]);
+});
+
+test('parseStatements: a line that names no field is told once, with what belongs to it', () => {
+  assert.deepEqual(errorsOf('add atlas', 'detalii: One.', 'Two.', 'when: tbd'), [{ line: 2, code: 'unknown-field', value: 'detalii' }]);
+  assert.deepEqual(errorsOf('update atlas', 'până la: 20.11', 'where: B12'), [{ line: 2, code: 'unknown-field', value: 'până la' }]);
+  assert.deepEqual(errorsOf('add atlas', 'https://example.org/x'), [{ line: 2, code: 'unexpected-line', value: 'https://example.org/x' }]); // no field "https"
+  assert.equal(one('add atlas', 'text: One.', 'detalii: Two.').fields.text, 'One.\ndetalii: Two.');
+  // What is missing can be on the line that has to be put right, and is not told then.
+  assert.deepEqual(codesOf('add atlas', 'data: 20.11'), ['unknown-field']);
+  assert.deepEqual(codesOf('add atlas', 'where: B12', 'kind: exam'), ['missing-field', 'bad-value']);
+});
+
 test('parseStatements: errors in values carry the field and the details', () => {
   const error = (field) => {
     const [first, ...others] = errorsOf('update atlas', field);

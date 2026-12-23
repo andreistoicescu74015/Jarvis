@@ -1,69 +1,90 @@
-This page is about running Jarvis by hand from a clone of the repository, and has the settings and the troubleshooting for every installation. For a server that updates itself, start with [Deploying](Deploying).
+This page shows how to run Jarvis on your own computer with Docker. It also has the settings and the troubleshooting for every installation. For a server that is always on, [Deploying](Deploying) is shorter: an installer does the steps below and keeps Jarvis up to date.
 
-Jarvis runs as one Docker Compose service named `jarvis`. You need Docker with Compose, a clone of the repository, and a phone with the WhatsApp account the bot will use.
+## What you need
 
-On a server set up by the installer, use `npm run server` instead of the `docker compose` commands below; [Deploying](Deploying#look-after-it) lists its actions.
+- A computer that stays on, because Jarvis answers only while it runs.
+- [Git](https://git-scm.com/downloads), and [Docker](https://docs.docker.com/get-started/get-docker/) with Compose, which Docker Desktop has. On Windows, run the commands of this page in Git Bash, which comes with Git.
+- A second WhatsApp account for the bot, with a phone number of its own, on a phone you have at hand. Jarvis connects as an unofficial app, and WhatsApp says that linking one can get the account banned, for a while or for good ([About linked devices](https://faq.whatsapp.com/378279804439436)). So do not use your own.
 
-Use a separate WhatsApp account. Jarvis connects as an unofficial app, and WhatsApp says that linking one can get the account banned, temporarily or permanently ([About linked devices](https://faq.whatsapp.com/378279804439436)).
+Jarvis itself is free.
 
-## Settings
+## Start it
 
-Copy the example file, then edit `.env`:
+1. Get the code, and make a file for the settings:
 
-```sh
-cp .env.example .env
-```
+   ```sh
+   git clone https://github.com/andreistoicescu74015/Jarvis.git
+   cd Jarvis
+   cp .env.example .env
+   ```
 
-`.env.example` explains these settings. A server has two more, `JARVIS_IMAGE` and `JARVIS_PING_URL`, which [Deploying](Deploying) explains. Check these before the first start:
+2. Open `.env` in a text editor. After `JARVIS_OWNER=` write your own phone number, not the one of the bot, with its country code: `JARVIS_OWNER=40712345678`. It makes you the owner.
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `JARVIS_OWNER` | empty | The phone number of the [owner](Using-Jarvis#roles), with its country code, or [the id that `jarvis whoami` shows](#the-owner). |
-| `TZ` | `Europe/Bucharest` | The time zone that decides which day is today, also used in the log. |
-| `COPILOT_GITHUB_TOKEN` | empty | Turns on [plain language for admins](#plain-language-for-admins). |
-| `JARVIS_COPILOT_MODEL` | `auto` | The model Copilot uses. `auto` lets Copilot choose, and asks it for a capable one. Copilot Free and Student accept only `auto`; with another value, plain language stops working. |
-| `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
-| `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |
+3. Start the bot, then follow its log until it shows a QR code:
 
-To go back to a default, delete the line or leave the value empty. Only `JARVIS_PROFILE_NAME` means something when it is empty: Jarvis then never changes the profile name.
+   ```sh
+   docker compose up -d --build
+   docker compose logs -f
+   ```
 
-`docker compose up -d` applies a change in `.env` by recreating the container. `docker compose restart` does not.
+4. On the phone of the bot, open Linked devices in WhatsApp, tap Link a device and scan the code. The log shows a new code before the old one runs out, so scan the last one.
 
-### Plain language for admins
+5. Wait for `wa: connected` in the log, then leave the log with Ctrl+C. The bot keeps running, and later starts need no code.
 
-With a GitHub token, admins can [write changes in plain words](Recording-information#in-plain-words), and GitHub Copilot turns them into the fixed form. It needs a GitHub account with Copilot; the free plan is enough. To make a token:
+6. From your own phone, send `jarvis whoami` to the bot. The answer says `(owner)`. If it does not, see [The owner](#the-owner).
+
+After the computer has restarted, run `docker compose up -d` again in the same folder. Open WhatsApp on the phone of the bot at least every 14 days, or [WhatsApp unlinks it](https://faq.whatsapp.com/1317564962315842).
+
+## First steps
+
+1. Save something, as [Your first save](Recording-information#your-first-save) shows.
+2. Add the bot to a group, like any other contact. It answers there at once; nothing has to be switched on.
+3. Send `jarvis help` in the group, or `jarvis ajutor` for Romanian. Everybody sees what Jarvis is and how to ask. Say it also where people look first, in the description of the group and in the About text of the bot's profile, such as "Dates and deadlines: write jarvis help".
+4. Make somebody else an admin with `jarvis admin add +40 712 345 678`.
+5. Let the admins write in [plain words](#plain-words-for-admins), if you want that.
+
+## The owner
+
+The owner is one person, who [chooses the admins and controls the bot](Commands#who-can-do-what). Set `JARVIS_OWNER` before the first start. While it is empty and there is no owner, the first person who sends `jarvis admin claim` to the bot in a private chat becomes the owner.
+
+If `jarvis whoami`, sent in a private chat, answers you without `(owner)`, copy the id from the answer into `JARVIS_OWNER`. An id that ends in `@lid` means that WhatsApp hides your number, maybe because you have a username: write it with that ending.
+
+Jarvis remembers the owner, so emptying the setting later changes nothing. To hand the role over, set the number of the new owner. On a server, `npm run server set JARVIS_OWNER` asks for it; elsewhere, [change `.env`](#settings).
+
+## Plain words for admins
+
+Without this, admins write changes in the [fixed form](Fixed-form). With it, they can also write them [in plain words](Recording-information), which GitHub Copilot turns into the fixed form. You need a GitHub account with Copilot, of which the free plan is enough, and a token:
 
 1. Open [New fine-grained personal access token](https://github.com/settings/personal-access-tokens/new).
 2. Choose your own account as the resource owner, and public repositories.
 3. Under Permissions, on the Account tab, add Copilot Requests.
-4. Generate the token and set it as `COPILOT_GITHUB_TOKEN` in `.env`. For a server, run `npm run server set COPILOT_GITHUB_TOKEN` and paste it there.
+4. Generate the token, write it in `.env` after `COPILOT_GITHUB_TOKEN=`, and run `docker compose up -d`. For a server, run `npm run server set COPILOT_GITHUB_TOKEN` instead and paste it there.
+5. Send `jarvis status`: it shows whether plain words are on. Then try one of [these sentences](Recording-information#how-to-say-it).
 
 On a personal plan, GitHub may train its models on what it receives. To stop that, set "Allow GitHub to use my data for AI model training" to Disabled in your [Copilot settings](https://github.com/settings/copilot). [SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md#what-leaves-the-server) lists what Jarvis sends.
 
-When the token expires, the fixed form still works. `jarvis status` then tells [the owner](Using-Jarvis#what-the-owner-sees), and the log has a line with `copilot: no answer`.
+When the token expires, the fixed form still works. `jarvis status` then tells [the owner](Commands#what-the-owner-sees), and the log has a line with `copilot: no answer`.
 
-## First pairing
+## Settings
 
-1. Build the image and start the bot with `docker compose up -d --build`.
-2. Follow the log with `docker compose logs -f` until it prints a QR code.
-3. On the phone, open Linked devices in WhatsApp, tap Link a device and scan the code.
-4. Wait for `wa: connected` in the log, then leave the log with Ctrl+C. The bot keeps running.
+The settings are in the file `.env`, next to `docker-compose.yml`. On a server set up by the installer, change them with [`npm run server set`](Deploying#look-after-it). A server has two more, `JARVIS_IMAGE` and `JARVIS_PING_URL`, which [Deploying](Deploying) explains.
 
-The first code is replaced after 60 seconds and each later one after 20 seconds. The log prints every new code, so scan the last one.
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `JARVIS_OWNER` | empty | The phone number of the [owner](#the-owner) with its country code, or the id that `jarvis whoami` shows. |
+| `TZ` | `Europe/Bucharest` | The time zone that decides which day is today, also used in the log. |
+| `COPILOT_GITHUB_TOKEN` | empty | Switches on [plain words for admins](#plain-words-for-admins). |
+| `JARVIS_COPILOT_MODEL` | `auto` | The model Copilot uses. `auto` lets Copilot choose, and asks it for a capable one. Copilot Free and Student accept only `auto`; with another value, plain words stop working. |
+| `JARVIS_PROFILE_NAME` | `Jarvis` | The profile name Jarvis gives the account when it has none. |
+| `LOG_LEVEL` | `info` | The lowest level logged: `debug`, `info`, `warn` or `error`. |
 
-The session is stored in the `jarvis-data` volume, so later starts need no code. Open WhatsApp on the phone at least every 14 days, which is [what WhatsApp requires](https://faq.whatsapp.com/1317564962315842) to keep linked devices connected.
+After a change in `.env`, run `docker compose up -d`. `docker compose restart` does not read it.
 
-## The owner
-
-Set `JARVIS_OWNER` before the first pairing. If it is empty, the first person who sends `jarvis admin claim` to the bot in a private chat becomes the owner. The owner then adds the admins with `jarvis admin add`.
-
-Then add the bot's account to a group from WhatsApp. It answers there at once; nothing has to be turned on.
-
-If `jarvis whoami`, sent in a private chat, does not answer you with `(owner)`, set `JARVIS_OWNER` to the id in the answer. When the id ends in `@lid`, WhatsApp may be hiding your number because you have a username: write it with that ending.
-
-Jarvis remembers the owner, so emptying the setting later changes nothing. To hand the role over, set the number of the new owner. On a server, `npm run server set JARVIS_OWNER` asks for the value; elsewhere, [change `.env`](#settings).
+To go back to a default, delete the line or leave the value empty. Only `JARVIS_PROFILE_NAME` means something when it is empty: Jarvis then never changes the profile name.
 
 ## Everyday commands
+
+Run these in the folder of the repository. On a server set up by the installer, [`npm run server`](Deploying#look-after-it) does the same from your computer.
 
 ```sh
 docker compose ps -a            # state, health and last exit code
@@ -88,9 +109,9 @@ The service uses `restart: on-failure`: Docker starts the container again only w
 
 | What happened | Exit code | Result |
 | --- | --- | --- |
-| `docker compose stop` or `down`, or `jarvis shutdown` | 0 | Stays down. |
+| `docker compose stop` or `down`, or `jarvis shutdown now` | 0 | Stays down. |
 | `jarvis restart` or `jarvis reset all` | 1 | Restarts. |
-| `jarvis logout` | 1 | Deletes the session, restarts and prints a new QR code. |
+| `jarvis logout now` | 1 | Deletes the session, restarts and prints a new QR code. |
 | The device was unlinked on the phone, or WhatsApp rejected the pairing | 1 | Deletes the session, restarts and prints a new QR code. |
 | An unexpected error | 1 | Restarts. |
 | The process went over the 512 MB memory limit | 137 | Restarts. |
@@ -115,10 +136,21 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 
 ### The bot does not answer
 
-- First look whether it runs and is connected: on a server with `npm run server status` ([what the state means](Deploying#what-the-state-means)), elsewhere with `docker compose ps -a`. If it is `healthy` and nobody gets an answer, restart it, because a connection can stay open without bringing messages: on a server with `npm run server stop` and then `npm run server start`, elsewhere with `docker compose restart`.
+When one person gets no answer:
+
 - The message has to start with `jarvis` or with a mention of the bot, in private chats too.
 - A message sent more than five minutes before the bot connected again is not answered. Send it again.
 - Ten messages a minute are answered for one person, and thirty for one chat. The log says when more arrive.
+
+When nobody gets an answer, look at the state of the bot: on a server with `npm run server status` ([what the state means](Deploying#what-the-state-means)), elsewhere with `docker compose ps -a`.
+
+- If the command cannot connect to Docker, start Docker first, then run `docker compose up -d`.
+- If it does not run, see [The container has stopped](#the-container-has-stopped). After a restart of the computer, run `docker compose up -d`.
+- If it is `unhealthy`, it has no connection to WhatsApp. Look at the log: when it shows a QR code, scan it; otherwise check the internet connection.
+- If it is `healthy`, restart it, because a connection can stay open without bringing messages: on a server with `npm run server stop` and then `npm run server start`, elsewhere with `docker compose restart`.
+
+When only some answers are missing:
+
 - A reply that could not be sent leaves a line with `wa: send failed` or `wa: a reply was not sent` in the log.
 - In a group where only admins can send messages, make the bot an admin of the group. In a chat with Restricted chat turned on it gets no messages, because WhatsApp keeps them from linked devices.
 
@@ -129,7 +161,7 @@ The log says `pairing rejected by WhatsApp` and the bot restarts with a new code
 
 ### Pair again and keep the data
 
-Do this only when you have to, because WhatsApp can refuse to link the account again. Send `jarvis logout` from the phone of the owner, or remove the bot from Linked devices on its phone. The bot forgets the session and prints a new QR code in the log. The information stays.
+Do this only when you have to, because WhatsApp can refuse to link the account again. Send `jarvis logout now` from the phone of the owner, or remove the bot from Linked devices on its phone. The bot forgets the session and prints a new QR code in the log. The information stays.
 
 If neither works, because WhatsApp has banned the account or you have lost its number, delete the session:
 
@@ -186,7 +218,7 @@ Every day Jarvis copies `jarvis.db` to `data/backups/jarvis-<day>.db`, inside th
 
 A daily copy has everything `jarvis.db` had at that moment, but not the WhatsApp session, and it is on the same disk as the data. It does not replace a backup.
 
-When a copy cannot be made, for example because the disk is full, the log has a line with `the daily copy failed`, and `jarvis status` tells [the owner](Using-Jarvis#what-the-owner-sees) from the next day on. Jarvis tries again every hour and keeps the older copies.
+When a copy cannot be made, for example because the disk is full, the log has a line with `the daily copy failed`, and `jarvis status` tells [the owner](Commands#what-the-owner-sees) from the next day on. Jarvis tries again every hour and keeps the older copies.
 
 ### Go back to the copy of a day
 
@@ -216,3 +248,18 @@ sudo ./update.sh start
 Do not leave out the `rm`. A bot that was killed leaves its last changes in `jarvis.db-wal`, and SQLite would write them into the copy and damage it.
 
 Then look at the result with `jarvis list` and `jarvis admin`. To take all this back, restore the backup that the steps made.
+
+## Remove it
+
+1. On the phone of the bot, open Linked devices in WhatsApp and remove Jarvis.
+2. In the folder of the repository, run this. It deletes everything that was saved, with the daily copies:
+
+   ```sh
+   docker compose down -v
+   docker image rm jarvis
+   ```
+
+3. Delete the folder. It has your phone number and the token in `.env`, and the backups you made.
+4. If you made a token for GitHub Copilot, revoke it in the [settings of your GitHub account](https://github.com/settings/personal-access-tokens).
+
+[Deploying](Deploying#remove-it) has the steps for a server.

@@ -69,8 +69,8 @@ function setup(text = BASE) {
     const out = answer(q, kb, { today });
     return out === undefined ? undefined : toPlain(out);
   };
-  /** The titles of the entries in an answer. */
-  const titles = (q, today) => (ask(q, today) ?? '').split('\n\n').map((part) => part.split('\n')[0]).filter(Boolean);
+  /** The titles of the entries in an answer, without the days it is for. */
+  const titles = (q, today) => (ask(q, today) ?? '').split('\n\n').map((part) => part.split('\n')[0]).filter((line) => line && !/^(?:For|Pentru) .*:$/.test(line));
   return { kb, save, ask, titles };
 }
 
@@ -83,8 +83,8 @@ test('answer: one subject and one kind of thing, in the words people use', () =>
   assert.match(out, /When: weeks 13-14 \(11-24 January 2027\)/);
   assert.match(out, /Where: main office/);
   assert.match(out, /Points: 10/);
-  assert.match(out, /saved on /);
-  assert.match(ask('where is the atlas meeting'), /every Thursday, 10:00-12:00\nWhere: B30/);
+  assert.match(out, /updated on /);
+  assert.match(ask('where is the atlas meeting'), /every Thursday, 10:00-12:00, next on 7 January 2027\nWhere: B30/);
 });
 
 test('answer: Romanian endings and missing diacritics do not matter', () => {
@@ -96,11 +96,11 @@ test('answer: the same question in two languages gets the same facts in each', (
   const { ask } = setup();
   assert.equal(
     ask('when and where is the atlas review?').replace(/ on \d.*/, ''),
-    'Atlas: review\nWhen: weeks 13-14 (11-24 January 2027)\nWhere: main office\nPoints: 10\nTeams of two at most.\nsaved',
+    'Atlas: review\nWhen: weeks 13-14 (11-24 January 2027)\nWhere: main office\nPoints: 10\nTeams of two at most.\nupdated',
   );
   assert.equal(
     ask('când și unde e review la atlas?').replace(/ pe \d.*/, ''),
-    'Atlas: review\nCând: săptămânile 13-14 (11-24 ianuarie 2027)\nUnde: main office\nPunctaj: 10\nTeams of two at most.\nsalvat',
+    'Atlas: review\nCând: săptămânile 13-14 (11-24 ianuarie 2027)\nUnde: main office\nPunctaj: 10\nTeams of two at most.\nactualizat',
   );
   assert.match(ask('cand e delta training pentru 102'), /marți, 12 ianuarie 2027, ora 13:30 \(grupa 102\)/);
   assert.match(ask('when is the delta training for 102'), /Tuesday, 12 January 2027, 13:30 \(group 102\)/);
@@ -110,7 +110,7 @@ test('answer: "report 2" is one report, "reports" are all of them, and past ones
   const { titles, ask } = setup();
   assert.deepEqual(titles('when was the orion report 2'), ['Orion: report 2 (past)']);
   assert.deepEqual(titles('orion reports'), ['Orion: report 3']);
-  assert.match(ask('when is the orion report 3'), /not confirmed, saved/);
+  assert.match(ask('when is the orion report 3'), /not confirmed, updated on/);
 });
 
 test('answer: says what it does not know before showing what is close', () => {
@@ -139,9 +139,215 @@ test('answer: a day or a week, by name and by number, in Romanian and in English
   assert.equal(ask('ce e maine'), 'Nu am nimic salvat pentru 19 decembrie.');
   assert.deepEqual(titles('anything tomorrow?', '2027-01-11'), ['Delta: training', 'Atlas: review', 'Orion: report 3']); // what has an hour comes first
   for (const q of ['what is on thursday', 'ce e joi']) assert.deepEqual(titles(q, '2027-01-11').sort(), ['Atlas: meeting', 'Atlas: review', 'Orion: report 3'], q);
-  assert.match(ask('atlas thursday'), /^Nothing is saved about Atlas for 24 December\. What I know about Atlas:\n\nAtlas: meeting/); // no meeting in the break
-  assert.equal(ask('next week'), 'Nothing is saved for 21-27 December.');
-  assert.equal(ask('saptamana viitoare'), 'Nu am nimic salvat pentru 21-27 decembrie.');
+  assert.match(ask('atlas thursday'), /^Nothing is saved about Atlas for 24 December\. There is a break, 21 December - 3 January 2027\. What I know about Atlas:\n\nAtlas: meeting/); // no meeting in the break
+  assert.equal(ask('next week'), 'Nothing is saved for 21-27 December. There is a break, 21 December - 3 January 2027.');
+  assert.equal(ask('saptamana viitoare'), 'Nu am nimic salvat pentru 21-27 decembrie. Este pauză, 21 decembrie - 3 ianuarie 2027.');
+});
+
+test('answer: a question about days begins with the days it was read to be about', () => {
+  const { ask, save } = setup();
+  save('add atlas/party\nwhen: 30.12 18:00');
+  const first = (question, today) => ask(question, today).split('\n')[0];
+  for (const [today, questions] of Object.entries({
+    '2027-01-11': {
+      'what is on tomorrow?': 'For Tuesday, 12 January:',
+      'ce avem mâine?': 'Pentru marți, 12 ianuarie:',
+      'what is there for 102 tomorrow?': 'For Tuesday, 12 January:',
+      'what is on next week?': 'For 18-24 January:',
+      'what is due by Sunday?': 'For 11-17 January:',
+    },
+    [TODAY]: {
+      'what is on in week 13?': 'For week 13 (11-17 January 2027):',
+      'ce avem în săptămâna 13?': 'Pentru săptămâna 13 (11-17 ianuarie 2027):',
+      'ce avem în ianuarie?': 'Pentru 1-31 ianuarie 2027:',
+      'which events are there in January?': 'For 1-31 January 2027:',
+      'ce termene sunt în ianuarie?': 'Pentru 1-31 ianuarie 2027:',
+      'ce avem pe 21?': 'Pentru joi, 21 ianuarie 2027:', // nothing on the 21st of this month
+      'what is on on Thursdays?': 'Every Thursday:',
+      'ce avem joia?': 'În fiecare joi:',
+    },
+    '2026-12-22': { 'what is on next week?': 'For 28 December - 3 January 2027:', 'ce avem săptămâna viitoare?': 'Pentru 28 decembrie - 3 ianuarie 2027:' },
+  })) for (const [question, days] of Object.entries(questions)) assert.equal(first(question, today), days, question);
+  // Not when a name, a kind, a place or a word of an entry chose them too, when no time was asked, or with nothing to show.
+  for (const [question, title] of Object.entries({
+    'what does atlas have in January?': 'Atlas: meeting',
+    'when is the training in January?': 'Delta: training',
+    'what is in the main office in January?': 'Atlas: review',
+    'what is in B30 in January?': 'Atlas: meeting',
+    'when do we meet in January?': 'Atlas: meeting',
+    'what deadlines are there?': 'Delta: plan',
+    'what is on in week 40?': 'Nothing is saved for week 40.',
+  })) assert.equal(first(question), title, question);
+});
+
+test('answer: "this Thursday" in Romanian is one day, and "on Thursdays" all of them', () => {
+  const { ask } = setup();
+  assert.equal(ask('ce avem joia asta?'), 'Nu am nimic salvat pentru 24 decembrie. Este pauză, 21 decembrie - 3 ianuarie 2027.');
+  assert.match(ask('ce avem joia viitoare?', '2027-01-11'), /^Pentru joi, 14 ianuarie:\n\nAtlas: meeting\n/);
+  assert.match(ask('ce avem joia?'), /^În fiecare joi:\n\nAtlas: meeting\n/);
+  // Only something on the next one was found, and not every week.
+  assert.match(ask('ce avem martea?', '2027-01-11'), /^Pentru marți, 12 ianuarie:\n\nDelta: training\n/);
+});
+
+test('answer: a break is named when nothing is saved for its days', () => {
+  const { ask, save } = setup();
+  const [en, ro] = ['There is a break, 21 December - 3 January 2027.', 'Este pauză, 21 decembrie - 3 ianuarie 2027.'];
+  assert.equal(ask('what is on on 21 December?'), `Nothing is saved for 21 December. ${en}`);
+  assert.equal(ask('ce avem pe 3 ianuarie?'), `Nu am nimic salvat pentru 3 ianuarie 2027. ${ro}`);
+  assert.equal(ask('ce avem pe 2-4 ianuarie?'), `Nu am nimic salvat pentru 2-4 ianuarie 2027. ${ro}`);
+  assert.equal(ask('what is on this weekend for 101?', '2026-12-31'), `Nothing is saved for group 101 on 2-3 January 2027. ${en}`);
+  assert.equal(ask('ce are grupa 101 pe 2-4 ianuarie?'), `Nu am nimic salvat pentru grupa 101 pe 2-4 ianuarie 2027. ${ro}`);
+  assert.equal(ask('what does group 101 have in week 40?'), 'Nothing is saved for group 101 in week 40.');
+  assert.equal(ask('e ședință pe 28 decembrie?'), `Nu am nimic salvat despre ședință pentru 28 decembrie. ${ro}`);
+  // What is due does not wait for the end of a break, and the other days have none.
+  assert.equal(ask('what deadlines are there next week?'), 'Nothing is saved about deadlines for 21-27 December.');
+  assert.equal(ask('ce avem de predat până pe 23 decembrie?'), 'Nu am nimic salvat despre termene pentru 18-23 decembrie.');
+  assert.equal(ask('what is on on 4 January?'), 'Nothing is saved for 4 January 2027.');
+  save('add atlas/party\nwhen: 21.12 18:00');
+  assert.doesNotMatch(ask('what is on on 21 December?'), /break/);
+});
+
+test('answer: a question about the holiday gets the breaks between the numbered weeks', () => {
+  const { ask, save, titles } = setup();
+  const [en, ro] = ['There is a break, 21 December - 3 January 2027.', 'Este pauză, 21 decembrie - 3 ianuarie 2027.'];
+  for (const text of ['when is the holiday?', 'when does the break start?', 'when is the winter break?', 'when are the Christmas holidays?', 'do we have courses in the holidays?']) assert.equal(ask(text), en, text);
+  for (const text of ['când e vacanța?', 'când se termină vacanța de iarnă?', 'cât ține pauza?', 'e vacanță în ianuarie?']) assert.equal(ask(text), ro, text);
+  // Not one that is over, nor in days that have none, nor at a thing that has a break of its own.
+  assert.equal(ask('când e vacanța?', '2027-01-04'), 'Nu am nimic salvat despre vacanță.');
+  assert.equal(ask('is there a holiday on 20 January?'), 'Nothing is saved about holiday.');
+  for (const text of ['pauza de masă?', 'when is the lunch break?']) assert.doesNotMatch(ask(text) ?? '', /3 (?:ianuarie|January)/, text);
+  // "After the holiday" is the week that follows it, and beside the name of a thing it says nothing more about it.
+  for (const text of ['ce avem după vacanță?', 'ce avem după vacanța de iarnă?']) assert.match(ask(text), /^Pentru 4-10 ianuarie 2027:\n/, text);
+  assert.match(ask('what is on after the winter break?'), /^For 4-10 January 2027:\n/);
+  assert.equal(ask('when is the atlas meeting after the holiday?'), ask('when is the atlas meeting?'));
+  save('add vacanta-de-primavara\nwhen: 22.03-02.04');
+  assert.deepEqual(titles('când e vacanța?'), [ro, 'Vacanță de primavara']);
+});
+
+test('answer: what is every week says when it begins again after a break', () => {
+  const { ask, save } = setup();
+  save('add delta/lab\nwhen: every tue 08:00-10:00 (101)\nwhen: every sat 12:00 (102)\nwhen: 11.02 09:00\n\nadd delta/club\nwhen: every wed 18:00\nuntil: 05.01\n\nadd delta/choir\nwhen: every wed 19:00\n\nadd delta/chess\nwhen: every wed 20:00\nuntil: 06.01');
+  save('cancel delta/choir');
+  assert.match(ask('when is the atlas meeting?'), /\nWhen: every Thursday, 10:00-12:00, next on 7 January 2027\n/);
+  assert.match(ask('când e atlas meeting?'), /\nCând: în fiecare joi, 10:00-12:00, următoarea dată pe 7 ianuarie 2027\n/);
+  // Each time has its own, and tomorrow is before the break.
+  assert.match(ask('when is the delta lab?'), /\nWhen: every Tuesday, 08:00-10:00 \(group 101\), next on 5 January 2027; every Saturday, 12:00 \(group 102\); Thursday, 11 February 2027, 09:00\n/);
+  // Not when it is no longer shown by then, when it is cancelled, when a day is asked about, and when no break is near.
+  assert.match(ask('when is the delta club?'), /\nWhen: every Wednesday, 18:00\n/);
+  assert.match(ask('when is the delta chess?'), /\nWhen: every Wednesday, 20:00, next on 6 January 2027\n/);
+  assert.match(ask('when is the delta choir?'), /^Delta: choir - CANCELLED\nWhen: every Wednesday, 19:00\n/);
+  assert.match(ask('atlas on 7 January'), /\nWhen: every Thursday, 10:00-12:00\n/);
+  assert.match(ask('atlas thursday'), /^Nothing is saved about Atlas for 24 December\.[\s\S]+\nWhen: every Thursday, 10:00-12:00, next on 7 January 2027\n/); // the day that was asked about has none
+  assert.match(ask('atlas meeting', '2026-12-17'), /\nWhen: every Thursday, 10:00-12:00\n/); // that day itself
+  assert.match(ask('atlas meeting', '2027-01-01'), /\nWhen: every Thursday, 10:00-12:00\n/);
+});
+
+test('answer: a timetable is what takes place every week, from Monday on and by the hour', () => {
+  const { ask, titles, save } = setup('add algebra/curs\nwhen: every fri 08:00\n\nadd fizica/curs\nwhen: every mon 12:00 (102)\nwhen: every mon 08:00 (101)\n\nadd cor\nwhen: every mon 10:00\nwhen: 13.01 18:00\nwhere: Sala 2\n\nadd algebra/examen\nwhen: 25.01 09:00');
+  for (const [question, want] of Object.entries({
+    'what is the timetable?': ['Every week:', 'Fizica: curs', 'Cor', 'Algebra: curs'],
+    'what is the weekly schedule?': ['Every week:', 'Fizica: curs', 'Cor', 'Algebra: curs'],
+    'timetable for 102': ['Every week:', 'Cor', 'Fizica: curs', 'Algebra: curs'], // which has the course at 12
+    orar: ['În fiecare săptămână:', 'Fizica: curs', 'Cor', 'Algebra: curs'],
+    'care e orarul facultății?': ['În fiecare săptămână:', 'Fizica: curs', 'Cor', 'Algebra: curs'],
+    'orarul școlar complet': ['În fiecare săptămână:', 'Fizica: curs', 'Cor', 'Algebra: curs'],
+    'orarul la algebra': ['În fiecare săptămână:', 'Algebra: curs'],
+    'orarul pentru sala 2': ['În fiecare săptămână:', 'Cor'],
+    'orarul cursurilor': ['În fiecare săptămână:', 'Fizica: curs', 'Algebra: curs'],
+    // Not for a word that can also be about opening hours, for a thing that is not saved, or for what is not every week.
+    'what is the schedule?': ['Nothing is saved about schedule.'],
+    'care e programul?': ['Nu am nimic salvat despre program.'],
+    'the bus timetable': ['Nothing is saved about timetable.'],
+    'timetable of the canteen': ['Nothing is saved about timetable.'],
+    'orarul la chimie': ['Nu am nimic salvat despre orar.'],
+    'orarul examenelor': ['Algebra: examen'],
+  })) assert.deepEqual(titles(question), want, question);
+  assert.doesNotMatch(ask('orar'), /13 ianuarie/); // that time is not every week
+  // With a day it is about that day.
+  assert.match(ask('care e orarul de luni?', '2027-01-08'), /^Pentru luni, 11 ianuarie:\n\nFizica: curs\n/);
+  assert.deepEqual(titles('care e orarul de luni?', '2027-01-08'), ['Fizica: curs', 'Cor']);
+  assert.equal(ask('timetable for tomorrow', '2027-01-08'), 'Nothing is saved for 9 January.');
+  // What is saved under that name is the answer, and with nothing that is every week there is none.
+  save('add algebra/program\ntext: Zilnic.');
+  assert.deepEqual(titles('orarul la algebra'), ['Algebra: program']);
+  assert.deepEqual(titles('orarul la fizica'), ['În fiecare săptămână:', 'Fizica: curs']);
+  assert.equal(titles('orar').length, 4);
+  save('add facultate/orar\nurl: https://example.org/orar');
+  assert.deepEqual(titles('orar'), ['Facultate: orar', 'Algebra: program']);
+  for (const name of ['orar', 'program']) assert.deepEqual(setup(`add ${name}\ntext: x\n\nadd algebra/curs\nwhen: every fri 08:00`).titles('orar').map((title) => title.toLowerCase()), [name]);
+  assert.equal(setup('add atlas/meeting\nwhen: 12.01 10:00').ask('orar'), 'Nu am nimic salvat despre orar.');
+});
+
+test('answer: homework that is not saved leads to the deadlines, when there are any ahead', () => {
+  const { ask, titles, save } = setup();
+  const [en, ro] = ['jarvis what deadlines are there? shows the deadlines.', 'jarvis ce termene sunt? arată termenele.'];
+  assert.equal(ask('what homework is there?'), `Nothing is saved about homework. ${en}`);
+  assert.equal(ask('any assignments?'), `Nothing is saved about assignment. ${en}`);
+  assert.equal(ask('ce teme avem?'), `Nu am nimic salvat despre temă. ${ro}`);
+  assert.equal(ask('ce teme avem?', '2027-01-18'), 'Nu am nimic salvat despre temă.'); // the last one was on 17 January
+  assert.equal(ask('any exams?'), 'Nothing is saved about exam.');
+  save('cancel delta/plan');
+  assert.equal(ask('what homework is there?'), 'Nothing is saved about homework.');
+  save('add delta/report\nkind: deadline\nwhen: 20.01\n\nadd delta/homework\nkind: deadline\nwhen: 21.01');
+  for (const question of ['what homework is there?', 'ce teme avem?']) assert.deepEqual(titles(question), ['Delta: homework'], question);
+});
+
+test('answer: how certain an entry is, when that is asked', () => {
+  const { ask, save } = setup();
+  const last = (question) => ask(question).split('\n').at(-1).replace(/ \d.*/, '');
+  for (const [question, line] of Object.entries({
+    'is the atlas review confirmed?': 'confirmed, updated on',
+    'are you sure about the atlas review?': 'confirmed, updated on',
+    'is the orion report 3 certain?': 'not confirmed, updated on',
+    'e sigur review la atlas?': 'confirmat, actualizat pe',
+    'e sigură ședința sigma?': 'confirmat, actualizat pe',
+    'orion report 3 e confirmat?': 'neconfirmat, actualizat pe',
+    'e confirmată orion report 3?': 'neconfirmat, actualizat pe',
+    // Only what is not certain says so by itself.
+    'when is the atlas review?': 'updated on',
+    'cand e review la atlas?': 'actualizat pe',
+    'when is the orion report 3?': 'not confirmed, updated on',
+  })) assert.equal(last(question), line, question);
+  // Each entry says it, and the word is not taken for a thing that could be saved.
+  assert.equal(ask('is anything confirmed for 21 January?').match(/\nconfirmed, updated on /g).length, 3);
+  assert.match(ask('ce e sigur pe 21 ianuarie?'), /^Pentru joi, 21 ianuarie 2027:\n\nSigma: ședință\nCând: .*\nconfirmat, actualizat pe /);
+  save('cancel orion/report-3');
+  assert.match(ask('is the orion report 3 confirmed?'), /^Orion: report 3 - CANCELLED\nWhen: .*\nupdated on /);
+});
+
+test('answer: what is not confirmed, when nothing is named', () => {
+  const { ask, save, titles } = setup();
+  save('add orion/budget\nwhen: 5.01\ncertainty: tentative\n\nadd orion/trip\nwhen: 6.01\ncertainty: tentative\n\nadd orion/old\nwhen: 1.12\ncertainty: tentative');
+  save('cancel orion/trip');
+  for (const text of ['ce nu e confirmat?', 'ce nu e încă sigur?', 'e ceva neconfirmat?', 'what is not confirmed yet?', 'is anything still uncertain?']) assert.deepEqual(titles(text), ['Orion: budget', 'Orion: report 3'], text);
+  assert.match(ask('is the orion budget not confirmed?'), /^Orion: budget\n[\s\S]+\nnot confirmed, /);
+  save('update orion/budget\ncertainty: confirmed\n\nupdate orion/report-3\ncertainty: confirmed');
+  assert.equal(ask('what is not confirmed yet?'), 'Nothing that is saved is marked as not confirmed.');
+  assert.equal(ask('ce nu e confirmat?'), 'Nimic din ce e salvat nu e trecut ca neconfirmat.');
+  for (const text of ['what does not confirmed mean?', 'what does "confirmed" mean?']) assert.match(ask(text), /^Confirmed means that it is settled\. Not confirmed means [^\n]+$/, text);
+  assert.match(ask('ce înseamnă neconfirmat?'), /^Confirmat înseamnă că e stabilit\. Neconfirmat înseamnă [^\n]+$/);
+});
+
+test('answer: a place that is asked for and not saved is said to be missing', () => {
+  const { ask, titles } = setup();
+  for (const question of ['where is the orion report 3?', 'what room is the orion report 3 in?', 'which room is orion report 3 in?']) assert.match(ask(question), /^No place is saved\. What I know about Orion:\n\nOrion: report 3\n/, question);
+  for (const question of ['unde e orion report 3?', 'în ce sală e orion report 3?', 'ce sală are orion report 3?']) assert.match(ask(question), /^Nu am niciun loc salvat\. Ce știu despre Orion:\n\nOrion: report 3\n/, question);
+  // A text or a link can say where, and without a question about the place nothing is missing.
+  for (const [question, title] of Object.entries({
+    'where is the atlas review?': 'Atlas: review',
+    'where do I park in LA?': 'LA: parking',
+    'where are the shared files?': 'Files',
+    'when is the orion report 3?': 'Orion: report 3',
+  })) assert.equal(titles(question)[0], title, question);
+  assert.equal(ask('unde e nunta?'), undefined);
+});
+
+test('answer: the groups of an entry are said to be groups', () => {
+  const { ask } = setup('add algebra/exam\nwhen: 25.01 09:00\nfor: 101, 102\n\nadd fizica/exam\nwhen: 27.01 09:00\nfor: 101');
+  assert.match(ask('when is the algebra exam?'), /\nFor: groups 101, 102\n/);
+  assert.match(ask('când e exam la algebra?'), /\nPentru: grupele 101, 102\n/);
+  assert.match(ask('when is the fizica exam?'), /\nFor: group 101\n/);
+  assert.match(ask('când e exam la fizica?'), /\nPentru: grupa 101\n/);
 });
 
 test('answer: deadlines, links and free text', () => {
@@ -209,9 +415,28 @@ test('answer: many results are cut, with short texts; a single one is shown whol
   const { ask, titles } = setup(Array.from({ length: 7 }, (_, n) => `add s${n}/report\nwhen: 12.01\ntext: ${long}`).join('\n\n'));
   const out = ask('what are the reports');
   assert.equal(titles('what are the reports').length, 6); // five, and the line that says so
-  assert.match(out, /These are 5 of 7/);
+  assert.match(out, /\n\nThese are 5 of 7\. To see the others, say more exactly what you need\.$/);
+  assert.match(ask('ce reports sunt'), /\n\nAcestea sunt 5 din 7\. Ca să le vezi și pe celelalte, spune mai exact ce cauți\.$/);
   assert.match(out, /word \[\.\.\.\]/);
   assert.ok(ask('report s3').includes(long));
+});
+
+test('answer: when not all fit, what takes place once is kept before what is every week', () => {
+  const weekly = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'].map((day) => `add c1/${day}\nwhen: every ${day} 08:00\n\nadd c2/${day}\nwhen: every ${day} 10:00`);
+  const { ask, titles } = setup([...weekly, 'add c1/exam\nwhen: 28.01 09:00', 'add c2/exam\nwhen: 19.01 09:00'].join('\n\n'));
+  // They are still shown in the order of the days.
+  const january = ['C1: mon', 'C2: mon', 'C1: tue', 'C2: tue', 'C1: wed', 'C2: wed', 'C1: thu', 'C2: thu', 'C2: exam', 'C1: exam'];
+  assert.deepEqual(titles('what is on in January?'), [...january, 'These are 10 of 14. To see the others, ask about fewer days or about one thing.']);
+  assert.deepEqual(titles('ce avem în ianuarie?'), [...january, 'Acestea sunt 10 din 14. Ca să le vezi și pe celelalte, întreabă despre mai puține zile sau despre un singur lucru.']);
+  assert.deepEqual(titles('what do you know about c1?'), ['C1: fri', 'C1: sat', 'C1: mon', 'C1: tue', 'C1: exam', 'These are 5 of 7. To see the others, say more exactly what you need.']); // today is a Friday
+  assert.deepEqual(titles('what does c1 have in January?'), ['C1: mon', 'C1: tue', 'C1: wed', 'C1: thu', 'C1: fri', 'C1: sat', 'C1: exam']); // all of them
+  assert.match(ask('what is the timetable?'), /^Every week:\n\nC1: mon\n[\s\S]*\n\nThese are 10 of 12\. To see the others, ask about fewer days or about one thing\.$/);
+});
+
+test('answer: what is meant for the group comes before what is for everybody, when not all fits', () => {
+  const { titles } = setup(`${Array.from({ length: 6 }, (_, n) => `add plan-${n + 1}\nwhen: ${n + 5}.01`).join('\n\n')}\n\nadd delta/lab\nwhen: every thu 12:00 (101)\nwhen: every fri 12:00 (102)\n\nadd delta/exam\nwhen: 28.01\nfor: 101`);
+  assert.deepEqual(titles('grupa 101').slice(0, 5), ['Plan 1', 'Plan 2', 'Plan 3', 'Delta: lab', 'Delta: exam']);
+  assert.deepEqual(titles('group 102').slice(0, 5), ['Delta: lab', 'Plan 1', 'Plan 2', 'Plan 3', 'Plan 4']);
 });
 
 test('answer: what an admin wrote cannot inject formatting', () => {

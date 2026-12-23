@@ -1,165 +1,130 @@
-Admins keep the information up to date from chat, in plain words or in a short and fixed form. Jarvis stores it in its database, repeats it as it was saved and adds nothing to it. [How it works](How-it-works) explains how the answers are found.
+This page is for the admins of Jarvis. You are one when its owner has added you: `jarvis whoami`, sent in a private chat, then shows `(admin)`. In Romanian, `jarvis ajutor save` explains the same in short.
 
-Anyone who can write to Jarvis can ask about everything that is saved. `jarvis help` shows the names of the subjects to all of them. Do not save what should not reach all of them, such as a password or a private phone number.
+## Your first save
 
-`jarvis undo` and `retire` take something out of the answers, but the admins can still read it in the history. The only command that deletes it is `jarvis reset all`, which deletes everything, so change a password that was saved.
+Write to Jarvis in a private chat. After `jarvis save`, say what is new as you would tell a colleague, in English or in Romanian. It shows what it understood, and saves it only when you agree:
 
-Jarvis tells nobody that something was saved or changed. When a group has to know, ask about it there, such as `jarvis orion meeting`, and everybody sees the new answer.
+```
+You:    jarvis save New: a customer visit on 27 January, 11:00-13:00, in Room 2.
+Jarvis: New: Customer visit
+        When: Wednesday, 27 January 2027, 11:00-13:00
+        Where: Room 2
+        Customer visit is a new name: nothing else is saved under it.
 
-Jarvis reads only the text of a message: not what is in a photo, a file or a voice message, nor the message you reply to. For a document, save a link to it. To correct a message, send it again instead of editing it.
+        Nothing is saved yet. Send jarvis yes to save it (within 15 minutes), or jarvis no
+        if it is wrong.
 
-## What an entry is
+You:    jarvis yes
+Jarvis: Saved. I added Customer visit: Wednesday, 27 January 2027, 11:00-13:00, Room 2.
+        I write to nobody about it. If a group has to know, ask me there: jarvis customer
+        visit.
+        jarvis undo takes it back.
 
-Everything is saved as entries. An entry is one thing that people ask about by its name, such as the Atlas meeting, report 1 or the parking. It holds what is true about it now: when, where, for whom, until which day, whether it is certain, and a text for the rest.
+You:    jarvis when is the customer visit?
+Jarvis: Customer visit
+        When: Wednesday, 27 January 2027, 11:00-13:00
+        Where: Room 2
+        updated on 22 December
+```
 
-An entry has a number, such as `#12`, which never changes. Moving, correcting or cancelling it makes a new version of it, and the earlier ones stay in its history.
+From now on everybody who asks gets this answer, in every chat. A change goes the same way, and shows the old value beside the new one:
 
-A question finds an entry by the words of its name, by a group or by a day. What stands only in its text helps less. So choose the name well: use the words people will ask with.
+```
+You:    jarvis save The Orion workshop moves to Thursday 21 January, same hours.
+Jarvis: Move: Orion: workshop (#19)
+        When: Thursday, 21 January 2027, 10:00-16:00 (was: Tuesday, 19 January 2027,
+        10:00-16:00)
 
-### One entry or two
+        Nothing is saved yet. Send jarvis yes to save it (within 15 minutes), or jarvis no
+        if it is wrong.
 
-Use one entry when all of it would be moved, changed or cancelled together, and two when one part could be without the other.
+You:    jarvis yes
+Jarvis: Saved. I moved Orion: workshop: Thursday, 21 January 2027, 10:00-16:00, Room 5.
+        I write to nobody about it. If a group has to know, ask me there: jarvis orion
+        workshop.
+        jarvis undo takes it back.
+```
 
-| What there is to save | Entries |
-| --- | --- |
-| A laboratory, on Thursday for group 101 and on Friday for group 102, in the same room | One, with two times |
-| An exam, in Room 1 for group 101 and in Room 2 for group 102 | Two, because an entry has one place |
-| A workshop, and the last day to register for it | Two, an event and a deadline, with the name of the workshop in both, such as `photography/workshop` and `photography/workshop registration` |
-| Report 1 and report 2 | Two |
-| A weekly meeting that starts later on 14 January | One. What is different that day is a note of the meeting |
-| A library with opening hours, and a day on which it is closed | Two, so that a question about that day finds it |
+- `jarvis no` drops what you were shown, and helps you to correct it.
+- `jarvis undo` takes back the last save, whoever made it.
+- Jarvis tells nobody that something has changed. When a group has to know, ask about it there, and everybody sees the new answer.
 
-## In plain words
+If Jarvis says that it cannot read plain words, its owner has not [switched them on](Running-Jarvis#plain-words-for-admins). Use the [fixed form](Fixed-form), which always works.
 
-Write what is new or what changed after `jarvis save`, in English or in Romanian. Start with the name, then say what happens, when and where. The rest goes in a sentence after that:
+## Before you save
 
-- `jarvis save The Atlas meeting moves to Friday 15 January, 14:00-16:00, in Room 2. Bring the plan.`
-- `jarvis save Nou: prezentarea firmei e joi, 21 ianuarie, 10:00-12:00, în Amfiteatrul B. Veniți cu cinci minute mai devreme.`
+- Everybody who can write to Jarvis can ask about all that is saved, so leave out passwords and private phone numbers.
+- What you take out of the answers stays in the history, where the other admins can read it. Change a password that was saved.
+- Jarvis reads only text. For a document, save a link to it. When a message was wrong, send it again: Jarvis does not see that you edited it.
 
-After a few seconds Jarvis shows what it understood. Read it, then answer `jarvis yes` to save it or `jarvis no` to drop it. If it asks something and what it shows is right, `jarvis yes` saves it; otherwise send the message again with the answer. Under the preview it repeats the change in the [fixed form](#the-fixed-form), so that you can correct one line and send it back.
+## How to say it
 
-This works only if the owner has [set it up](Running-Jarvis#plain-language-for-admins), which `jarvis status` shows; the fixed form always works.
-
-### What to write
-
-These ways of saying it are understood best.
+Start with the name, then say what happens, when and where. For two things, write two whole sentences, each with its own name. These are understood well:
 
 | To | In English | In Romanian |
 | --- | --- | --- |
-| add something that takes place once | New: a customer visit on 27 January, 11:00-13:00, in Room 2. | Nou: prezentarea firmei e joi, 21 ianuarie, 10:00-12:00, în Amfiteatrul B. |
-| add something weekly | New: yoga every Thursday, 17:30-18:30, in the small hall. | Nou: repetiția corului, în fiecare miercuri, 18:00-20:00, în Sala 3. |
-| add something that lasts several days | New: the exam session, 18 January to 5 February. | Nou: conferința Meridian, 3-5 februarie, 9:00-17:00, la Hotel Central. |
-| add a deadline | New: the photo contest, deadline 22 January at 12:00. | Nou: eseul la filosofie, termen 18 ianuarie, ora 23:59. |
-| add a rule or a fact | New, about the kitchen: everybody washes their own cup. | Nou, despre imprimantă: hârtia se ia de la recepție. |
-| move | The Orion workshop moves to Thursday 21 January, same hours. | Ședința Atlas se mută: de acum e în fiecare joi, 10:00-11:30. |
-| change the place | The Orion meeting is now in Room 8. | Examenul la fizică e acum în Sala 315. |
-| change one week | Only on 15 January, the Atlas meeting starts at 12:00. | Doar pe 12 ianuarie, cursul de algebră nu se ține. |
-| add a detail | Safety training, also: keep your badge with you. | La proiectul de programare, în plus: trimiteți și codul sursă. |
-| replace a detail | Programming project: the teams no longer have three people, from now on they have up to four. | Parcare: garajul nu se mai închide la 22:00, ci la 23:00. |
-| say whether it is certain | The Orion budget is confirmed. Atlas report 2 is not certain yet. | Bugetul Orion e confirmat. Atelierul Orion nu e sigur încă. |
-| cancel | The safety training is cancelled, we try again in February. | Examenul la algebră se anulează. Nota se dă din temele de peste an. |
-| take out of the answers | Remove the entry about parking, it is no longer true. | Șterge formularul de decont, nu mai e valabil. |
-| give another name | Orion is also called export project. | Algebra se mai numește și matematică. |
-| point at an entry by its number | #19 is now in Room 8. | #4 se mută pe 5 februarie, la 17:00. |
+| add something | `jarvis save New: a customer visit on 27 January, 11:00-13:00, in Room 2.` | `jarvis save Nou: prezentarea firmei e joi, 21 ianuarie, 10:00-12:00, în Amfiteatrul B.` |
+| add something for every week | `jarvis save New: yoga every Thursday, 17:30-18:30, in the small hall.` | `jarvis save Nou: repetiția corului, în fiecare miercuri, 18:00-20:00, în Sala 3.` |
+| add several days | `jarvis save New: the exam session, 18 January to 5 February.` | `jarvis save Nou: conferința Meridian, 3-5 februarie, 9:00-17:00, la Hotel Central.` |
+| add a deadline | `jarvis save New: the photo contest, deadline 22 January at 12:00.` | `jarvis save Nou: eseul la filosofie, termen 18 ianuarie, ora 23:59.` |
+| add a rule | `jarvis save New, about the kitchen: everybody washes their own cup.` | `jarvis save Nou, despre imprimantă: hârtia se ia de la recepție.` |
+| move | `jarvis save The Orion workshop moves to Thursday 21 January, same hours.` | `jarvis save Ședința Atlas se mută: de acum e în fiecare joi, 10:00-11:30.` |
+| change the place | `jarvis save The Orion meeting is now in Room 8.` | `jarvis save Examenul la fizică e acum în Sala 315.` |
+| change one day of a weekly thing | `jarvis save Only on 15 January, the Atlas meeting starts at 12:00.` | `jarvis save Doar pe 12 ianuarie, cursul de algebră nu se ține.` |
+| add a detail | `jarvis save Safety training, also: keep your badge with you.` | `jarvis save La proiectul de programare, în plus: trimiteți și codul sursă.` |
+| replace a detail | `jarvis save Programming project: the teams no longer have three people, from now on they have up to four.` | `jarvis save Parcare: garajul nu se mai închide la 22:00, ci la 23:00.` |
+| say whether it is certain | `jarvis save The Orion budget is confirmed. Atlas report 2 is not certain yet.` | `jarvis save Bugetul Orion e confirmat. Atelierul Orion nu e sigur încă.` |
+| cancel for good | `jarvis save The safety training is cancelled, we try again in February.` | `jarvis save Examenul la algebră se anulează. Nota se dă din temele de peste an.` |
+| take out of the answers | `jarvis save Remove the entry about parking, it is no longer true.` | `jarvis save Șterge formularul de decont, nu mai e valabil.` |
+| give another name | `jarvis save Orion is also called export project.` | `jarvis save Algebra se mai numește și matematică.` |
+| name it by its number in `jarvis list` | `jarvis save #19 is now in Room 8.` | `jarvis save #4 se mută pe 5 februarie, la 17:00.` |
 
-For two things, write two whole sentences, each with its own name.
+These go wrong more often:
 
-A new detail, group or link is added to what the entry has. "No longer", "from now on" and "only" say that the old one is not true any more. A new time takes the place of all the old ones, unless it is for one group. When yoga gets one more day in the week, name all its days.
+- a day that has to be worked out, such as "next Friday": write the date
+- something new that you do not call new: it can be taken for a change
+- a message without a name, such as "it moves to Friday", or with half of one, such as "the exam" when there are two
+- only the new start of something that has an end: the old end goes away, so write both hours
+- "the course is cancelled", when you mean one week: without a date it is cancelled for good
+- one more day for something weekly: a new time takes the place of the old ones, so name all the days
+- a long e-mail as it came: two or three sentences are easier to check
 
-### What to avoid
+## Check what it shows
 
-- A message without a name, such as "it moves to Friday", or with half of one, such as "the exam" when there are two.
-- A day that has to be worked out, such as "next Friday" or "a week from Thursday". Write the date.
-- Something new that is not called new. It can be taken for a change of what is saved.
-- Only the new start of something that has an end. The old end is dropped, so write both hours.
-- "The course is cancelled" for one week. Without a date it means for good.
-- A long e-mail as it came. Two or three sentences are easier to check.
+Compare the name, every day, the hours and the place with your message, and look at what stands after "was", because that is replaced. A language model reads plain words, and it can be wrong without asking.
 
-### How sure you can be
+When something in the change does not fit your message, Jarvis asks about it first, under "Check this first". For example, the name may fit two entries, or the day may not be in your message. If what it shows is right, answer `jarvis yes`. If not, send the whole message again with the answer in it.
 
-A language model reads the message, so the same words do not always give the same result. Of 69 invented messages written as above and sent twice, 65 came out right both times and four only once. Of 108 written freely, in a hurry, with typing mistakes or with both languages mixed, 88 came out right both times, seven only once and 13 not at all. Most of the wrong ones came without a question, so read the preview.
+You have 15 minutes to answer, in the same chat. After `jarvis yes` nothing depends on the model any more: what is saved is exactly what you saw.
 
-Jarvis itself checks the result, always in the same way, and asks when:
+How often it goes wrong: 69 invented messages like those in the table were sent twice each. For 65 of them the change was right both times, for four only once. Of 108 messages written in a hurry, with typing mistakes or with both languages mixed, 88 were right both times, seven only once and 13 not at all.
 
-- the message could mean another entry too, or names another one than the one that was found
-- the message does not name the entry that was found, and that has a usual name, such as "meeting" or "report"
-- a new entry has the name of one that is there, or says something about the same
-- the name of a new entry, or the place, is not in the message
-- the message has the number of a day or a week and the change is about another one, it names one day of the week and a weekly time is on another, or it names no day at all
-- one of several times would go, and the message does not speak of it
-- the old text stays, and either the message says that something is no longer true, or both texts have numbers and the new one names no day
-- a new text leaves out an e-mail address or a link that the old one has
+## Choose a good name
 
-The questions do not catch everything, and the hours are never compared. In the preview compare the name, the number, every day, the hours and the place with your message, and look at `was`, which shows what would be replaced. After that nothing depends on the model: `jarvis yes` saves exactly what was shown, `jarvis undo` takes it back, and questions are answered without a model.
+An entry is one thing that people ask about, such as the Atlas meeting or the parking. A question finds it by the words of its name, so use the words that people will ask with. What stands only in the text helps less.
 
-## The fixed form
+A short name that is also an everyday word in either language, such as LA or IT, is found only when the question has it in capitals.
 
-In any chat Jarvis is in, send one message with the command and, on the lines under it, the statements:
+Save one entry when all of it would move or be cancelled together, and two when one part could go without the other:
 
-```
-jarvis save
-add atlas/meeting
-when: every fri 14:00-16:00
-where: Room 2
-text: Bring the printed reports.
-```
-
-Jarvis shows what it understood. Nothing is saved until the same person answers `jarvis yes` in the same chat, within 15 minutes. `jarvis no` drops it. `jarvis da` and `jarvis nu` work too. If one line is wrong, nothing is saved and the answer names the line, counted from the first one under the command.
-
-One message can hold several statements, with an empty line between them.
-
-An entry is stored under a key, such as `atlas/meeting` or `atlas/report-2`: first the subject, then what it is about. A key is created the first time an admin uses it. Upper case and diacritics do not matter, and a space becomes a dash, so `Atlas/Report 2` is the same key as `atlas/report-2`. Answers show the name the way it was written the first time, such as "Atlas: Report 2", so write it with its capitals and diacritics. A subject can have more names: with `alias atlas` and `to: new office`, both work everywhere.
-
-| Statement | What it does |
+| What there is to save | Entries |
 | --- | --- |
-| `add <key>` | Adds an entry. It needs `when`, `text` or `url`. |
-| `update <target>` | Changes the fields you write and keeps the others. A new `when` or `url` replaces all the old ones, so repeat those that stay. |
-| `move <target>` | Changes `when` or `where`. A new `when` replaces all the old ones, also when `was` names only one. |
-| `fix <target>` | Like `update`, for a mistake. The history shows it as a correction. |
-| `cancel <target>` | Marks the entry as cancelled; the reason goes in `note`. Answers still show it, marked as cancelled, until it gets a new `when`, which also removes its note. |
-| `retire <target>` | Removes the entry from the answers. |
-| `alias <key>` | With `to:`, gives a subject more names, separated by commas. |
-| `link <key>` | With `to:`, connects a subject to others that are already saved. When nothing is left to show about it, Jarvis shows theirs. |
+| a laboratory, on Thursday for group 101 and on Friday for group 102, in the same room | one, with two times |
+| an exam, in Room 1 for group 101 and in Room 2 for group 102 | two, because an entry has one place |
+| a workshop, and the last day to register for it | two, both with the name of the workshop |
+| a weekly meeting that starts later on one day | one, with a note about that day |
+| a library with its hours, and a day on which it is closed | two, so that a question about that day finds it |
 
-A target is a key, when the key has one entry, or a number such as `#12`, which `jarvis list` shows. What `alias` and `link` add has no number: only `jarvis undo` takes it back, together with everything saved after it.
+## Numbered weeks
 
-| Field | Example |
-| --- | --- |
-| `kind` | `event`, `deadline`, `rule`, `link` or `info`. Without it, an entry with a time is an event. Write `deadline` for a last day: questions about deadlines show only these. |
-| `when` | See [Times](#times). Repeat the line for several times. |
-| `where` | `Room 2`, `online` |
-| `for` | `101, 102/1`. A group here is a numbered team or class, and has nothing to do with WhatsApp groups; `102/1` is a part of group 102. Without it the entry is for everyone. People who have no number go in the key, such as `team leaders/meeting`. |
-| `certainty` | `tentative` marks the answers as not confirmed, and `confirmed` takes the mark off. |
-| `until` | `22.01`, the last day the entry is shown. An `update`, `move` or `fix` after that day removes the field, and so does a `when` that can be later. |
-| `points` | `10` |
-| `text`, `note` | Free text. It can go on over the next lines. An empty line ends it, and so does a line that starts with the name of a statement or a field; put a space in front of such a line to keep it in the text. |
-| `url` | `Calendar = https://example.org/x`. Repeat the line for several links. |
-| `was` | The time or the place you believe is stored now. If it is something else, the change is refused. |
-
-In `update` and `fix`, `-` removes a field, such as `until: -`. It works for `where`, `for`, `until`, `points`, `text`, `note` and `url`.
-
-### Times
-
-- A day, with or without the weekday and the hours: `19.11`, `19.11.2026`, `20.11 14:00`, `20 november 14-16`, `fri 20.11.2026 14:00`. The names of days and months can be in English or in Romanian. A weekday that does not match the date is an error. Without a year, Jarvis takes the date between 90 days ago and 275 days from now.
-- Several days in a row: `3-5 feb`, `28 dec - 3 jan`, `03.02 - 05.02 09:00-17:00`. The hours are those of each day.
-- Numbered weeks: `week 7`, `week 13-14`.
-- Every week: `every fri 16:00-18:00`. It is shown from the day it is saved until the day in `until`, or for good without one. When it starts later, or one week is different, write it in a note, such as `note: not on 12 January`. The answers show the note until somebody changes it.
-- `tbd`, when the date is not known yet.
-
-A time can end with the groups it is for: `(101, 102/1)`.
-
-Every two weeks and every month have no form of their own: give the dates, one `when` for each, because a weekly entry is also shown in the weeks without it. An end after midnight goes in the text.
-
-### Numbered weeks
-
-Jarvis counts the weeks from a Monday you choose and skips those whose days from Monday to Friday are all free. It needs the first Monday, the number of weeks and the breaks, if there are any. A break can be one day, such as `01.12`.
+A school or a team that counts its weeks can ask about "week 7" and save something for it. Tell Jarvis the first Monday, how many weeks there are, and the breaks:
 
 ```
 jarvis weeks 05.10.2026 14 21.12-03.01
 ```
 
-Like any change, it is shown first and saved after `jarvis yes`. Entries such as `when: week 7` move with the numbers, and the preview lists them. What happens every week is not shown on the days of a break. The breaks are not an entry: save the holiday as well, so that a question finds it.
+A break is written as its first and last day, or as one day, such as `01.12`. A week that is free from Monday to Friday gets no number. What takes place every week is not shown on the days of a break. `jarvis weeks` alone shows the dates of each week, and anyone can ask `jarvis what week is it?`.
 
-Before you number the weeks of a new term, retire what is left of the old one. Its entries with a numbered week would move to the new dates, and a weekly one without `until` goes on. One message can hold a line such as `retire #12` for each.
+A question about the holiday gets the first and the last day of the break, so you do not have to save it.
 
-`jarvis weeks` alone shows the dates of each week. Anyone can ask `jarvis what week is it?`.
+Before you number the weeks of a new term, take what is left of the old one out of the answers: under one `jarvis save` you can write a line such as `retire #12` for each. An entry saved for a numbered week moves with the numbers, as Jarvis shows before you save, and a weekly one goes on until the day you gave it.

@@ -7,7 +7,7 @@ import { isEverydayWord, KINDS, spelled } from './label.js';
 import { dayText, slotText } from './present.js';
 import { formatOp, keyTarget, parseStatements } from './syntax.js';
 import { formatSlot, WEEKDAYS } from './when.js';
-import { isQuestionWord, languageOf, TIMES } from './words.js';
+import { isQuestionWord, languageOf, sayIn, TIMES, WORDS } from './words.js';
 
 /**
  * From a sentence to statements. A language model reads what an admin wrote in plain words and answers with
@@ -342,12 +342,12 @@ const NUMBER = /\d|\b(?:doi|doua|trei|patru|cinci|sase|sapte|opt|zece|two|three|
  * statements is refused: it has a value that is not valid, or one that would change the meaning of the text.
  *
  * @param {{ changes: object[], questions: string[] }} draft  JSON of DRAFT_SCHEMA.
- * @param {{ today: string, text?: string, entries?: import('./types.js').Entry[], names?: { form: string, key: string, exact: boolean }[] }} opts
+ * @param {{ today: string, text?: string, entries?: import('./types.js').Entry[], names?: { form: string, key: string, exact: boolean }[], lang?: import('./words.js').Lang }} opts
  *   `text`: what the admin wrote. `entries`: what the model was shown, in full: a change says the complete new value.
- *   `names`: what subjects are called.
+ *   `names`: what subjects are called. `lang`: that of the questions which are not the model's own.
  * @returns {{ source: string, questions: string[] } | undefined}  `source` is empty when there is no change.
  */
-export function draftToSource(draft, { today, text = '', entries = [], names = [] }) {
+export function draftToSource(draft, { today, text = '', entries = [], names = [], lang }) {
   try {
     const changes = merged(draft.changes).map((change) => ({ ...change, target: asWritten(change.target, text) }));
     const ops = changes.map((change) => toOp(underSaved(change, entries, names), entries, today));
@@ -360,7 +360,7 @@ export function draftToSource(draft, { today, text = '', entries = [], names = [
       const added = was && is?.startsWith(`${was}\n`) ? is.slice(was.length) : '';
       return added && (changes[n].replaces || ([was, added].every((t) => NUMBER.test(fold(t))) && !dayIn(added, today)));
     });
-    const questions = [...draft.questions.map(line).filter(Boolean), ...stays.map((op) => `Is the old text of #${op.target.lineage} still true? It stays before the new one.`)];
+    const questions = [...draft.questions.map(line).filter(Boolean), ...stays.map((op) => sayIn(lang)(`Is the old text of #${op.target.lineage} still true? It stays before the new one.`, `Textul vechi de la #${op.target.lineage} mai e valabil? Rămâne înaintea celui nou.`))];
     return !read.errors.length && same ? { source, questions } : undefined;
   } catch {
     return undefined; // not the shape that was asked for, or a date that is none
@@ -374,10 +374,12 @@ export function draftToSource(draft, { today, text = '', entries = [], names = [
  *
  * @param {string} text  What the admin wrote.
  * @param {string} source  The statements it became.
- * @param {{ today: string, entries: import('./types.js').Entry[], names: { form: string, key: string, exact: boolean }[], calendar: import('./types.js').Calendar, labelOf: (key: string) => string }} known
+ * @param {{ today: string, entries: import('./types.js').Entry[], names: { form: string, key: string, exact: boolean }[], calendar: import('./types.js').Calendar, labelOf: (key: string) => string, lang?: import('./words.js').Lang }} known
  * @returns {string[]}
  */
-export function unclearTargets(text, source, { today, entries, names, calendar, labelOf }) {
+export function unclearTargets(text, source, { today, entries, names, calendar, labelOf, lang = 'en' }) {
+  const say = sayIn(lang);
+  const cal = { ...calendar, today, lang };
   const ops = parseStatements(source, { today }).ops;
   const opOf = (e) => ops.find((op) => !['add', 'link', 'alias'].includes(op.verb) && (op.target.lineage ? op.target.lineage === e.lineage : op.target.key === e.key));
   const changed = entries.filter(opOf);
@@ -398,21 +400,23 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
     const [subject, thing] = op.target.key.split('/');
     const isUnnamed = !about.length && !kinds.length;
     const there = entries.filter((e) => !isOver(e) && e.key !== op.target.key && ((thing && e.key === subject && e.kind === op.fields.kind) || (isUnnamed && subject.split('-').every((word) => says(e, word)))));
-    return there.length ? [`Should this be a new entry beside ${there.slice(0, 3).map(called).join(', ')}? It says something about the same.`] : [];
+    const beside = there.slice(0, 3).map(called).join(', ');
+    return there.length ? [say(`Should this be something new beside ${beside}? It says something about the same.`, `Să fie ceva nou, pe lângă ${beside}? Acolo scrie ceva despre același lucru.`)] : [];
   });
 
   // A question finds an entry by its name, and the model sometimes translates it: "seară de tricotat" for a knitting evening.
   const translated = ops.filter((op) => op.verb === 'add').flatMap(({ target }) => {
     const own = wordsOf(target.key).filter((w) => !isSmall(w) && !/\d/.test(w) && !KINDS.some(({ en }) => means(w, en[0])));
     const { about: found } = readQuestion(text, { today, names: own.map((w) => ({ form: w, key: w, exact: false })), things: [], groups: new Set() });
-    return own.length && !found.length ? [`Is "${target.name ?? target.key}" the right name? Your message does not say it, and a question finds the entry by its name.`] : [];
+    const name = target.name ?? target.key;
+    return own.length && !found.length ? [say(`Is "${name}" the right name? Your message does not say it, and a question finds the entry by its name.`, `E bun numele "${name}"? Nu apare în mesajul tău, iar o întrebare găsește informația după nume.`)] : [];
   });
 
   // The same with a place: "curte" for the courtyard, or Room 6 for Room 8. A message without digits can say the number in words.
   const isWritten = (word) => (word.length < 3 && !(/\d/.test(word) && /\d/.test(text))) || wordsOf(read).some((w) => sameWord(w, word) || sameWord(word, w) || isSlip(w, word) || (w.length > 2 && word.startsWith(w)));
-  const places = ops.map((op) => op.fields.where).filter((where) => where && !wordsOf(where).every(isWritten)).map((where) => `Is the place "${where}"? Your message does not say so.`);
+  const places = ops.map((op) => op.fields.where).filter((where) => where && !wordsOf(where).every(isWritten)).map((where) => say(`Is the place "${where}"? Your message does not say so.`, `Locul e "${where}"? Mesajul tău nu spune asta.`));
 
-  const again = ops.filter((op) => op.verb === 'add').flatMap((op) => entries.filter((e) => e.key === op.target.key && !isOver(e)).slice(0, 1).map((e) => `There is already ${called(e)}. Is this another one?`));
+  const again = ops.filter((op) => op.verb === 'add').flatMap((op) => entries.filter((e) => e.key === op.target.key && !isOver(e)).slice(0, 1).map((e) => say(`There is already ${called(e)}. Is this another one?`, `Există deja ${called(e)}. Vrei să fie încă unul?`)));
 
   // The model can copy a day wrongly or make one up, which looks right in the preview.
   const times = ops.flatMap((op) => op.fields.when ?? []);
@@ -444,10 +448,10 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
   const week = isWeek && times.find((s) => isNewWeek(s.weekFrom) || isNewWeek(s.weekTo));
   const other = date ? { type: 'at', date } : week;
   const wrongDay = [
-    isLost && `Is the date right? Your message names ${dayText(time.from, { today, lang: 'en' })}.`,
-    isOtherDay && `Is the day right? Your message names ${DAYS[named]}.`,
-    other && `Is ${slotText(other, { ...calendar, today })} right? Your message does not name it.`,
-    isMadeUp && 'Which day is it? Your message does not name one.',
+    isLost && say(`Is the date right? Your message names ${dayText(time.from, cal)}.`, `Data e bună? Mesajul tău spune ${dayText(time.from, cal)}.`),
+    isOtherDay && say(`Is the day right? Your message names ${WORDS.en.days[named]}.`, `Ziua e bună? Mesajul tău spune ${WORDS.ro.days[named]}.`),
+    other && say(`Is ${slotText(other, cal)} right? Your message does not name it.`, `E bine ${slotText(other, cal)}? Mesajul tău nu spune asta.`),
+    isMadeUp && say('Which day is it? Your message does not name one.', 'În ce zi? Mesajul tău nu spune niciuna.'),
   ].filter(Boolean).slice(0, 1);
 
   // A message about Wednesday can take away the time on Monday, because the model leaves it out.
@@ -456,7 +460,8 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
   const dropped = changed.flatMap((e) => {
     const is = opOf(e).fields.when;
     const left = is && !/\b(?:only|doar|numai)\b/.test(read) ? (e.when ?? []).filter((s) => !is.some((t) => dayOfSlot(t) === dayOfSlot(s)) && !isNamed(s)) : [];
-    return left.length && left.length < e.when.length ? [`Should ${called(e)} no longer be ${left.map((s) => slotText(s, { ...calendar, today })).join(', ')}? Your message does not say so.`] : [];
+    const off = left.map((s) => slotText(s, cal)).join(', ');
+    return left.length && left.length < e.when.length ? [say(`Should ${called(e)} no longer be ${off}? Your message does not say so.`, `${called(e)} să nu mai fie ${off}? Mesajul tău nu spune asta.`)] : [];
   });
 
   // A new text can leave out an address of the old one, which the model does not see. A new address can stand for an old one.
@@ -464,16 +469,19 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
     const { text: is, urls } = opOf(e).fields;
     const [was, now] = [e.text, is].map((t) => t?.match(ADDRESS) ?? []);
     const gone = is && !urls ? was.filter((a) => !now.includes(a)) : [];
-    return gone.length > now.filter((a) => !was.includes(a)).length ? [`Should ${gone.join(', ')} go from ${called(e)}? The new text does not have it.`] : [];
+    return gone.length > now.filter((a) => !was.includes(a)).length
+      ? [say(`Should ${gone.join(', ')} go from ${called(e)}? The new text does not have it.`, `Să dispară ${gone.join(', ')} de la ${called(e)}? Textul nou nu ${gone[1] ? 'le' : 'o'} mai are.`)]
+      : [];
   });
 
   // "New: ..." says that nothing saved is meant, and "#4" says which entry is.
-  const notNew = /^\s*(?:new|nou[aă]?)\s*[:,]/i.test(text) && !ops.some((op) => op.verb === 'add') ? changed.map((e) => `Should this change ${called(e)}? Your message says that it is new.`) : [];
+  const notNew = /^\s*(?:new|nou[aă]?)\s*[:,]/i.test(text) && !ops.some((op) => op.verb === 'add') ? changed.map((e) => say(`Should this change ${called(e)}? Your message says that it is new.`, `Să schimb ${called(e)}? Mesajul tău spune că e ceva nou.`)) : [];
   const numbers = [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+  const numbered = numbers.map((n) => `#${n}`).join(', ');
 
   return [...known, ...again, ...translated, ...places, ...wrongDay, ...dropped, ...lost, ...notNew, ...changed.flatMap((entry) => {
     if (numbers.includes(entry.lineage) || notNew.length) return [];
-    if (numbers.length) return [`Is this about ${called(entry)}? Your message names ${numbers.map((n) => `#${n}`).join(', ')}.`];
+    if (numbers.length) return [say(`Is this about ${called(entry)}? Your message names ${numbered}.`, `E vorba de ${called(entry)}? Mesajul tău spune ${numbered}.`)];
     const said = kinds.filter((k) => isKind(entry, { name: k.name }));
     // The date in the message can be the one the entry has, as in "the concert on the 8th", or the new one.
     const isDated = isThen(entry) && !opOf(entry).fields.when?.some((s) => s.date === time.from);
@@ -482,9 +490,10 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
     const isMeant = (e) => (said.length ? said.some((k) => isKind(e, k)) && (!about.length || isAbout(e, about)) : e.kind === entry.kind && isAbout(e, subjects));
     const fits = (e) => isMeant(e) && (!isDated || isThen(e));
     const others = entries.filter((e) => !changed.includes(e) && !isOver(e) && fits(e));
-    if (others.length) return [`There is also ${others.slice(0, 3).map(called).join(', ')}. Did you mean ${called(entry)}?`];
+    const also = others.slice(0, 3).map(called).join(', ');
+    if (others.length) return [say(`There is also ${also}. Did you mean ${called(entry)}?`, `Mai există ${also}. Te referi la ${called(entry)}?`)];
     // A name that is not a usual word can stand in the message in the other language.
-    return isMentioned(entry) || !(isOther || wordsOf(entry.key.split('/').at(-1)).every(isUsual)) ? [] : [`Is this about ${called(entry)}? Your message does not name it.`];
+    return isMentioned(entry) || !(isOther || wordsOf(entry.key.split('/').at(-1)).every(isUsual)) ? [] : [say(`Is this about ${called(entry)}? Your message does not name it.`, `E vorba de ${called(entry)}? Mesajul tău nu îi spune numele.`)];
   })];
 }
 
@@ -496,12 +505,13 @@ export const isLikeStatement = (text) => /^\s*(?:add|update|move|fix|cancel|reti
 
 /**
  * Whether the admin wrote statements and not a sentence: the first line is a verb with one word after it, or a
- * verb line with fields under it. "cancel atlas/meeting" is a statement, "cancel the atlas meeting" is not.
+ * verb line with fields under it. "cancel atlas/meeting" is a statement, "cancel the atlas meeting" is not. The two
+ * verbs that need no field can also have a name as answers show it, "cancel Atlas: meeting".
  *
  * @param {string} text
  */
 export function isStatement(text) {
   const [first, ...rest] = text.trim().split(/\r\n?|\n/);
   const target = VERB_LINE.exec(first.trim())?.[1].trim();
-  return !!target && (!/\s/.test(target) || FIELD.test(rest.join('\n')));
+  return !!target && (!/\s/.test(target) || /^(?:cancel|retire)\s+\S+: \S+$/i.test(first.trim()) || FIELD.test(rest.join('\n')));
 }
