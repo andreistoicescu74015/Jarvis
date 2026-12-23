@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { requestIn } from '../src/kb/requests.js';
+import { isAgreement, isRefusal, requestIn } from '../src/kb/requests.js';
 
 const all = (kind, isAdmin, texts) => {
   for (const text of texts) assert.equal(requestIn(text, isAdmin), kind, text);
@@ -98,4 +98,14 @@ test('requestIn: a question is none of them', () => {
   ];
   all(undefined, true, asked);
   all(undefined, false, asked);
+});
+
+test('isRefusal, isAgreement: nothing but such phrases, and a long row of them is read at once', () => {
+  for (const text of ['drop it', 'Drop it, it is wrong!', 'renunță', 'lasă-o', 'nu e bine', 'nu, e greșit', 'cancel. stop']) assert.equal(isRefusal(text), true, text);
+  for (const text of ['', 'nu e azi', 'drop the room', 'no, at 10:00', 'greșit, e la 10']) assert.equal(isRefusal(text), false, text);
+  for (const text of ['așa e', 'Asa e, bine.', 'salvează', 'salveaz-o', 'save it, looks good', 'ok, do it']) assert.equal(isAgreement(text), true, text);
+  for (const text of ['', 'save it for Monday', 'bine, dar la 10', 'corect este 10:00']) assert.equal(isAgreement(text), false, text);
+  assert.equal(isRefusal(`drop${' it is wrong\tdrop'.repeat(4000)}x`), false);
+  assert.equal(isRefusal(`las${'-o\tlas'.repeat(4000)}x`), false);
+  assert.equal(isAgreement(`salveaz${'o\tsalveaz'.repeat(4000)}!x`), false);
 });

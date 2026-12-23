@@ -104,8 +104,16 @@ export function requestIn(text, isAdmin, { isTyped = false } = {}) {
 /** Whether a message begins the way a question does: "when is", "ce", "spune-mi". */
 export const isAsking = (text) => ASKS.test(fold(text).trim());
 
+/** Whether a text is made only of such phrases. Each is read once, from left to right, so a long text takes no longer. */
+const hasOnly = (phrase) => (text) => {
+  const said = fold(text).trim();
+  phrase.lastIndex = 0;
+  while (phrase.lastIndex < said.length) if (!phrase.test(said)) return false;
+  return said !== '';
+};
+
 /** "Cancel", "renunță", "e greșit": what was shown is not wanted, and nothing says what is wrong with it. */
-export const isRefusal = (text) => /^(?:(?:nu|no|nope|cancel|stop|drop(?: it)?|forget (?:about )?it|never ?mind|anuleaz\w*(?:-o)?|renunt\w*|las-?a?(?:-?o)?|nu (?:e|este) (?:bine|ok|corect\w*|bun\w*|asa)|(?:(?:e|este|it(?: i|.)s|that(?: i|.)s|is) )?(?:gresit\w*|wrong|incorrect|not (?:ok|good|right|correct)))(?:[\s,.!]+|$))+$/.test(fold(text).trim());
+export const isRefusal = hasOnly(/(?:nu (?:e|este) (?:bine|ok|corect\w*|bun\w*|asa)|nu|no|nope|cancel|stop|drop(?: it)?|forget (?:about )?it|never ?mind|anuleaz\w*(?:-o)?|renunt\w*|las-?a?(?:-?o)?|(?:(?:e|este|it(?: i|.)s|that(?: i|.)s|is) )?(?:gresit\w*|wrong|incorrect|not (?:ok|good|right|correct)))(?:[\s,.!]+|$)/y);
 
 /** "Așa e", "corect", "save it": what was shown is right, without the word that saves it. */
-export const isAgreement = (text) => /^(?:(?:asa (?:e|este)|(?:(?:e|este|it(?: i|.)s|that(?: i|.)s|looks?|all) )?(?:bine|ok|okay|corect\w*|bun\w*|exact|perfect|right|correct|good|fine)|confirm\w*|save(?: (?:it|this|that))?|salveaz\w*(?: asta|-?o)?|go ahead|do it)(?:[\s,.!]+|$))+$/.test(fold(text).trim());
+export const isAgreement = hasOnly(/(?:asa (?:e|este)|(?:(?:e|este|is|it(?: i|.)s|that(?: i|.)s|looks?|all) )?(?:bine|ok|okay|corect\w*|bun\w*|exact|perfect|right|correct|good|fine)|confirm\w*|save(?: (?:it|this|that))?|salveaz\w*(?: asta|-?o)?|go ahead|do it)(?:[\s,.!]+|$)/y);
