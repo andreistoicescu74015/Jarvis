@@ -13,6 +13,7 @@ test('requestIn: a reminder', () => {
     'send me a message before the exam', 'let me know if I have an exam tomorrow', 'trimite-mi un mesaj înainte de examen', 'dă-mi mesaj cu o zi înainte', 'să-mi dai notificare înainte de examen',
     'poți să îmi dai un mesaj pe 24 ianuarie?', 'pune-mi o alarmă pentru examen', "don't let me forget the exam", 'să nu mă lași să uit de examen',
   ]);
+  all(undefined, false, ['trebuie să mă programez cu o zi înainte la secretariat?', 'să mă prezint cu 15 minute înainte de examen?']);
 });
 
 test('requestIn: to hear about a change when it comes', () => {
@@ -20,7 +21,7 @@ test('requestIn: to hear about a change when it comes', () => {
     'tell me when the exam date changes', 'notify me when it moves', 'let me know if it moves', 'notify me when the date is confirmed', 'text me if there is anything new',
     'să mă anunți când se schimbă', 'anunță-mă dacă se mută examenul', 'poți să-mi dai un semn când se schimbă?', 'spune-mi când se confirmă data', 'zi-mi dacă apare ceva nou',
   ]);
-  all(undefined, false, ['tell me when the exam is', 'spune-mi când s-a mutat ședința', 'spune-mi dacă examenul e luni']);
+  for (const isAdmin of [false, true]) all(undefined, isAdmin, ['tell me when the exam is', 'spune-mi când s-a mutat ședința', 'spune-mi dacă examenul e luni', 'show me what is cancelled']);
 });
 
 test('requestIn: to tell others', () => {
@@ -45,20 +46,28 @@ test('requestIn: a change without the word save, from anybody', () => {
   all(undefined, false, ['is it correct that the exam is on Monday?']);
 });
 
-test('requestIn: what only an admin tells is a question for everybody else', () => {
+test('requestIn: what an admin tells is a change, and from anybody else a doubt about what is saved', () => {
   const told = ['examenul se mută pe 12 ianuarie', 'ședința s-a mutat în sala 7', 'the meeting is now in Room 2', 'the exam moves to Friday', 'nu mai avem curs vineri', 'laboratorul nu se mai ține'];
   all('change', true, told);
-  all(undefined, false, told);
+  all('doubt', false, told);
+  all('doubt', false, ['sala nu e 310', 'the exam is not in Room 2', "it isn't on Friday", 'profesorul nu mai e acolo']);
+  all(undefined, false, ['nu e examenul luni?', 'is the exam not in Room 2?', 'de ce nu e examenul luni', 'which exams are not confirmed', 'ce nu e confirmat']);
 });
 
 test('requestIn: how something is changed', () => {
-  all('how', true, ['cum salvez ceva?', 'cum adaug un examen', 'how do I change the room?', 'how can I cancel something', 'și cum corectez data?']);
+  all('add', true, ['cum salvez ceva?', 'cum adaug un examen']);
+  all('how', true, ['how do I change the room?', 'how can I cancel something', 'și cum corectez data?']);
   all(undefined, true, ['cum ajung la bibliotecă?', 'how long is the exam?', 'how many points is the project?']);
 });
 
 test('requestIn: who can change something', () => {
-  all('who', false, ['cine e adminul?', 'cine sunt adminii', 'who is the admin?', 'cui îi scriu ca să modific?', 'who can change this?', 'admin', 'admini?', 'cine a salvat asta?', 'how can I contact an admin?', 'contact', 'who is the owner?', 'cine e responsabil?', 'who can I ask?', 'pe cine întreb?', 'make Ana an admin', 'cum fac pe cineva admin?', 'fă-o admin pe Ana', 'adaug-o pe Ana ca admin', 'how do I become an admin?', 'cum pot să fiu admin?']);
+  all('who', false, ['cine e adminul?', 'cine sunt adminii', 'who is the admin?', 'cui îi scriu ca să modific?', 'who can change this?', 'admin', 'admini?', 'cine a salvat asta?', 'how can I contact an admin?', 'contact', 'who is the owner?', 'cine e responsabil?', 'who can I ask?', 'pe cine întreb?', 'who do I write to if it is wrong? an admin?']);
   all('change', true, ['add the admin meeting on Friday', 'mută ședința cu adminii pe vineri']);
+});
+
+test('requestIn: how somebody becomes an admin', () => {
+  all('role', true, ['make Ana an admin', 'cum fac pe cineva admin?', 'fă-o admin pe Ana', 'adaug-o pe Ana ca admin', 'how do I become an admin?', 'cum pot să fiu admin?', 'add admin +40 712 345 678', 'remove Dana as admin', 'scoate-l pe Dan de la admin']);
+  for (const text of ['who is the admin?', 'admin', 'add the admin meeting on Friday', 'when does the admin come?']) assert.notEqual(requestIn(text, true), 'role', text);
 });
 
 test('requestIn: who sees what is asked', () => {
@@ -84,6 +93,7 @@ test('requestIn: a question is none of them', () => {
     'noul birou', 'schimbarea sălii', 'unde se schimbă buletinele?', 'mutarea', 'ce notă am la proiect?', 'nota la fizică', 'note de curs', 'unde se anunță rezultatele?', 'amintiri', 'și când e?',
     'cine e profesorul de chimie?', 'who teaches physics?', 'who is responsible for the budget?', 'send me the link', 'let me know when the exam is', 'contact for the visa', 'deadlines', 'atlas', '',
     'when does the group get the results?', 'when are they told the results?', 'tell me about the group project', 'unde se anunță rezultatele grupului?', 'spune-mi programul tuturor grupelor', 'scrie la fizică pentru grupul 101?',
+    'ce zi are grupa 101 laborator?', 'do students get a certificate?', 'what do the students write at the exam?', 'did the students pass?', 'everybody in Room 2?',
     'when is the English course?', 'când e cursul de engleză?', 'engleză', 'which exam is in English?', 'e examenul în engleză?', 'english exam',
   ];
   all(undefined, true, asked);

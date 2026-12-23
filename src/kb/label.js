@@ -173,6 +173,7 @@ winter | iarna
 christmas | craciun
 session | sesiune
 result | rezultat
+retake resit | restanta reexaminare
 fee tax | taxa
 attendance | prezenta
 rule regulation | regula regulament
@@ -187,6 +188,7 @@ export const USUAL_NAMES = new Set([...KINDS, ...OTHER_WORDS].flatMap(({ en, ro 
 const SPELLED = {
   sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', factura: 'factură', pregatire: 'pregătire', informatii: 'informații',
   adeverinta: 'adeverință', bursa: 'bursă', tema: 'temă', vacanta: 'vacanță', conferinta: 'conferință', vizita: 'vizită', parola: 'parolă',
+  tabara: 'tabără', inspectie: 'inspecție',
 };
 
 /** A key segment as it is read: 'sedinta-noua' is 'ședință noua'. */
@@ -211,8 +213,8 @@ export function labelFor(key, { typed = key, parent } = {}) {
 
 // Short words that could also be the name of a subject: "LA" and "IT" may be one, "la" and "it" are not.
 const EVERYDAY = new Set(
-  ('a ai al am ar are as au ca ce cea cei cel cele cu da de din do eu fi ia il in is la le lor ma mai mea mi ne ni nu o or ori pe pt sa sau se si ta te ti tu un va vi vom ' +
-    'an at be by if it me my no of on so to up us we').split(' '),
+  ('a ai al am ar are as au ca cat ce cea cei cel cele cine cu cum da dar de din do ea ei el era eu fi ia iar il in is la le lor lui ma mai mea mi ne ni noi nu o or ori pe pt sa sau se si ta te ti tot tu un va vi voi vom ' +
+    'all an and any at be but by can did does for get go had has have he her his how if it its me my no not now of off on our out she so the they this to up us was we were what when who why will you your').split(' '),
 );
 
 /**

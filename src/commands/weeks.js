@@ -1,6 +1,6 @@
 import { b, code, esc } from '../core/format.js';
 import { buildWeeks, weekdayOf } from '../kb/calendar.js';
-import { previewText, rangeText, slotText } from '../kb/present.js';
+import { previewText, rangeText, sentence, slotText } from '../kb/present.js';
 import { problemsText } from '../kb/problems.js';
 import { parseDate } from '../kb/when.js';
 
@@ -42,19 +42,23 @@ function readWeeks(args, today) {
 /** @type {import('../core/registry.js').Command} */
 export default {
   name: 'weeks',
-  summary: ['Number the weeks, or show their dates.', 'Numerotează săptămânile sau arată-le datele.'],
+  summary: ['Number the weeks, or show their dates.', 'Numerotează săptămânile sau arată datele fiecăreia.'],
   details: [
     'For schools and teams that count their weeks. With numbers, everybody can ask about "week 7", and you can save something for it.\n' +
       `${EXAMPLE} numbers them: the first Monday, how many weeks, and the breaks. A week that is free from Monday to Friday gets no number.\n` +
       `${code('jarvis weeks')} alone shows the dates of each week.`,
     'Pentru școli și echipe care își numără săptămânile. Cu numere, oricine poate întreba de "săptămâna 7" și poți salva ceva pentru ea.\n' +
       `${EXAMPLE} le numerotează: prima zi de luni, câte săptămâni și pauzele. O săptămână liberă de luni până vineri nu primește număr.\n` +
-      `Doar ${code('jarvis weeks')} arată datele fiecărei săptămâni.`,
+      `${code('jarvis weeks')}, fără nimic după, arată datele fiecărei săptămâni.`,
   ],
   scope: { admin: true },
   requires: ['kb'],
   takes: (args) => !args.length || /^\d/.test(args[0]),
+  meant: /^(?:saptaman(?:i|ile)|numeroteaza saptamanile|number the weeks|numerotarea saptamanilor)$/,
   run: ({ args, rest, say, kb: { editor, cal, labelOf } }) => {
+    // One number asks for the dates of that week.
+    const one = args.length === 1 && cal().weeks.find((w) => String(w.n) === args[0]);
+    if (one) return sentence(slotText({ type: 'week', weekFrom: one.n, weekTo: one.n }, cal()));
     if (args.length) {
       const read = readWeeks(args, cal().today);
       if (Array.isArray(read)) return `${say(...read)} ${say('Example:', 'Exemplu:')} ${EXAMPLE}.`;

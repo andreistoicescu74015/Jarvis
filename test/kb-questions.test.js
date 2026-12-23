@@ -108,9 +108,9 @@ function setup({ weeks = true, text = BASE } = {}) {
   const keys = (question, today = TODAY) => {
     const out = answer(question, kb, { today });
     if (out === undefined) return '?';
-    const says = /^(?:Nu am (?:nimic|niciun nume|niciun loc) salvat|(?:Nothing|No place) is saved)/.test(out) ? '! ' : '';
+    const says = /^(?:Nu am nimic salvat|Nothing is saved|The [^.\n]+ (?:is|are) not saved\.|[^.\n]+ nu (?:e salvat[ăa]?|sunt salvate)\.)/.test(out) ? '! ' : '';
     const byTitle = new Map(kb.heads().map((e) => [toPlain(kb.node(e.key).label), e.key]));
-    const found = toPlain(out).split('\n').map((line) => byTitle.get(line.replace(/ (?:- (?:ANULAT|CANCELLED)|\((?:a trecut|past)\))$/, ''))).filter(Boolean);
+    const found = toPlain(out).split('\n').map((line) => byTitle.get(line.replace(/ (?:- (?:ANULAT|CANCELLED|NECONFIRMAT|NOT CONFIRMED)|\((?:a trecut|past)\))$/, ''))).filter(Boolean);
     return (says + found.join(', ')).trim();
   };
   return { kb, keys, ask: (q, today = TODAY) => toPlain(answer(q, kb, { today }) ?? '?') };
@@ -133,6 +133,13 @@ test('questions: a thing means the same in both languages', () => {
     'when is the secretary there?': 'secretariat/program',
     'care e programul la secretară?': 'secretariat/program',
   });
+});
+
+test('questions: the hours of something that is not saved are not those of something else', () => {
+  const { keys, ask } = setup();
+  assert.match(ask('care e programul cantinei?'), /^Nu am nimic salvat despre "cantinei"\. Ce știu despre program:\n/); // in quotes, because no form of the word is right in every sentence
+  for (const q of ['what are the opening hours of the canteen?', 'what is the schedule of the canteen?', 'care e programul cantinei?', 'ore de program la cantină']) assert.match(keys(q), /^! .*secretariat\/program/, q);
+  for (const q of ['what are the opening hours of the secretariat?', 'what is the schedule of the secretariat?', 'care e programul secretariatului?']) assert.equal(keys(q), 'secretariat/program', q);
 });
 
 test('questions: what is to be handed in is asked for in many words', () => {
@@ -245,12 +252,13 @@ test('questions: which week it is now, when the weeks are numbered', () => {
   for (const question of ['în ce săptămână suntem?', 'in ce saptamana suntem acum', 'ce săptămână e?', 'ce saptamana e acum', 'ce săptămână este azi?', 'a câta săptămână e?', 'in a cata saptamana suntem', 'ce săptămână avem?', 'stie cineva in ce sapt. suntem?', 'nu stiu ce săpt. e']) {
     assert.equal(ask(question, '2027-01-24'), 'Este săptămâna 14 (18-24 ianuarie).', question); // a Sunday
   }
-  assert.equal(ask('what week is it?', '2027-01-03'), 'This week has no number. Next is week 12 (4-10 January).'); // in the break
+  assert.equal(ask('what week is it?', '2027-01-03'), 'This week is a break and has no number. Next is week 12 (4-10 January).');
+  assert.equal(ask('ce saptamana e?', '2027-01-03'), 'Săptămâna aceasta e pauză și nu are număr. Urmează săptămâna 12 (4-10 ianuarie).');
   assert.equal(ask('ce saptamana e?', '2026-10-01'), 'Săptămâna aceasta nu are număr. Urmează săptămâna 1 (5-11 octombrie).');
   assert.equal(ask('what week is it?', '2027-01-25'), 'This week has no number.');
   assert.equal(ask('ce saptamana e?', '2027-01-25'), 'Săptămâna aceasta nu are număr.');
   check(keys, {
-    'in ce saptamana e examenul?': 'algebra/examen, fizica/examen', // about the thing
+    'in ce saptamana e examenul?': 'algebra/examen, fizica/examen', // about the thing, with the number of its week if it has one
     'what week is the algebra exam?': 'algebra/examen',
     'in ce saptamana e?': '?', // which may be asked after an answer about the exam
     'what week are we off?': '?',
@@ -259,6 +267,10 @@ test('questions: which week it is now, when the weeks are numbered', () => {
     'what is on this week': '!',
     'ce e saptamana asta': '!',
   });
+  const numbered = setup({ text: 'add atlas/exam\nwhen: 19.01 09:00\nwhen: 25.01' });
+  assert.match(numbered.ask('what week is the atlas exam?'), /^Atlas: exam\nWhen:\n- Tuesday, 19 January 2027, 09:00 \(week 14\)\n- Monday, 25 January 2027\n/);
+  assert.match(numbered.ask('în ce săptămână e examenul la atlas?'), /\n- marți, 19 ianuarie 2027, ora 09:00 \(săptămâna 14\)\n/);
+  assert.doesNotMatch(numbered.ask('when is the atlas exam?'), /week/);
   const two = 'It is week 14 (18-24 January).\n\nAlgebra: examen\nWhen: Monday, 25 January, 09:00\n';
   for (const question of ['what week is it? when is the algebra exam?', 'what week is it and when is the algebra exam?']) assert.ok(ask(question, '2027-01-18').startsWith(two), question);
   const unnumbered = setup({ weeks: false, text: 'add botez\ntext: Programare cu doua saptamani inainte.' });
@@ -282,12 +294,12 @@ test('questions: a day that has nothing does not hide what is known about the su
     'sedinta vineri': '!',
   });
   // A thing of every week says when it is again, because the day that was asked about is not one of its days.
-  assert.match(ask('do I have the programming lab this friday?'), /^Nothing is saved about Programare for 25 December\. .+ What I know about Programare:\n\nProgramare: laborator\nWhen: every Thursday, 12:00-14:00 \(group 101\), next on 7 January 2027; every Friday, 12:00-14:00 \(group 102\), next on 8 January 2027\n/);
+  assert.match(ask('do I have the programming lab this friday?'), /^Nothing is saved about Programare for 25 December\. .+ What I know about Programare:\n\nProgramare: laborator\nWhen:\n- every Thursday, 12:00-14:00 \(group 101\), next on 7 January 2027\n- every Friday, 12:00-14:00 \(group 102\), next on 8 January 2027\n/);
   assert.match(ask('is the atlas meeting on friday'), /^Nothing is saved about Atlas for 25 December\. There is a break, 21 December - 3 January 2027\. What I know about Atlas:/);
   // What else there is on that day is not denied.
   assert.equal(ask('what deadlines are there on monday?'), 'Nothing is saved about deadlines for 21 December.');
   assert.equal(ask('ne vedem miercuri?'), 'Nu am nimic salvat despre ședință pentru 23 decembrie. Este pauză, 21 decembrie - 3 ianuarie 2027.');
-  assert.equal(ask('ce e in sala 310 luni?'), 'Nu am nimic salvat despre sala 310 pentru 21 decembrie. Este pauză, 21 decembrie - 3 ianuarie 2027.');
+  assert.equal(ask('ce e in sala 310 luni?'), 'Nu am nimic salvat despre Sala 310 pentru 21 decembrie. Este pauză, 21 decembrie - 3 ianuarie 2027.');
   // The word that says what a longer name is about is enough.
   const long = setup({ text: 'add taxa scolarizare\nkind: deadline\nwhen: 15.01\n\nadd atlas/office rules\ntext: x\n\nadd algebra/curs\nwhen: every mon 08:00' });
   assert.match(long.ask('se plateste taxa saptamana asta?'), /^Nu am nimic salvat despre Taxa scolarizare pentru 19-20 decembrie\. Ce știu despre Taxa scolarizare:\n/);
@@ -337,6 +349,65 @@ test('questions: short names count only in capitals, also as the first word', ()
   check(setup().keys, { LA: 'la/workshop', 'IT support': 'it/support', 'workshop in LA': 'la/workshop', 'when is it': '?', 'merg la munte': '?' });
 });
 
+test('questions: a name that is also a small word is found in capitals, and in no other question', () => {
+  const { keys } = setup({ text: 'add IT\ntext: The helpdesk is in Room 3.\n\nadd LA\nwhen: 22.12 10:00\n\nadd WHO/visit\nwhen: 21.12 12:00\n\nadd atlas/meeting\nwhen: 21.12 09:00\nwhere: Room 2\n\nadd atlas/IT\ntext: Ask Ana.' });
+  check(keys, {
+    'where is it?': '?',
+    'when is the atlas meeting and where is it?': 'atlas/meeting',
+    'ce e la Atlas?': 'atlas/meeting, atlas/it',
+    'who is at the atlas meeting?': '! atlas/meeting',
+    'what is IT?': 'it, atlas/it',
+    'când e LA?': 'la',
+    'when is the visit?': 'who/visit',
+    'atlas IT': 'atlas/it',
+  });
+});
+
+test('questions: the time of one thing is not given for that of another, which is asked for by its name', () => {
+  const { keys, ask } = setup({ text: 'add Fizică/examen\nwhen: 25.01 09:00\nwhere: Sala 310\n\nadd Algebră/examen\nwhen: 28.01 09:00\ntext: Restanța e pe 12 februarie. Intrarea e prin curte.\n\nadd Atlas/meeting\nwhen: 11.01 10:00\nwhere: Room 2\n\nadd Burse/cereri\nkind: deadline\nwhen: 15.01 12:00' });
+  check(keys, {
+    'when is the retake of the physics exam?': '! fizica/examen',
+    'când e restanța la fizică?': '! fizica/examen',
+    'cand sunt rezultatele de la fizica': '! fizica/examen',
+    'where is the entrance for the physics exam?': '! fizica/examen',
+    "when's the bus for the meeting?": '! atlas/meeting',
+    // Its own text has it, or the word asks for the time or the place itself.
+    'când e restanța la algebră?': 'algebra/examen',
+    'unde e intrarea la examenul de algebră?': 'algebra/examen',
+    'where is the location of the meeting?': 'atlas/meeting',
+    'unde e locul pentru ședință?': 'atlas/meeting',
+    'când e depunerea la burse?': 'burse/cereri',
+    'când e înscrierea la fizică?': '! fizica/examen',
+    'when is the beginning of the physics exam?': 'fizica/examen',
+    'când e gata la fizică?': 'fizica/examen',
+    'când e mutată la fizică?': 'fizica/examen',
+    'când e limita la burse?': 'burse/cereri',
+    'what is the status of the physics exam?': 'fizica/examen',
+    'unde e linkul pentru ședință?': '! atlas/meeting', // it has none
+  });
+  assert.match(ask('when is the retake of the physics exam?'), /^Nothing is saved about "retake"\. What I know about Fizică:\n\nFizică: examen\nWhen: /);
+});
+
+test('questions: what an entry shows, or says in words, is not said to be missing', () => {
+  const { keys } = setup({ text: `add Istorie/examen\nwhen: 25.01-29.01\ntext: x\n\nadd Chimie/examen\nwhen: week 14\ntext: Grupa 101 marți la 9, grupa 102 joi la 11.\n\nadd Trip\nwhen: 15.01\ntext: We leave at noon.\n
+add Sondaj/formular\nurl: Sondaj = https://example.org/s\nnote: Se închide pe 10 ianuarie.\n\nadd Abonament\nurl: https://example.org/c\nuntil: 10.01\n\nadd Istorie/proiect\nkind: deadline\nwhen: 20.01\nnote: Valorează 30 de puncte.\n\nadd Fizică/examen\nwhen: 21.01 09:00\nwhere: Sala 1\n\nadd Fizică/restanță\nwhen: 10.02 09:00\nwhere: Sala 12` });
+  check(keys, {
+    'în ce zi e examenul la chimie?': 'chimie/examen',
+    'what time is the trip?': 'trip',
+    'what day is the trip?': 'trip',
+    'unde e linkul pentru sondaj?': 'sondaj/formular',
+    'where is the link for the sondaj form?': 'sondaj/formular',
+    'când se termină abonamentul?': 'abonament',
+    'câte puncte are proiectul la istorie?': 'istorie/proiect',
+    'what times are the physics exams?': 'fizica/examen',
+    'when is the physics retake?': 'fizica/restanta',
+    'when is the retake of the physics exam?': 'fizica/examen, fizica/restanta',
+    // And this is still missing.
+    'what time is the history exam?': '! istorie/examen',
+    'câte puncte are examenul la fizică?': '! fizica/examen',
+  });
+});
+
 test('questions: an unknown subject is said to be unknown before its kind is listed', () => {
   const { keys, ask } = setup();
   check(keys, {
@@ -350,14 +421,14 @@ test('questions: an unknown subject is said to be unknown before its kind is lis
     'cand e examenul programat': 'algebra/examen, fizica/examen',
     'cand e examenul algebra': 'algebra/examen',
   });
-  assert.match(ask('cand e examenul la chimie'), /^Nu am nimic salvat despre chimie\. Ce știu despre examen:/);
+  assert.match(ask('cand e examenul la chimie'), /^Nu am nimic salvat despre "chimie"\. Ce știu despre examen:/);
   assert.equal(ask('when is the review'), 'Nothing is saved about review.');
   assert.equal(ask('trainingul e si vinerea asta?'), 'Nu am nimic salvat despre training pentru 25 decembrie. Este pauză, 21 decembrie - 3 ianuarie 2027.');
 });
 
 test('questions: a thing that is not saved gets no list of what else a day has', () => {
   const { keys, ask } = setup();
-  // The word is a usual one, or stands after "at", "about" or the like. It is said as it was typed.
+  // The word is a usual one, or stands after "at", "about" or the like. It is said as it was typed, in quotes.
   for (const [question, word] of Object.entries({
     'is the canteen open tomorrow?': 'canteen',
     'What about the Canteen on 25 January?': 'Canteen',
@@ -367,7 +438,7 @@ test('questions: a thing that is not saved gets no list of what else a day has',
     'what is on in room 7 on 25 January?': 'room 7',
     'what is on at the canteen on 25 January, do you know?': 'canteen',
     canteen: 'canteen',
-  })) assert.equal(ask(question), `Nothing is saved about ${word}.`, question);
+  })) assert.equal(ask(question), `Nothing is saved about "${word}".`, question);
   for (const [question, word] of Object.entries({
     'e deschisă cantina mâine?': 'cantina',
     'ce e la cantină pe 25 ianuarie?': 'cantină',
@@ -378,8 +449,8 @@ test('questions: a thing that is not saved gets no list of what else a day has',
     'La cantina mare, ce e pe 25 ianuarie?': 'cantina',
     'cantina, când e deschisă pe 25 ianuarie?': 'cantina',
     'Cantina?': 'Cantina',
-  })) assert.equal(ask(question), `Nu am nimic salvat despre ${word}.`, question);
-  assert.equal(ask(`ce e la ${'x'.repeat(30)} pe 25 ianuarie?`), `Nu am nimic salvat despre ${'x'.repeat(30)}.`);
+  })) assert.equal(ask(question), `Nu am nimic salvat despre "${word}".`, question);
+  assert.equal(ask(`ce e la ${'x'.repeat(30)} pe 25 ianuarie?`), `Nu am nimic salvat despre "${'x'.repeat(30)}".`);
   check(keys, {
     [`ce e la ${'x'.repeat(31)} pe 25 ianuarie?`]: '?', // too long to be said back
     'is the canteen open?': '?', // no day
@@ -409,7 +480,7 @@ test('questions: a question about a day keeps its answer, whatever other words i
     'scuze pentru deranj, ce avem pe 25 ianuarie?': 'algebra/examen',
     'Sorry for the late question, what is on on 25 January?': 'algebra/examen',
   });
-  assert.match(setup().ask('când e examenul la fizică și ce e la cantină pe 25 ianuarie?'), /\n\nNu am nimic salvat despre cantină\.$/);
+  assert.match(setup().ask('când e examenul la fizică și ce e la cantină pe 25 ianuarie?'), /\n\nNu am nimic salvat despre "cantină"\.$/);
 });
 
 test('questions: a word that is only in the text of something does not hide what a day has', () => {
@@ -422,7 +493,7 @@ test('questions: a word that is only in the text of something does not hide what
     'ce avem la birou pe 21 decembrie?': 'atlas/meeting', // and not only at the new one
   });
   // From a name or a place it is what the question is about.
-  assert.equal(ask('what is on in Nord on 8 January?'), 'Nothing is saved about Nord for 8 January 2027.');
+  assert.equal(ask('what is on in Nord on 8 January?'), 'Nothing is saved about "Nord" for 8 January 2027.');
 });
 
 test('questions: one word of many somewhere in a text is no answer', () => {
@@ -473,11 +544,11 @@ test('questions: the past stays out unless it is asked for, and today is not pas
   assert.match(ask('atlas meeting', '2026-12-22'), /past/);
   const lab = setup({ text: 'add chimie/laborator\nwhen: 14.12 10:00\nwhen: 11.01 10:00\nwhen: 25.01 10:00' }); // every two weeks
   for (const question of ['cand e urmatorul laborator de chimie?', 'am laborator la chimie maine?']) {
-    assert.match(lab.ask(question), /\nCând: luni, 11 ianuarie 2027, ora 10:00; luni, 25 ianuarie 2027, ora 10:00\n/, question);
+    assert.match(lab.ask(question), /\nCând:\n- luni, 11 ianuarie 2027, ora 10:00\n- luni, 25 ianuarie 2027, ora 10:00\n/, question);
   }
   assert.match(lab.ask('ce laborator a fost pe 14 decembrie?'), /\nCând: luni, 14 decembrie, ora 10:00\n/);
-  assert.match(lab.ask('when was the last laboratory?'), /\nWhen: Monday, 14 December, 10:00; Monday, 11 January 2027, 10:00; /);
-  assert.match(lab.ask('laborator chimie', '2027-01-26'), /\nCând: luni, 14 decembrie 2026, ora 10:00; luni, 11 ianuarie, ora 10:00; luni, 25 ianuarie, ora 10:00\n/);
+  assert.match(lab.ask('when was the last laboratory?'), /\nWhen:\n- Monday, 14 December, 10:00\n- Monday, 11 January 2027, 10:00\n- /);
+  assert.match(lab.ask('laborator chimie', '2027-01-26'), /\nCând:\n- luni, 14 decembrie 2026, ora 10:00\n- luni, 11 ianuarie, ora 10:00\n- luni, 25 ianuarie, ora 10:00\n/);
 });
 
 test('questions: last Thursday, last week and last month are behind today', () => {
@@ -721,7 +792,9 @@ test('questions: a place or a thing that is not saved is told before what is onl
   check(setup({ text: ['biblioteca', 'Conferința Sigma'].map((name) => `add ${name}/program\ntext: x`).join('\n\n') }).keys, { 'programul conferintei': 'conferinta-sigma/program' });
   check(setup({ text: 'add parcare\ntext: x\n\nadd tipografie/comanda\ntext: x' }).keys, { 'in order to get a parking card, where do I go?': 'parcare', 'where is the order': 'tipografie/comanda' });
   assert.equal(ask('ce e la concurs?'), 'Nu am nimic salvat despre concurs.');
-  assert.match(ask('programul la lab 3'), /^Nu am nimic salvat despre lab 3\. Ce știu despre program:/);
+  assert.match(ask('programul la lab 3'), /^Nu am nimic salvat despre Lab 3\. Ce știu despre program:/);
+  // A Romanian word that is like an English one is said as it was typed.
+  for (const [text, said] of [['când e lectura?', '"lectura"'], ['când e câmpul?', '"câmpul"'], ['când e training-ul?', 'training'], ['când e tabăra?', 'tabără'], ['when is the lecture?', 'lecture']]) assert.match(setup({ text: 'add parcare\ntext: x' }).ask(text), new RegExp(`(?:despre|about) ${said}\\.`), text);
 });
 
 test('questions: an entry whose name has that of another in it is found by its own', () => {
@@ -819,8 +892,8 @@ test('questions: what is told around a question is not asked', () => {
 test('questions: who and how much is said to be missing when an entry does not say it', () => {
   const { keys, ask } = setup({ text: OFFICE });
   check(keys, { 'cine tine examenul la chimie': '! chimie/examen', 'how much is the course of geography': '! geography/course', 'who takes the orders for the picnic': 'picnic' });
-  assert.equal(ask('cat costa cursul de geografie').split(' Ce ')[0], 'Nu am nimic salvat despre preț.');
-  assert.match(ask('cine tine examenul la chimie'), /^Nu am niciun nume salvat\. Ce știu despre Chimie:/);
+  assert.equal(ask('cat costa cursul de geografie').split(' Ce ')[0], 'Prețul nu e salvat.');
+  assert.match(ask('cine tine examenul la chimie'), /^Numele nu e salvat\. Ce știu despre Chimie:/);
 });
 
 test('questions: when a fee is due, or where the prices are, is no question about how much', () => {
@@ -835,13 +908,14 @@ test('questions: when a fee is due, or where the prices are, is no question abou
     'what is the fee deadline?': 'taxa-scolarizare',
     "what's the price list?": 'price-list',
   });
-  assert.match(ask('cat e taxa?'), /^Nu am nimic salvat despre preț\.\n\nTaxa scolarizare\n/);
+  assert.match(ask('cat e taxa?'), /^Prețul nu e salvat\.\n\nTaxa scolarizare\n/);
 });
 
 test('questions: a word that only looks like a price, and what one does to a thing, are not asked for', () => {
-  check(setup().keys, {
+  const { keys, ask } = setup();
+  assert.match(ask('ce costum trebuie la workshop'), /^Nu am nimic salvat despre "costum"\. Ce știu despre workshop:\n/);
+  check(keys, {
     'cat costa workshopul': '! la/workshop',
-    'ce costum trebuie la workshop': 'la/workshop',
     'cum ajung cu taxiul la workshop': 'la/workshop',
     'how pretty is the room of the workshop': 'la/workshop',
     'when can we visit the secretariat': 'secretariat/program',
@@ -880,7 +954,7 @@ test('questions: a time that has passed is shown when the question is about the 
   const { ask } = setup({ text: 'add chimie/laborator\nwhen: 14.12 10:00\nwhen: 11.01 10:00' });
   for (const question of ['when is the last chemistry lab?', 'was the chemistry lab moved?', 'did the chemistry lab move?']) assert.match(ask(question, '2026-12-22'), /\nWhen: Monday, 11 January 2027, 10:00\n/, question);
   for (const question of ['cand e ultimul laborator de chimie?', 'a fost mutat laboratorul de chimie?']) assert.match(ask(question, '2026-12-22'), /\nCând: luni, 11 ianuarie 2027, ora 10:00\n/, question);
-  assert.match(ask('cand am avut laborator la chimie?', '2026-12-22'), /\nCând: luni, 14 decembrie, ora 10:00; luni, 11 ianuarie 2027, ora 10:00\n/);
+  assert.match(ask('cand am avut laborator la chimie?', '2026-12-22'), /\nCând:\n- luni, 14 decembrie, ora 10:00\n- luni, 11 ianuarie 2027, ora 10:00\n/);
 });
 
 test('questions: what is called just what is asked for is among those that are shown', () => {
@@ -934,7 +1008,7 @@ test('questions: a word that is in the text of what is found is not said to be m
     'cand e sedinta de proiect?': '! tineret/intalnire, sedinta',
     'cand e inscrierea la excursie?': 'inscriere-excursie', // both things are in its name
   });
-  assert.match(ask('care e regulamentul la piscina?'), /^Nu am nimic salvat despre piscina\. Ce știu despre regulament:/); // and "rules" is not named beside it
+  assert.match(ask('care e regulamentul la piscina?'), /^Nu am nimic salvat despre "piscina"\. Ce știu despre regulament:/); // and "rules" is not named beside it
 });
 
 test('questions: a word for a moment of the day is looked up when the question asks when', () => {

@@ -1,4 +1,4 @@
-import { b, bullet, code, esc, i, page } from '../core/format.js';
+import { b, bullet, code, esc, i, mono, page } from '../core/format.js';
 import { nextWeekly } from './answer.js';
 import { addDays, dayOf, weekDates, weekdayOf } from './calendar.js';
 import { kindOf } from './edit.js';
@@ -37,8 +37,10 @@ export const moreText = (n, lang) => i(sayIn(lang)(`and ${n} more`, `și încă 
 /** The lines after the first one are indented, so that they stay under it. */
 const indented = (text) => text.replaceAll('\n', '\n   ');
 
-const ended = (text) => (text.endsWith('.') ? text : `${text}.`);
-const sentence = (text) => ended(`${text.charAt(0).toUpperCase()}${text.slice(1)}`);
+const ended = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
+/** Several things about one entry, each as a sentence but the last, which the caller ends. */
+const inOne = (parts) => parts.map((part, n) => (n < parts.length - 1 ? ended(part) : part)).join(' ');
+export const sentence = (text) => ended(`${text.charAt(0).toUpperCase()}${text.slice(1)}`);
 
 /** '2026-11-19' as '19 November', with the year only when it is not the current one. */
 export function dayText(date, { today, lang = 'en' }) {
@@ -63,7 +65,7 @@ export function rangeText(from, to, cal) {
 export function slotText(slot, cal) {
   const w = WORDS[cal.lang ?? 'en'];
   const one = (names, many, what) => `${names[many ? 1 : 0]} ${what}`;
-  const hours = !slot.start ? '' : slot.end ? `, ${slot.start}-${slot.end}` : `${w.hour}${slot.start}`;
+  const hours = !slot.start ? '' : slot.end ? `, ${slot.start}-${slot.end}` : `${w.at}${slot.start}`;
   let text;
   if (slot.dateTo) text = `${rangeText(slot.date, slot.dateTo, cal)}${hours}`;
   else if (slot.type === 'at') text = `${w.days[weekdayOf(slot.date) - 1]}, ${dayText(slot.date, cal)}${hours}`;
@@ -115,9 +117,9 @@ function typedText(field, value) {
 /** The kind an entry has when nobody says one. */
 const usualKind = (entry) => kindOf({ ...entry, kind: undefined });
 
-/** Whether a reader knows a field without being told: "Due" says that it is a deadline. */
+/** Whether a reader knows a field without being told: "Due" says that it is a deadline. What is cancelled needs no state. */
 const goesWithoutSaying = (field, e) =>
-  (field === 'certainty' && e.certainty === 'confirmed') || (field === 'kind' && (e.kind === usualKind(e) || (e.kind === 'deadline' && !!e.when)));
+  (field === 'certainty' && (e.certainty === 'confirmed' || e.status === 'cancelled')) || (field === 'kind' && (e.kind === usualKind(e) || (e.kind === 'deadline' && !!e.when)));
 
 /** A text on one line, only as long as it takes to recognize it. */
 const inShort = (text) => esc(excerpt(text.replace(/\s+/g, ' '), 0, SHORT));
@@ -136,22 +138,22 @@ export const CHANGES = {
   fix: { title: ['Correction', 'Corectare'], done: ['corrected', 'corectare'], did: ['I corrected', 'am corectat'] },
   cancel: { title: ['Cancel', 'Anulare'], done: ['cancelled', 'anulare'], did: ['I cancelled', 'am anulat'] },
   retire: { title: ['Remove from the answers', 'Scoatere din răspunsuri'], done: ['removed from the answers', 'scoatere din răspunsuri'] },
-  undo: { title: ['Taken back', 'Retragere'], done: ['taken back', 'retragere'] },
+  undo: { title: ['Taken back', 'Salvare retrasă'], done: ['taken back', 'salvare retrasă'] },
 };
 
 // What a change does to an entry besides its fields, by the status it had and the one it gets. A new time puts back
 // what was cancelled; the rest is done by an undo.
 const STATUS = {
-  'cancelled cancelled': ['it stays marked as cancelled', 'rămâne cu mențiunea că e anulat'],
-  'cancelled active': ['it is no longer marked as cancelled', 'nu mai are mențiunea că e anulat'],
-  'active cancelled': ['it is marked as cancelled again', 'are din nou mențiunea că e anulat'],
-  'active retired': ['it is gone, because it was new', 'a dispărut, pentru că era nou'],
+  'cancelled cancelled': ['it stays marked as cancelled', 'rămâne cu mențiunea ANULAT'],
+  'cancelled active': ['it is no longer marked as cancelled', 'nu mai are mențiunea ANULAT'],
+  'active cancelled': ['it is marked as cancelled again', 'are din nou mențiunea ANULAT'],
+  'active retired': ['it is gone, because it was new', 'a dispărut, pentru că era ceva nou'],
   'retired active': ['it is back in the answers', 'apare din nou în răspunsuri'],
-  'retired cancelled': ['it is back in the answers, marked as cancelled', 'apare din nou în răspunsuri, cu mențiunea că e anulat'],
+  'retired cancelled': ['it is back in the answers, marked as cancelled', 'apare din nou în răspunsuri, cu mențiunea ANULAT'],
 };
 
 /** The numbered weeks in one line. */
-function calendarText({ weeks, breaks }, cal) {
+export function calendarText({ weeks, breaks }, cal) {
   const say = sayIn(cal.lang);
   if (!weeks.length) return say('not numbered', 'fără numere');
   const last = weeks.at(-1);
@@ -179,19 +181,62 @@ function nextDay({ when, until }, { now, weeks, breaks }) {
   return days.filter((day) => day >= now).sort()[0];
 }
 
+/** How to change one day of something that takes place more often, instead of all of it. */
+function oneDayText({ lineage }, day, note, cal) {
+  const say = sayIn(cal.lang);
+  if (cal.isDrafted) return say(`If you mean one day only, send ${code(`jarvis no, only on ${day}`)}.`, `Dacă e vorba de o singură zi, trimite ${code(`jarvis nu, doar pe ${day}`)}.`);
+  const update = code(`jarvis save update #${lineage}`);
+  return say(`To change one day only, send ${code('jarvis no')}, then ${update} and under it ${code(`note: ${note}`)}.`, `Ca să schimbi o singură zi, trimite ${code('jarvis nu')}, apoi ${update} și sub el ${code(`note: ${note}`)}.`);
+}
+
 /** What a preview adds under a change that takes something away: people cancel all of it when they mean one day. */
 function goingText({ verb, before }, cal) {
   const say = sayIn(cal.lang);
   if (verb === 'retire') return i(say('No answer shows it any more.', 'Nu mai apare în niciun răspuns.'));
   const isOften = before.status === 'active' && (before.when?.length > 1 || before.when?.[0].type === 'weekly');
   const next = isOften && nextDay(before, cal);
-  if (!next) return i(say('It stays in the answers, marked as cancelled.', 'Rămâne în răspunsuri, cu mențiunea că e anulat.'));
+  if (!next) return i(say('It stays in the answers, marked as cancelled.', 'Rămâne în răspunsuri, cu mențiunea ANULAT.'));
   const day = dayText(next, { ...cal, today: next });
-  const update = code(`jarvis save update #${before.lineage}`);
-  return say(
-    `This cancels all its times, for good. To leave out one day, send ${code('jarvis no')}, then ${update} and under it ${code(`note: not on ${day}`)}.`,
-    `Asta anulează toate zilele, definitiv. Ca să anulezi una singură, trimite ${code('jarvis nu')}, apoi ${update} și sub el ${code(`note: nu pe ${day}`)}.`,
-  );
+  return `${say('This cancels all its days, for good.', 'Asta anulează toate zilele, definitiv.')} ${oneDayText(before, day, say(`not on ${day}`, `nu pe ${day}`), cal)}`;
+}
+
+/** What a preview adds under a time that its author may not have meant so. @returns {string[]} */
+function timeRemarks({ verb, key, before, after, near, label }, cal, labelOf) {
+  const say = sayIn(cal.lang);
+  const out = [];
+  const isSame = JSON.stringify(before?.when) === JSON.stringify(after.when);
+  if (near) {
+    const inside = `add ${near}/${key.slice(near.length + 1)}`;
+    out.push(say(
+      `${esc(label)} is not under ${b(esc(labelOf(near)))}, which is there already. To put it there, begin with ${code(inside)}.`,
+      `${esc(label)} nu e la ${b(esc(labelOf(near)))}, care există deja. Ca să fie acolo, începe cu ${code(inside)}.`,
+    ));
+  }
+  if (!after.when || isSame) return out;
+  const [first] = after.when;
+  if (before?.when?.some((s) => s.type === 'weekly') && !after.when.some((s) => s.type === 'weekly') && first.date) {
+    const day = dayText(first.date, { ...cal, today: first.date });
+    const time = slotText({ ...first, groups: undefined }, { ...cal, today: first.date });
+    out.push(`${say('This takes the place of all its days.', 'Asta înlocuiește toate zilele.')} ${oneDayText(before, day, say(`this time on ${time}`, `de data asta ${time}`), cal)}`);
+  }
+  // A time for one group alone takes away those of the others.
+  const left = (before?.when ?? []).filter((s) => s.groups && after.when.every((t) => t.groups && !t.groups.some((g) => s.groups.includes(g))));
+  if (left.length) {
+    const lines = left.map((s) => code(`when: ${formatSlot(s)}`)).join(', ');
+    const groups = [...new Set(left.flatMap((s) => s.groups))];
+    const who = say(['Group', 'Groups'], ['Grupa', 'Grupele'])[groups.length > 1 ? 1 : 0];
+    out.push(say(
+      `${who} ${groups.join(', ')} ${groups.length > 1 ? 'have' : 'has'} no time any more. To keep the old one, write it too: ${lines}.`,
+      `${who} ${groups.join(', ')} ${groups.length > 1 ? 'rămân' : 'rămâne'} fără oră. Ca să o păstrezi pe cea veche, scrie-o și pe ea: ${lines}.`,
+    ));
+  }
+  if (cal.now && after.when.every((s) => s.type === 'at' && (s.dateTo ?? s.date) < cal.now)) {
+    const [year, month, day] = first.date.split('-');
+    out.push(say(`That day has passed. If you mean another year, write it too, such as ${code(`${day}.${month}.${Number(year) + 1}`)}.`, `Ziua aceea a trecut. Dacă te gândești la alt an, scrie-l și pe el, de exemplu ${code(`${day}.${month}.${Number(year) + 1}`)}.`));
+  }
+  const isDue = after.points !== undefined || after.when.some((s) => s.start === '23:59' || s.end === '23:59');
+  if (verb === 'add' && isDue && after.kind === 'event') out.push(say(`This is not among the deadlines. If it is one, add ${code('kind: deadline')}.`, `Asta nu apare la termene. Dacă e un termen, adaugă ${code('kind: deadline')}.`));
+  return out;
 }
 
 /**
@@ -224,16 +269,16 @@ function stepText(step, cal, labelOf) {
       let at = 0;
       while (at < old.length && old[at] === is[at]) at++;
       out.push(`${name}: ${short(is, at) || say('removed', 'se scoate')} ${was(short(old, at))}`);
-    } else if (is && (isWhole ? !goesWithoutSaying(f, after) : !old)) out.push(`${name}: ${short(is)}`);
+    } else if (is && (isWhole ? !goesWithoutSaying(f, { ...after, status }) : !old)) out.push(`${name}: ${short(is)}`);
   }
   const remark = (en, ro) => out.push(i(sentence(say(en, ro))));
   if (verb === 'add') {
     // A slip in the first part of the name would start a subject of its own.
-    for (const { key, label } of step.created) if (!key.includes('/')) remark(`${esc(label)} is a new name: nothing else is saved under it`, `${esc(label)} e un nume nou: încă nu e salvat nimic cu el`);
+    for (const { key, label } of step.near ? [] : step.created) if (!key.includes('/')) remark(`${esc(label)} is a new name: nothing else is saved under it`, `${esc(label)} e un nume nou: încă nu e salvat nimic cu el`);
     for (const e of step.similar) {
       const there = `${b(esc(labelOf(e.key)))} (#${e.lineage}): ${ended(gist(e, cal))}`;
       const [update, add] = [code(`update #${e.lineage}`), code('add')];
-      out.push(say(`There is already ${there} This would be one more. To change that one, start with ${update} instead of ${add}.`, `Există deja ${there} Acesta ar fi încă unul. Ca să schimbi ce există, începe cu ${update} în loc de ${add}.`));
+      out.push(say(`There is already ${there} This would be one more. To change that one, start with ${update} instead of ${add}.`, `Există deja ${there} Asta s-ar adăuga pe lângă ce există, cu același nume. Ca să schimbi ce există, începe cu ${update} în loc de ${add}.`));
     }
   } else if (verb === 'cancel' || verb === 'retire') {
     if (!cal.done) out.push(goingText(step, cal));
@@ -241,7 +286,9 @@ function stepText(step, cal, labelOf) {
     const state = STATUS[`${before.status} ${status}`];
     if (state) remark(...state);
     else if (out.length === 1) remark('nothing changes', 'nu se schimbă nimic');
+    if (!cal.done && before.note && after.note && before.note !== after.note) remark('the old note goes away. To keep it, write both in one', 'nota veche dispare. Ca să o păstrezi, scrie-le pe amândouă într-una singură');
   }
+  if (!cal.done && ['add', 'update', 'move', 'fix'].includes(verb)) out.push(...timeRemarks(step, cal, labelOf));
   return out.join('\n');
 }
 
@@ -257,6 +304,22 @@ export const changeText = (step, cal, labelOf) => indented(stepText(step, { ...w
 /** What Jarvis is not sure about, over what it would save. @param {string[]} doubts */
 export const doubtsText = (doubts, lang) => `${b(sayIn(lang)('Check this first:', 'Verifică întâi:'))}\n${bullet(doubts.map(esc))}`;
 
+/** Said when a new message takes the place of a change that waited. */
+export const droppedText = (lang) => i(sayIn(lang)('The change you had not confirmed is dropped.', 'Am renunțat la schimbarea pe care nu o confirmaseși.'));
+
+/** Statements that can be copied, corrected and sent. */
+export const toCorrect = (source, lang) => `${sayIn(lang)('To correct it, change what is wrong in these lines and send them:', 'Ca să corectezi, schimbă ce e greșit în rândurile acestea și trimite-le:')}\n${mono(copyable(`jarvis save\n${source}`))}`;
+
+/** Said when an admin writes something else while a change waits, or they would take it as saved. */
+export function waitingText({ steps, isDrafted }, { labelOf, lang }) {
+  const say = sayIn(lang);
+  const { key, label, verb } = steps[0];
+  const name = verb === 'weeks' ? '' : b(esc(label ?? labelOf(key)));
+  const what = steps.length > 1 ? say(`Your ${steps.length} changes are`, `Cele ${countRo(steps.length, 'schimbare', 'schimbări')} ale tale nu sunt`) : say(`Your change${name && ` to ${name}`} is`, `Schimbarea ta${name && ` la ${name}`} nu e`);
+  const no = isDrafted ? say(`${code('jarvis no')} and what is wrong`, `${code('jarvis nu')} și ce e greșit`) : say(code('jarvis no'), code('jarvis nu'));
+  return say(`${what} not saved yet: send ${code('jarvis yes')}, or ${no}.`, `${what} ${steps.length > 1 ? 'salvate' : 'salvată'} încă: trimite ${code('jarvis da')} sau ${no}.`);
+}
+
 /**
  * What will be saved, and how to save it.
  *
@@ -268,30 +331,30 @@ export const doubtsText = (doubts, lang) => `${b(sayIn(lang)('Check this first:'
 export function previewText({ steps, replaces, doubts }, cal, labelOf) {
   const say = sayIn(cal.lang);
   const [yes, no] = [say('jarvis yes', 'jarvis da'), say('jarvis no', 'jarvis nu')].map(code);
-  const texts = steps.map((s) => stepText(doubts && s.similar ? { ...s, similar: [] } : s, withYears(cal), labelOf));
+  const texts = steps.map((s) => stepText(doubts && s.similar ? { ...s, similar: [] } : s, { ...withYears(cal), isDrafted: !!doubts }, labelOf));
   const last = doubts?.length
     ? say(
-      `Nothing is saved yet. If this is right, send ${yes} within 15 minutes. If not, send the whole message again after ${code('jarvis save')}, with the answer in it.`,
-      `Încă nu am salvat nimic. Dacă e bine așa, trimite ${yes} în cel mult 15 minute. Dacă nu, trimite tot mesajul din nou după ${code('jarvis save')}, cu răspunsul în el.`,
+      `Nothing is saved yet. If this is right, send ${yes} within 15 minutes. If not, say what is wrong after ${no}, such as ${code('jarvis no, the workshop')}.`,
+      `Încă nu am salvat nimic. Dacă e bine așa, trimite ${yes} în cel mult 15 minute. Dacă nu, spune ce e greșit după ${no}, de exemplu ${code('jarvis nu, atelierul')}.`,
     )
     : say(
-      `Nothing is saved yet. Send ${yes} to save it (within 15 minutes), or ${no} if it is wrong.`,
-      `Încă nu am salvat nimic. Trimite ${yes} ca să salvez (în cel mult 15 minute) sau ${no} dacă nu e bine.`,
+      `Nothing is saved yet. Send ${yes} to save it (within 15 minutes), or ${no} ${doubts ? 'and what is wrong' : 'if it is wrong'}.`,
+      `Încă nu am salvat nimic. Trimite ${yes} ca să salvez (în cel mult 15 minute) sau ${no} ${doubts ? 'și ce e greșit' : 'dacă nu e bine'}.`,
     );
   return [
     doubts?.length ? doubtsText(doubts, cal.lang) : '',
     texts.length > 1 ? texts.map((text, n) => `${n + 1}. ${indented(text)}`).join('\n') : texts[0],
-    `${replaces ? `${i(say('The change you had not confirmed is dropped.', 'Am renunțat la schimbarea pe care nu o confirmaseși.'))}\n` : ''}${last}`,
+    `${replaces ? `${droppedText(cal.lang)}\n` : ''}${last}`,
   ].filter(Boolean).join('\n\n');
 }
 
-/** The fields of an entry that are not as in `before`, each as ". Name: value". The time and the place are told apart from them. */
-function detailsText(after, before, cal) {
+/** The fields of an entry that are not as in `before`, each as "Name: value". The time and the place are told apart from them. */
+function detailsOf(after, before, cal) {
   const say = sayIn(cal.lang);
   const isNew = (f) => JSON.stringify(after[f]) !== JSON.stringify(before[f]);
   const value = (f) => (after[f] === undefined ? say('removed', 's-a scos') : ['text', 'note'].includes(f) ? inShort(after[f]) : fieldText(f, after[f], cal));
   const names = Object.keys(FIELD_NAMES).filter((f) => isNew(f) && !(after[f] && ['when', 'where'].includes(f)));
-  return names.map((f) => `. ${nameOfField(f, after, cal)}: ${value(f)}`).join('');
+  return names.map((f) => `${nameOfField(f, after, cal)}: ${value(f)}`);
 }
 
 /** What one step did. */
@@ -301,13 +364,14 @@ function didText({ verb, key, to, before, after }, cal, labelOf) {
   const name = b(esc(labelOf(key)));
   if (verb === 'alias') return `${name} ${say('is now also called', 'se numește acum și')} ${to.map(esc).join(', ')}`;
   if (verb === 'link') return `${name} ${say('is now connected with', 'are acum legătură cu')} ${to.map((k) => b(esc(labelOf(k)))).join(', ')}`;
-  if (verb === 'retire') return say(`no answer shows ${name} any more`, `${name} nu mai apare în niciun răspuns`);
+  // With its number, because something else can have the same name.
+  if (verb === 'retire') return say(`no answer shows ${name} (#${before.lineage}) any more`, `${name} (#${before.lineage}) nu mai apare în niciun răspuns`);
   const isNew = (field) => JSON.stringify(after[field]) !== JSON.stringify(before?.[field]);
   // Of an entry that stays where it was, only what is different now: the time alone would look as if nothing else had changed.
   const isDetail = ['update', 'fix'].includes(verb);
   const isTold = { when: after.when && (!isDetail || isNew('when')), where: after.where && (verb === 'move' || isNew('where')) };
   const now = [isTold.when && fieldText('when', after.when, cal), isTold.where && esc(after.where)].filter(Boolean).join(', ');
-  return `${say(...CHANGES[verb].did)} ${name}${now && `: ${now}`}${isDetail ? detailsText(after, before, cal) : ''}`;
+  return inOne([`${say(...CHANGES[verb].did)} ${name}${now && `: ${now}`}`, ...(isDetail ? detailsOf(after, before, cal) : [])]);
 }
 
 /** What was saved, in short: the last change may not be the one its author had in mind. */
@@ -331,13 +395,13 @@ export function restoredText(steps, cal, labelOf) {
     if (verb === 'weeks') return after.weeks.length ? `${say('The weeks are numbered as before', 'Săptămânile sunt numerotate ca înainte')}: ${calendarText(after, cal)}` : say('The weeks have no numbers any more', 'Săptămânile nu mai au numere');
     if (verb !== 'undo') return namingText(step, cal, labelOf);
     const name = b(esc(labelOf(key)));
-    if (status === 'retired') return say(`${name} is gone, because it was new`, `${name} a dispărut, pentru că era nou`);
+    if (status === 'retired') return say(`${name} (#${before.lineage}) is no longer saved, because it was new`, `${name} (#${before.lineage}) nu mai apare, pentru că era ceva nou`);
     const isBack = before.status !== 'active' && before.status !== status;
-    const mark = status === 'cancelled' ? say(', marked as cancelled', ', cu mențiunea că e anulat') : '';
+    const mark = status === 'cancelled' ? say(', marked as cancelled', ', cu mențiunea ANULAT') : '';
     // When only the state or the text was different, the time would not say what is back.
     const isDetail = !isBack && ['when', 'where'].every((f) => JSON.stringify(after[f]) === JSON.stringify(before[f]));
-    const details = isDetail ? detailsText(after, before, cal) : '';
-    return `${name} ${isBack ? say('is back', 'a revenit') : say('is as before', 'e ca înainte')}${mark}${details || `: ${gistText(after, cal)}`}`;
+    const details = isDetail ? detailsOf(after, before, cal) : [];
+    return inOne([`${name} ${isBack ? say('is back', 'a revenit') : say('is as before', 'e ca înainte')}${mark}${details.length ? '' : `: ${gistText(after, cal)}`}`, ...details]);
   };
   const { shown, hidden } = page([...steps].reverse(), { limit: NAMED }); // an undo begins with the last change
   return [bullet(shown.map(one)), ...(hidden ? [moreText(hidden, cal.lang)] : [])].join('\n');
@@ -346,9 +410,11 @@ export function restoredText(steps, cal, labelOf) {
 /** Entries as an admin manages them: with the number and the key to type. */
 export function entriesText(entries, cal) {
   const say = sayIn(cal.lang);
+  const state = (e) => (e.status === 'cancelled' ? say('cancelled', 'anulat') : e.certainty === 'tentative' ? fieldText('certainty', e.certainty, cal) : '');
+  const ending = (e) => (cal.lang === 'ro' && ['rule', 'info'].includes(e.kind) ? 'ă' : ''); // "regulă, anulată"
   const what = (e) => [
     fieldText('kind', e.kind, cal),
-    e.status === 'cancelled' ? say('cancelled', 'anulat') : e.certainty === 'tentative' && fieldText('certainty', e.certainty, cal),
+    state(e) && `${state(e)}${ending(e)}`,
     e.groups && `${say('for', 'pentru')} ${e.groups.join(', ')}`,
     e.until && `${say('until', 'până pe')} ${dayText(e.until, cal)}`,
   ].filter(Boolean).join(', ');

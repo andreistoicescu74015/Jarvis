@@ -14,6 +14,7 @@ export default {
   ],
   scope: { owner: true },
   requires: ['lifecycle.shutdown'],
+  meant: /^(?:stop|quit|exit|(?:opreste|inchide)(?:-?te| botul)?|(?:turn|switch|shut)(?: yourself| it)? (?:off|down)|power off|cum te opresc|how (?:do|can) i (?:stop|turn off|shut down) (?:you|the bot|jarvis))$/,
   takes: (args) => !args.length || (args.length === 1 && args[0].toLowerCase() === 'now'),
   run: ({ args, lifecycle, say }) => {
     if (!args.length) {

@@ -53,6 +53,7 @@ test('status: tells the owner that all is well, and then says so first', async (
   const { say, save, day } = await setup(t);
   assert.ok((await say('boss', 'status')).startsWith(`All is well. ${NOBODY}\n\nStatus\n`));
   assert.equal(await say('boss', 'status changes'), NOBODY);
+  assert.equal(await say('boss', 'status change'), NOBODY);
   day(1);
   await save('ana', 'add atlas\ntext: x'); // three weeks ago
   day(22);
@@ -167,10 +168,11 @@ test('status: the owner is told why plain words do not work, or what is left of 
   assert.match(await say('boss', 'status'), /^All is well[\s\S]+\n- Saving in plain words: on, 84% of the credits of this month left\n/);
   credits = {};
   assert.match(await say('boss', 'status'), /\n- Saving in plain words: on\n/);
-  for (const [problem, why] of [['refused', 'GitHub refuses the token, which may have expired'], ['used up', 'the credits of this month are used up'], ['unreachable', 'GitHub Copilot cannot be reached']]) {
+  const how = ' How to give me a new one: https://github.com/andreistoicescu74015/Jarvis/wiki/Running-Jarvis#plain-words-for-admins';
+  for (const [problem, why, more = ''] of [['refused', 'GitHub refuses the token, which may have expired', how], ['used up', 'the credits of this month are used up'], ['unreachable', 'GitHub Copilot cannot be reached']]) {
     credits = { problem };
     const out = await say('boss', 'status');
-    assert.ok(out.startsWith(`Needs your attention\n- Saving in plain words does not work: ${why}. The fixed form works.\n`), out);
+    assert.ok(out.startsWith(`Needs your attention\n- Saving in plain words does not work: ${why}. The fixed form works.${more}\n`), out);
     assert.match(out, /\n- Saving in plain words: not working\n/);
   }
   asked = 0;

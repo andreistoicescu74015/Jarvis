@@ -15,8 +15,9 @@ test('smallTalkIn: tells thanks from a question without what it is about, and fr
   const all = (kind, texts) => {
     for (const text of texts) assert.deepEqual([isSmallTalk(text), smallTalkIn(text)], [true, kind], text);
   };
-  all('thanks', ['mersi', 'mulțumesc mult!', 'ok', 'super, ms', 'thank you very much', 'great', 'noapte bună']);
-  all('dangling', ['și unde?', 'când?', 'and when is it?', 'where?', 'cât costă?', 'sigur?', 'e confirmat?', 'is that certain?', 'is it confirmed?']);
+  all('thanks', ['mersi', 'mulțumesc mult!', 'ok', 'super, ms', 'thank you very much', 'great']);
+  all('bye', ['noapte bună', 'pa', 'bye', 'good night', 'la revedere', 'pe curând', 'mersi, pa']);
+  all('dangling', ['și unde?', 'când?', 'and when is it?', 'where?', 'cât costă?', 'sigur?', 'e confirmat?', 'is that certain?', 'is it confirmed?', 'în ce zi exact?']);
   all('bot', ['salut', 'bună ziua', 'good morning', 'cine ești?', 'who are you?', 'ce poți să faci?', 'how does this work?', 'cum te folosesc?', 'help me', 'ești acolo?']);
   for (const text of ['când e ședința atlas?', 'mersi, și restanța?', 'cafea']) assert.deepEqual([isSmallTalk(text), smallTalkIn(text)], [false, undefined], text);
 });
@@ -26,7 +27,7 @@ test('smallTalkIn: somebody who does not know yet how to ask, when nothing was f
     for (const text of texts) assert.deepEqual([isSmallTalk(text), smallTalkIn(text)], [false, kind], text);
   };
   all('bot', ['nu înțeleg', "I don't understand", 'pot să te întreb ceva în privat?', 'can I write to you in private?', 'ce pot să te întreb?', 'ce informații ai?', 'info', 'subiecte', 'I am new here', 'cine te-a făcut?', 'show me everything', 'fă-mi un rezumat', 'are you a real person?']);
-  all('dangling', ['în ce zi exact?', 'what day?', 'și restul?', 'arată-le și pe celelalte 4', 'anything else?', 'și sala?', 's-a schimbat sala?']);
+  all('dangling', ['what day?', 'și restul?', 'arată-le și pe celelalte 4', 'anything else?', 'și sala?', 's-a schimbat sala?', 'is it cancelled?', 's-a anulat?']);
 });
 
 test('isSure: a word that asks how certain something is', () => {

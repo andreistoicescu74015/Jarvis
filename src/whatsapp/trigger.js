@@ -12,7 +12,8 @@ import { GREETING, NAME } from '../core/parse.js';
  * @returns {string} the text with a mention of the bot at its start replaced by its name.
  */
 export function mentionToName(text, selfIds) {
-  const said = text.trimStart().replace(GREETING, '');
+  const greeting = GREETING.exec(text.trimStart())?.[0] ?? '';
+  const said = text.trimStart().slice(greeting.length);
   const user = selfIds.map((id) => id.split('@')[0]).find((u) => u && said.startsWith(`@${u}`));
-  return user ? `${NAME}${said.slice(user.length + 1)}` : text;
+  return user ? `${greeting}${NAME}${said.slice(user.length + 1)}` : text;
 }

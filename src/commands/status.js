@@ -60,7 +60,8 @@ function alerts(ctx, words) {
   }
   if (words.problem) {
     const why = say(...PROBLEMS[words.problem]);
-    out.push(say(`Saving in plain words does not work: ${why}. The fixed form works.`, `Salvarea în cuvinte obișnuite nu merge: ${why}. Forma fixă merge.`));
+    const how = words.problem === 'refused' ? say(` How to give me a new one: ${PAGES.plainWords}`, ` Cum îmi dai altul: ${PAGES.plainWords}`) : '';
+    out.push(`${say(`Saving in plain words does not work: ${why}. The fixed form works.`, `Salvarea în cuvinte obișnuite nu merge: ${why}. Forma fixă merge.`)}${how}`);
   }
   return out;
 }
@@ -73,7 +74,7 @@ function facts(ctx, words = {}) {
   const others = ctx.admins.list().filter((a) => !a.owner).length;
   const commit = process.env.JARVIS_COMMIT?.slice(0, 7);
   const undated = words.asked ? current(kb, today).filter((e) => e.status === 'active' && e.when?.some((s) => s.type === 'tbd')) : [];
-  const left = words.left === undefined ? '' : say(`, ${words.left}% of the credits of this month left`, `, au rămas ${words.left}% din creditele de luna aceasta`);
+  const left = words.left === undefined ? '' : say(`, ${words.left}% of the credits of this month left`, `, ${words.left === 1 ? 'a' : 'au'} rămas ${words.left}% din creditele de luna aceasta`);
   const off = `${b(say('off', 'oprită'))}${words.asked ? `. ${say('How to switch it on:', 'Cum o pornești:')} ${PAGES.plainWords}` : ''}`;
   const plain = !draft ? off : words.problem ? b(say('not working', 'nu merge')) : `${b(say('on', 'pornită'))}${left}`;
   return [
@@ -100,17 +101,18 @@ export default {
   summary: ['Show how much is saved, what is switched on, and the version.', 'Arată cât e salvat, ce e pornit și versiunea.'],
   details: [
     'Counts the entries and the admins, and shows whether you can save in plain words, how the weeks are numbered, and which version runs.\n' +
-      `In a private chat the owner also sees who saved what in the last ${DAYS} days, and before that what needs attention: an admin who was added ${DAYS} days ago and has not written since, ` +
+      `In a private chat the owner also sees who saved what in the last ${DAYS} days, and before that what needs attention: an admin who was added ${DAYS} days ago and has never written to me, ` +
       `what takes place in the next ${SOON} days and is not confirmed, a daily copy that was not made, and saving in plain words when it does not work. ` +
       `${code('jarvis status changes')} shows the old and the new value of each change.`,
     'Numără informațiile salvate și adminii și arată dacă poți salva în cuvinte obișnuite, cum sunt numerotate săptămânile și ce versiune rulează.\n' +
-      `În privat, proprietarul vede și cine ce a salvat în ultimele ${DAYS} zile, iar înainte de asta ce are nevoie de atenție: un admin adăugat acum ${DAYS} zile care nu a mai scris, ` +
+      `În privat, proprietarul vede și cine ce a salvat în ultimele ${DAYS} zile, iar înainte de asta ce are nevoie de atenție: un admin adăugat acum ${DAYS} zile care nu mi-a scris niciodată, ` +
       `ce are loc în următoarele ${SOON} zile și nu e confirmat, o copie zilnică nefăcută și salvarea în cuvinte obișnuite când nu merge. ` +
       `${code('jarvis status changes')} arată valoarea veche și pe cea nouă la fiecare schimbare.`,
   ],
   scope: { admin: true },
   requires: ['kb'],
-  takes: (args) => !args.length || (args.length === 1 && args[0].toLowerCase() === 'changes'),
+  takes: (args) => !args.length || (args.length === 1 && /^changes?$/i.test(args[0])),
+  meant: /^(?:(?:(?:what|which|ce) )?versi(?:on|une|unea)(?: .{0,20})?|settings|setari\w*|config\w*|uptime|health|(?:are you|esti) (?:up|ok|alive|pornit|online)|backups?|copii?(?: de siguranta| zilnice)?)$/,
   run: async (ctx) => {
     const { say } = ctx;
     const nobody = say(`Nobody else changed anything in the last ${DAYS} days.`, `Nimeni altcineva nu a schimbat nimic în ultimele ${DAYS} zile.`);

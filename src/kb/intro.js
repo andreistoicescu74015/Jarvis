@@ -13,12 +13,14 @@ export function namesIn({ kb, cal, labelOf }) {
  * What Jarvis is and how to ask, for somebody who meets it for the first time. The examples are about what is saved, so
  * that whoever copies one gets an answer.
  *
- * @param {{ kb?: import('../core/dispatch.js').Ctx['kb'], level: 'private'|'group', say: (en: string, ro: string) => string }} ctx
+ * @param {{ kb?: import('../core/dispatch.js').Ctx['kb'], level: 'private'|'group', isAdmin?: boolean, isKnown?: boolean, say: (en: string, ro: string) => string }} ctx
+ *   `isKnown`: whether they have shown their language. If not, the way to the other one comes first.
  */
-export function introText({ kb, level, say }) {
+export function introText({ kb, level, isAdmin, isKnown = true, say }) {
   const { shown, hidden } = page(kb ? namesIn(kb) : [], { limit: NAMED });
   const name = esc(shown[0]);
-  const out = [say(
+  const other = say(`În română: ${code('jarvis ajutor')}`, `In English: ${code('jarvis help')}`);
+  const out = [...(isKnown ? [] : [other]), say(
     'I am Jarvis, a bot. I answer from what my admins have saved: dates, places, deadlines, rules and links.',
     'Sunt Jarvis, un bot. Răspund din ce au salvat adminii mei: date, locuri, termene, reguli și linkuri.',
   )];
@@ -34,10 +36,12 @@ export function introText({ kb, level, say }) {
     );
   } else out.push(say('Nothing is saved yet.', 'Încă nu e nimic salvat.'));
   out.push(
-    `${say(
-      'I send no reminders, and I do not write when something changes. If something is wrong, tell one of my admins.',
-      'Nu trimit mementouri și nu scriu când se schimbă ceva. Dacă ceva e greșit, spune-i unuia dintre adminii mei.',
-    )}\n${say(`În română: ${code('jarvis ajutor')}`, `In English: ${code('jarvis help')}`)}`,
+    [
+      say('I send no reminders, and I do not write when something changes.', 'Nu trimit mementouri și nu scriu când se schimbă ceva.') + (isAdmin && level === 'private'
+        ? say(` You are one of my admins: ${code('jarvis help save')} shows how to save something or correct it.`, ` Ești admin: ${code('jarvis ajutor save')} arată cum salvezi sau corectezi ceva.`)
+        : say(' If something is wrong, ask in the group who my admins are and tell one of them.', ' Dacă ceva e greșit, întreabă în grup cine sunt adminii mei și spune-i unuia dintre ei.')),
+      ...(isKnown ? [other] : []),
+    ].join('\n'),
   );
   return out.join('\n\n');
 }

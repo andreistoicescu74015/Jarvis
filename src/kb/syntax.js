@@ -21,12 +21,13 @@ const REMOVABLE = { where: 'where', for: 'groups', until: 'until', points: 'poin
 // The words people write for a field, folded. They are only for the text of the error.
 const MEANT = new Map(
   Object.entries({
-    when: 'time, date, day, hour, data, ziua, ora, cand, deadline, termen',
+    when: 'time, date, day, hour, data, ziua, ora, cand, deadline, termen, due',
     where: 'room, place, location, loc, sala, unde',
     for: 'group, groups, grupa, grupe, grupele, pentru',
     kind: 'type, tip, fel',
-    certainty: 'status, sigur, sure',
+    certainty: 'status, state, stare, sigur, sure',
     until: 'end, expires, pana, pana la',
+    note: 'nota, notita, comment, comentariu, observatie, observatii, remark, except, exceptie, exceptii, skip, fara',
     points: 'point, score, puncte, punctaj',
     text: 'description, details, message, descriere, detalii, mesaj',
     url: 'link, links, adresa',
@@ -40,6 +41,13 @@ const CLOSED = {
   kind: ['event', 'deadline', 'rule', 'link', 'info'],
   certainty: ['confirmed', 'tentative'],
 };
+// The words of the answers mean the same as those of the form.
+const SAID = new Map(
+  Object.entries({
+    event: 'eveniment', deadline: 'termen, due', rule: 'regula', info: 'informatie, informatii, information',
+    confirmed: 'confirmat, confirmata, sigur, sigura, sure, certain', tentative: 'neconfirmat, neconfirmata, nesigur, nesigura, not confirmed, unconfirmed, not sure, uncertain',
+  }).flatMap(([value, words]) => words.split(', ').map((word) => [word, value])),
+);
 
 // `needs`: at least one of these fields. `keyOnly`: the statement names a node, so a lineage number
 // cannot be its target.
@@ -62,7 +70,8 @@ export const VERBS = new Map(
 // star counts only when there is an opening one, so `text: *Important* ...` keeps its own. "până la: 22.01" has two
 // words, and an address on its own is not the field `https`.
 const FIELD_LINE = /^(?:\*(\p{L}+(?: la)?)(?:\*\s*:|\s*:\*)|(\p{L}+(?: la)?)\s*:(?!\/\/))\s*(.*)$/iu;
-const NEXT_FIELD = new RegExp(`[,;]?\\s+(?=(?:${FIELDS.join('|')})\\s*:)`, 'i');
+// A run of spaces is tried only from its start: from each space, thousands of them would take seconds.
+const NEXT_FIELD = new RegExp(`(?:[,;]|(?<!\\s))\\s+(?=(?:${FIELDS.join('|')})\\s*:)`, 'i');
 
 /** The name and the value of a line that is written as a field, whether there is such a field or not. */
 export function fieldIn(line) {
@@ -250,7 +259,7 @@ function readValue(op, name, value, today) {
   switch (name) {
     case 'kind':
     case 'certainty': {
-      const word = value.toLowerCase();
+      const word = SAID.get(fold(value)) ?? value.toLowerCase();
       if (!CLOSED[name].includes(word)) return { code: 'bad-value', allowed: CLOSED[name] };
       fields[name] = word;
       return undefined;
@@ -273,10 +282,12 @@ function readValue(op, name, value, today) {
       fields.until = read.date;
       return undefined;
     }
-    case 'points':
-      if (!/^\d{1,4}(?:[.,]\d{1,2})?$/.test(value)) return { code: 'bad-points' };
-      fields.points = Number(value.replace(',', '.'));
+    case 'points': {
+      const number = /^(\d{1,4}(?:[.,]\d{1,2})?)(?: ?(?:p|pct|puncte|points?))?$/i.exec(value)?.[1];
+      if (!number) return { code: 'bad-points' };
+      fields.points = Number(number.replace(',', '.'));
       return undefined;
+    }
     case 'url': {
       const link = readUrl(value);
       if (!link) return { code: 'bad-url' };

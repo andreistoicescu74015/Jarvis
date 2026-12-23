@@ -34,7 +34,7 @@ test('help: says what Jarvis is, how to ask, and what it does not do', async (t)
     '',
     'I know about: Orion, Cantină',
     '',
-    'I send no reminders, and I do not write when something changes. If something is wrong, tell one of my admins.',
+    'I send no reminders, and I do not write when something changes. If something is wrong, ask in the group who my admins are and tell one of them.',
     'În română: jarvis ajutor',
   ].join('\n'));
   assert.equal(await say('jarvis ajutor', 'guest', 'private'), [
@@ -48,7 +48,7 @@ test('help: says what Jarvis is, how to ask, and what it does not do', async (t)
     '',
     'Știu despre: Orion, Cantină',
     '',
-    'Nu trimit mementouri și nu scriu când se schimbă ceva. Dacă ceva e greșit, spune-i unuia dintre adminii mei.',
+    'Nu trimit mementouri și nu scriu când se schimbă ceva. Dacă ceva e greșit, întreabă în grup cine sunt adminii mei și spune-i unuia dintre ei.',
     'In English: jarvis help',
   ].join('\n'));
 });
@@ -61,6 +61,19 @@ test('help: every example it gives has an answer', async (t) => {
     const examples = (await say(`jarvis ${word}`, 'guest')).split('\n').filter((l) => l.startsWith('- jarvis')).map((l) => l.slice(2));
     assert.equal(examples.length, 4);
     for (const example of examples) assert.match(await say(example, 'guest'), /Orion: report/, example);
+  }
+});
+
+test('help: the example about a saved name finds it, whatever the name is', async () => {
+  for (const name of ['R&D', 'Fizică II', 'raport 2027', 'LA', 'HQ', 'mai', 'ce avem', 'what is on', 'today', 'luni', 'group 101', 'admin', 'help', 'new office', 'noutăți', 'deadlines', 'Școala nr. 5', 'program', 'IT', 'info']) {
+    for (const under of ['', '/examen parțial']) {
+      const say = setup();
+      await save(say, `add ${name}${under}\ntext: Bring a pen.`);
+      for (const word of ['help', 'ajutor']) {
+        const [, example] = /\n- (jarvis (?:what do you know|ce știi) [^\n]+)\n/.exec(await say(`jarvis ${word}`, 'guest'));
+        assert.match(await say(example, 'guest'), /\nBring a pen\.\n/, `${name}${under}: ${example}`);
+      }
+    }
   }
 });
 
@@ -77,14 +90,53 @@ test('help: with nothing saved it says so, and gives no example that would find 
   assert.doesNotMatch(out, /tomorrow/);
 });
 
-test('help: lists what the reader can send, and nothing to somebody who only asks', async () => {
+test('help: lists what an admin can send in a private chat, and nothing to somebody who only asks', async () => {
   const say = setup();
-  const [guest, admin, owner] = [await say('jarvis help', 'guest'), await say('jarvis help', 'ana'), await say('jarvis help', 'boss')];
+  const [guest, admin, owner] = [await say('jarvis help', 'guest', 'private'), await say('jarvis help', 'ana', 'private'), await say('jarvis help', 'boss', 'private')];
   assert.doesNotMatch(guest, /jarvis (?:save|whoami|shutdown)/);
-  assert.match(admin, /\nAs an admin you can also send:\n- jarvis save: Save something new, or change what is saved\.\n[\s\S]*\n- jarvis ping: Check that I am here\.\n/);
+  assert.match(admin, / You are one of my admins: jarvis help save shows how to save something or correct it\.\n/);
+  assert.match(admin, /\nAs an admin you can also send:\n- jarvis save: Save something new, or change what is saved\.\n- jarvis yes: [^\n]+\n- jarvis no: [\s\S]*\n- jarvis ping: Check that I am here\.\n/);
   assert.doesNotMatch(admin, /shutdown/);
-  assert.match(owner, /\n\nOnly the owner can send:\n- jarvis reset: Delete everything that is saved\.\n[\s\S]*\n\njarvis help save shows how to save something, and jarvis help list how to use a command\.$/);
-  assert.match(await say('jarvis ajutor', 'ana'), /\nCa admin poți trimite și:\n- jarvis save: Salvează ceva nou sau schimbă ce e salvat\.\n/);
+  assert.match(owner, /\n\nOnly the owner can send:\n- jarvis reset: Delete everything that is saved\.\n[\s\S]*\n\nTo read more about one of them, send its name after jarvis help, such as jarvis help undo\.$/);
+  assert.match(await say('jarvis ajutor', 'ana', 'private'), /\nCa admin poți trimite și:\n- jarvis save: Salvează ceva nou sau schimbă ce e salvat\.\n- jarvis da: [^\n]+\n- jarvis nu: /);
+});
+
+test('help: a group sees the same whoever asks, and an admin where the rest is', async () => {
+  const say = setup();
+  const guest = await say('jarvis help', 'guest');
+  for (const sender of ['ana', 'boss']) assert.equal(await say('jarvis help', sender), `${guest}\n\nFor my admins: jarvis help in a private chat also shows what you can send.`);
+});
+
+test('help: a topic is found by its Romanian name too, and by the command with "help" after it', async () => {
+  const say = setup();
+  assert.match(await say('jarvis ajutor da', 'ana'), /^jarvis da \(doar pentru admini\): /);
+  assert.match(await say('jarvis ajutor nu', 'ana'), /^jarvis nu \(doar pentru admini\): /);
+  assert.match(await say('jarvis help yes', 'ana'), /^jarvis yes \(only for admins\): /);
+  for (const text of ['jarvis ajutor form', 'jarvis ajutor forma fixă', 'jarvis ajutor câmpuri']) assert.match(await say(text, 'ana'), /^Forma fixă merge și când /, text);
+  assert.equal(await say('jarvis undo help', 'ana'), await say('jarvis help undo', 'ana'));
+  assert.equal(await say('jarvis save ajutor', 'ana'), await say('jarvis ajutor save', 'ana'));
+});
+
+test('help: other words for a command lead an admin to its name, and nothing is run', async () => {
+  const say = setup();
+  await say('jarvis what is on today?', 'boss');
+  for (const [text, name] of [['stop', 'shutdown'], ['turn off', 'shutdown'], ['reboot', 'restart'], ['log out', 'logout'], ['version', 'status'], ['settings', 'status'], ['history', 'list'], ['show everything', 'list'], ['number the weeks', 'weeks'], ['undo the last change', 'undo'], ['take it back', 'undo'], ['delete everything', 'reset']]) {
+    assert.match(await say(`jarvis ${text}`, 'boss'), new RegExp(`^The command for that is jarvis ${name}\\. jarvis help ${name} explains it\\.$`), text);
+  }
+  for (const [text, name] of [['oprește-te', 'shutdown'], ['repornește', 'restart'], ['deconectează-te', 'logout'], ['setări', 'status'], ['istoric', 'list'], ['săptămânile', 'weeks'], ['retrage ultima salvare', 'undo'], ['șterge tot', 'reset'], ['save șterge tot', 'reset']]) {
+    assert.match(await say(`jarvis ${text}`, 'boss'), new RegExp(`^Comanda pentru asta e jarvis ${name}\\. jarvis ajutor ${name} o explică\\.$`), text);
+  }
+  assert.match(await say('jarvis delete everything', 'ana'), /^(?:Doar proprietarul meu poate face asta\.\n)?Only my owner can do that\.$/);
+  assert.match(await say('jarvis ce comenzi ai?', 'guest'), /^Sunt Jarvis, un bot\./);
+  assert.doesNotMatch(await say('jarvis șterge tot', 'guest'), /reset/);
+  // A name that is saved comes first.
+  const other = setup();
+  await save(other, 'add istoric/plan\ntext: În arhivă.');
+  assert.match(await other('jarvis istoric', 'boss'), /^Istoric: plan\n/);
+  await save(other, 'add cantină/meniu\ntext: Luni supă.');
+  assert.match(await other('jarvis meniu', 'guest'), /^Cantină: meniu\nLuni supă\./);
+  for (const text of ['ce pot face cu tine?', 'ce pot să fac ca admin?', 'ce pot face?']) assert.match(await other(`jarvis ${text}`, 'guest'), /^Sunt Jarvis, un bot\./, text);
+  assert.match(await other('jarvis ce pot face pe 14 ianuarie?', 'guest'), /^Nu am nimic salvat pentru 14 ianuarie/); // about that day, and not about Jarvis
 });
 
 test('help: names what people can ask about, the newest first, in every chat', async (t) => {

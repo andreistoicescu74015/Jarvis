@@ -72,7 +72,7 @@ for (const page of PAGES) {
     test(`${page}: Jarvis understands every example`, async (t) => {
       atNoon(t);
       const wrong = [];
-      const NOT = /^(?:I found nothing|Nu am găsit|I did nothing|Nu am făcut|Nothing was saved|Nu am salvat|Nothing is saved about|Nu am nimic salvat despre|Only my|Doar )/;
+      const NOT = /^(?:I did not understand|Nu am înțeles|I did nothing|Nu am făcut|Nothing was saved|Nu am salvat|Nothing is saved about|Nu am nimic salvat despre|Only my|Doar )/;
       for (const example of examples) {
         const say = await setup(t, page);
         const reply = await say(example);

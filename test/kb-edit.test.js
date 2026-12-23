@@ -68,7 +68,7 @@ test('edit: drop forgets the proposal and gives it back, and a new message repla
 
 test('edit: a change waits for its author only, until it is confirmed, dropped or 15 minutes old', () => {
   const { editor, clock } = setup();
-  const waits = () => [ANA, DAN].map(editor.waits);
+  const waits = () => [ANA, DAN].map((who) => !!editor.waiting(who));
   assert.deepEqual(waits(), [false, false]);
   editor.propose(ANA, 'add atlas/invoice\nwhen: 19.11');
   assert.deepEqual(waits(), [true, false]);
@@ -335,8 +335,8 @@ test('present: what cannot be saved or confirmed as a whole is said in a sentenc
   const said = (code, lang) => toPlain(problemsText([{ code }], { weeks: [], today: TODAY, lang }));
   for (const [code, english, romanian] of [
     ['expired', 'The 15 minutes have passed, so nothing was saved. Send the change again.', 'Au trecut cele 15 minute, așa că nu am salvat nimic. Trimite schimbarea din nou.'],
-    ['nothing-pending', 'You have nothing to confirm here. I wait for an answer only in the chat where the change was sent, for 15 minutes.', 'Nu ai nimic de confirmat aici. Aștept răspunsul doar în chatul în care a fost trimisă schimbarea, 15 minute.'],
-    ['changed-meanwhile', 'Nothing was saved, because somebody has changed the same thing meanwhile. Send your change again to see what it does now.', 'Nu am salvat nimic, pentru că altcineva a schimbat între timp același lucru. Trimite schimbarea din nou ca să vezi ce face acum.'],
+    ['nothing-pending', 'You have nothing to confirm here. A change waits for 15 minutes, only in the chat where you sent it, and only until you send another one.', 'Nu ai nimic de confirmat aici. O schimbare așteaptă 15 minute, doar în chatul în care ai trimis-o și doar până trimiți alta.'],
+    ['changed-meanwhile', 'Nothing was saved, because the same thing was changed meanwhile. Send your change again to see what it does now.', 'Nu am salvat nimic, pentru că între timp s-a schimbat același lucru. Trimite schimbarea din nou ca să vezi ce face acum.'],
     ['nothing-to-undo', 'There is nothing to take back.', 'Nu e nimic de retras.'],
     ['not-admin', 'Only my admins can change what is saved.', 'Doar adminii mei pot schimba ce e salvat.'],
     ['empty', 'There is no change in that message. jarvis help save shows how to write one.', 'Nu e nicio schimbare în mesajul acela. jarvis ajutor save arată cum se scrie una.'],
@@ -354,7 +354,7 @@ test('present: a problem begins with the line as it was typed and says what to w
   for (const [text, english, romanian] of [
     // the name of a field
     ['add atlas/a\nloc: x\ntext: y', 'loc: x: there is no field loc. A place goes in where: x.', 'loc: x: nu există câmpul loc. Locul se scrie where: x.'],
-    ['add atlas/a\nprofesor: Ion\ntext: y', `profesor: Ion: there is no field profesor. The fields are ${all} and url.`, `profesor: Ion: nu există câmpul profesor. Câmpurile sunt ${all} și url.`],
+    ['add atlas/a\nprofesor: Ion\ntext: y', `profesor: Ion: there is no field profesor. The fields are ${all} and url. What fits none of them goes in text.`, `profesor: Ion: nu există câmpul profesor. Câmpurile sunt ${all} și url. Ce nu se potrivește la niciunul se scrie în text.`],
     ['add atlas/a\ngrupe: 101 102\ntext: y', 'grupe: 101 102: there is no field grupe. Groups go in for: 101, 102.', 'grupe: 101 102: nu există câmpul grupe. Grupele se scriu for: 101, 102.'],
     ['add atlas/a\ntip: examen\ntext: y', 'tip: examen: there is no field tip. kind can be event, deadline, rule, link or info. It can also be left out.', 'tip: examen: nu există câmpul tip. kind poate fi event (eveniment), deadline (termen), rule (regulă), link sau info. Poate și lipsi.'],
     ['add atlas/a\ntermen: 20.11', 'termen: 20.11: there is no field termen. Write kind: deadline, and under it when: 20.11.', 'termen: 20.11: nu există câmpul termen. Scrie kind: deadline și sub el when: 20.11.'],
@@ -364,9 +364,11 @@ test('present: a problem begins with the line as it was typed and says what to w
     ['add atlas/a\nwhen 20.01 10:00', 'when 20.01 10:00: put a colon after when: when: 20.01 10:00.', 'when 20.01 10:00: pune două puncte după when: when: 20.01 10:00.'],
     ['add atlas/a\nwhen: 20.11\nBring a pen.', 'Bring a pen.: put a field in front of it, such as text: Bring a pen..', 'Bring a pen.: pune un câmp în fața lui, de exemplu text: Bring a pen..'],
     ['add atlas/a\nhttps://example.org/x', 'https://example.org/x: put a field in front of it, such as url: https://example.org/x.', 'https://example.org/x: pune un câmp în fața lui, de exemplu url: https://example.org/x.'],
+    ['add atlas/a\nname: Atlas: exam\ntext: y', 'name: Atlas: exam: there is no field name. The name goes on the first line, after add.', 'name: Atlas: exam: nu există câmpul name. Numele se scrie pe primul rând, după add.'],
+    ['update #4\nnume: Orion/întâlnire', 'nume: Orion/întâlnire: there is no field nume. A name cannot be changed. Take this one out with retire #4, and save it again with add and the right name.', 'nume: Orion/întâlnire: nu există câmpul nume. Un nume nu poate fi schimbat. Scoate-l pe acesta cu retire #4 și salvează din nou cu add și numele potrivit.'],
     // a field that the verb does not take
-    ['cancel #4\nwhen: 15.01', 'when: 15.01: cancel is for good and takes no time. To leave out one day, write update #4 and under it note: not on 15 January.', 'when: 15.01: cancel anulează definitiv și nu primește o oră. Ca să anulezi o singură zi, scrie update #4 și sub el note: nu pe 15 ianuarie.'],
-    ['cancel Orion: meeting\ndata: vineri 8 ianuarie', 'data: vineri 8 ianuarie: cancel is for good and takes no time. To leave out one day, write update Orion: meeting and under it note: not on 8 January.', 'data: vineri 8 ianuarie: cancel anulează definitiv și nu primește o oră. Ca să anulezi o singură zi, scrie update Orion: meeting și sub el note: nu pe 8 ianuarie.'],
+    ['cancel #4\nwhen: 15.01', 'when: 15.01: cancel is for good, so it takes no when. To leave out one day, write update #4 and under it note: not on 15 January.', 'when: 15.01: cancel anulează definitiv, așa că nu primește when. Ca să anulezi o singură zi, scrie update #4 și sub el note: nu pe 15 ianuarie.'],
+    ['cancel Orion: meeting\ndata: vineri 8 ianuarie', 'data: vineri 8 ianuarie: cancel is for good, so it takes no when. To leave out one day, write update Orion: meeting and under it note: not on 8 January.', 'data: vineri 8 ianuarie: cancel anulează definitiv, așa că nu primește when. Ca să anulezi o singură zi, scrie update Orion: meeting și sub el note: nu pe 8 ianuarie.'],
     ['cancel #4\ntext: Ana is ill.', 'text: Ana is ill.: cancel is for good and takes only note: Ana is ill.. To change something, write update #4.', 'text: Ana is ill.: cancel anulează definitiv și primește doar note: Ana is ill.. Ca să schimbi ceva, scrie update #4.'],
     ['move #4\ntext: x', 'text: x: move changes only the time and the place. Write update #4 instead of move #4.', 'text: x: move schimbă doar data, ora și locul. Scrie update #4 în loc de move #4.'],
     ['retire #4\nnote: x', 'note: x: retire takes nothing under it. Leave this line out, or write update #4 to change something.', 'note: x: retire nu primește nimic sub el. Șterge rândul sau scrie update #4 ca să schimbi ceva.'],
@@ -385,9 +387,9 @@ test('present: a problem begins with the line as it was typed and says what to w
     ['add atlas/a\nwhen: joi 20.11', 'when: joi 20.11: 20 November is a Friday, not a Thursday. Correct the day or the date.', 'when: joi 20.11: 20 noiembrie e vineri, nu joi. Corectează ziua sau data.'],
     ['add atlas/a\nwhen: vineri 10:00', 'when: vineri 10:00: a weekday needs its date: when: vineri 13.11 10:00. If it is every week, write when: în fiecare vineri 10:00.', 'when: vineri 10:00: pe lângă ziua săptămânii trebuie și data: when: vineri 13.11 10:00. Dacă e în fiecare săptămână, scrie when: în fiecare vineri 10:00.'],
     ['add atlas/a\nwhen: 31.11', 'when: 31.11: there is no such day. Check the date.', 'when: 31.11: nu există o asemenea zi. Verifică data.'],
-    ['add atlas/a\ntext: x\nuntil: 22.01 14:00', 'until: 22.01 14:00: write only a date: until: 22.01.', 'until: 22.01 14:00: scrie doar ziua: until: 22.01.'],
-    ['add atlas/a\ntext: x\nuntil: later', 'until: later: write only a date, such as until: 22.01.', 'until: later: scrie doar ziua, de exemplu until: 22.01.'],
-    ['add atlas/a\ntext: x\npoints: 10p', 'points: 10p: write only a number: points: 10.', 'points: 10p: scrie doar un număr: points: 10.'],
+    ['add atlas/a\ntext: x\nuntil: 22.01 14:00', 'until: 22.01 14:00: write only a date: until: 22.01.', 'until: 22.01 14:00: scrie doar data: until: 22.01.'],
+    ['add atlas/a\ntext: x\nuntil: later', 'until: later: write only a date, such as until: 22.01.', 'until: later: scrie doar data, de exemplu until: 22.01.'],
+    ['add atlas/a\ntext: x\npoints: 10 din 100', 'points: 10 din 100: write only a number: points: 10.', 'points: 10 din 100: scrie doar un număr: points: 10.'],
     ['add atlas/a\nurl: Orar: example.org/x', 'url: Orar: example.org/x: write it like this: url: Orar = https://example.org/x.', 'url: Orar: example.org/x: scrie așa: url: Orar = https://example.org/x.'],
     // what a change is about
     ['update orion/test\ntext: x', 'update orion/test: nothing is saved under this name. jarvis list orion shows the names and the numbers. Something new begins with add.', 'update orion/test: nu e nimic salvat sub numele acesta. jarvis list orion arată numele și numerele. Ceva nou începe cu add.'],
@@ -404,6 +406,37 @@ test('present: a problem begins with the line as it was typed and says what to w
   }
 });
 
+test('present: a name that is gone, or is only a part of one, leads to what can be written', () => {
+  const { editor, save } = setup();
+  save('add atlas/meeting\nwhen: 19.11\n\nadd orion/plan\ntext: x\n\nadd nova\ntext: x');
+  save('retire orion/plan');
+  save('retire nova');
+  const said = (text, lang) => toPlain(problemsText(editor.propose(ANA, text).problems, { weeks: [], today: TODAY, lang }, text)).split('\n').slice(1).join('\n');
+  assert.equal(said('update atlas\nnote: x', 'en'), '- update atlas: atlas is not a whole name. jarvis list atlas shows the whole names and the numbers.');
+  assert.equal(said('cancel atlas', 'ro'), '- cancel atlas: atlas nu e un nume întreg. jarvis list atlas arată numele întregi și numerele.');
+  const GONE = 'was taken out of the answers, so it cannot be changed.';
+  assert.equal(said('update #2\nnote: x', 'en'), `- update #2: #2 ${GONE} jarvis list #2 shows what it had. To save it again, begin with add.`);
+  assert.equal(said('move orion/plan\nwhen: 20.11', 'en'), `- move orion/plan: #2 ${GONE} jarvis list #2 shows what it had. To save it again, begin with add.`);
+  assert.equal(said('update nova\nnote: x', 'ro'), '- update nova: #3 a fost scos din răspunsuri, așa că nu mai poate fi schimbat. jarvis list #3 arată ce avea. Ca să îl salvezi din nou, începe cu add.');
+  assert.match(said('update #9\nnote: x', 'en'), /^- update #9: there is no #9\b/);
+});
+
+test('present: several days on one line are each given their own', () => {
+  const { editor, save } = setup();
+  save('add atlas/meeting\nwhen: every fri 10:00');
+  const said = (text, lang) => toPlain(problemsText(editor.propose(ANA, text).problems, { weeks: [], today: TODAY, lang }, text)).split('\n').slice(1).join('\n');
+  assert.equal(said('add atlas/visit\nwhen: 20.11, 21.11 10:00', 'en'), '- when: 20.11, 21.11 10:00: each day goes on its own line: when: 20.11 10:00 and under it when: 21.11 10:00.');
+  assert.equal(said('add atlas/visit\nwhen: marți și joi 14:00', 'ro'), '- when: marți și joi 14:00: fiecare zi se scrie pe rândul ei: when: în fiecare marți 14:00 și sub el when: în fiecare joi 14:00.');
+  // And a day that is left out is a note.
+  assert.equal(said('update #1\nexcept: 20.11', 'en'), '- except: 20.11: there is no field except. To leave out one day, write note: not on 20 November.');
+  assert.equal(said('update #1\nskip: Friday', 'en'), '- skip: Friday: there is no field skip. To leave out one day, write note: not on 15 January.');
+  assert.equal(said('update #1\nfără: vineri 20.11', 'ro'), '- fără: vineri 20.11: nu există câmpul fără. Ca să lași pe dinafară o zi, scrie note: nu pe 20 noiembrie.');
+  assert.equal(said('update #1\nnot on 20.11', 'en'), '- not on 20.11: put it in a note: note: not on 20 November.');
+  assert.equal(said('update #1\nnu pe: 20 noiembrie', 'ro'), '- nu pe: 20 noiembrie: pune-l într-o notă: note: nu pe 20 noiembrie.');
+  assert.equal(said('update #1\nNu uitați planul.', 'ro'), '- Nu uitați planul.: pune un câmp în fața lui, de exemplu text: Nu uitați planul..');
+  assert.equal(said('update #1\nwhen: not on 20.11', 'en'), '- when: not on 20.11: to leave out one day, keep the time as it is and write note: not on 20 November.');
+});
+
 test('present: the words people use for a field lead to the right one', () => {
   const { editor } = setup();
   const words = {
@@ -411,10 +444,11 @@ test('present: the words people use for a field lead to the right one', () => {
     where: ['room', 'place', 'location', 'loc', 'sala', 'unde', 'LOC'],
     for: ['group', 'groups', 'grupa', 'grupe', 'grupele', 'pentru'],
     kind: ['type', 'tip', 'fel'],
-    certainty: ['status', 'sigur', 'sure'],
+    certainty: ['status', 'state', 'stare', 'sigur', 'sure'],
     until: ['end', 'expires', 'până', 'pana', 'până la', '*pana la*'],
     points: ['point', 'score', 'puncte', 'punctaj'],
     text: ['description', 'details', 'message', 'descriere', 'detalii', 'mesaj'],
+    note: ['nota', 'notă', 'comment', 'comentariu', 'observații', 'remark'],
     url: ['link', 'links', 'adresa', 'adresă'],
   };
   for (const [field, list] of Object.entries(words)) {

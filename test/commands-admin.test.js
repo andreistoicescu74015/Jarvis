@@ -65,6 +65,7 @@ test('admin: the owner sees since when each one is an admin and the last save, a
     '- ana ana, admin since 3 December, last saved on 21 December',
     '- dan dan, admin since 3 December, has saved nothing yet',
     '- eva eva, admin since 3 December, has not written to me since',
+    'jarvis admin add +40 712 345 678 makes somebody an admin, and jarvis admin remove with the number takes the role away.',
   ].join('\n'));
   assert.equal(await say('ana@lid', 'jarvis admin'), 'Owner and admins (4)\n- boss boss (owner)\n- ana ana\n- dan dan\n- eva eva');
   for (const sender of ['boss', 'dan']) assert.equal(await say(sender, 'jarvis admin', { level: 'group', chatId: 'g@g.us' }), 'Owner and admins (4)\nI show who they are only in a private chat.');
@@ -93,7 +94,7 @@ test('admin: a group does not see the phone number of the person, whichever id t
   const { store, say } = setup({ owner: 'boss', resolveUser: (id) => (id === '7@lid' ? PN : id) });
   for (const id of ['7@lid', PN]) {
     const inGroup = (sub, mentioned = id) => say('boss', `jarvis admin ${sub} @7`, { level: 'group', chatId: 'g@g.us', mentionedJid: [mentioned] });
-    assert.match(await inGroup('add'), /^This person is now an admin\. I never write first, so ask them to send me jarvis help: /);
+    assert.match(await inGroup('add'), /^This person is now an admin\. I never write first, so ask them to send me jarvis help in a private chat: /);
     assert.equal(await inGroup('add'), 'This person is an admin already.');
     assert.deepEqual([await inGroup('remove'), await inGroup('remove')], ['This person is no longer an admin.', 'This person is not an admin.']);
     assert.match(await inGroup('add', 'boss'), /^This person is the owner/);
@@ -127,9 +128,10 @@ test('admin: a person who cannot be resolved is refused, not stored', async () =
 test('admin: a sentence that starts with the word is not the command', async () => {
   const { store, say } = setup({ owner: 'boss' });
   assert.match(await say('boss', 'jarvis admin promote ana'), /cuvintele de după jarvis admin\. jarvis ajutor admin arată cum se folosește/);
-  const HOW = /^jarvis admin shows who the admins are, and jarvis help admin how the owner chooses them\.$/;
-  for (const text of ['who are the admins?', 'make Ana an admin', 'how do I add an admin?']) assert.match(await say('boss', `jarvis ${text}`), HOW, text);
-  assert.match(await say('boss', 'jarvis cum o fac pe Ana admin?'), /^jarvis admin arată cine sunt adminii, iar jarvis ajutor admin cum îi alege proprietarul\.$/);
+  assert.equal(await say('boss', 'jarvis who are the admins?'), 'jarvis admin in a private chat shows who the admins are, and jarvis help admin how the owner chooses them.');
+  const HOW = /^To make somebody an admin, send jarvis admin add and their phone number, such as jarvis admin add \+40 712 345 678\. jarvis admin remove with the same number takes the role away\.$/;
+  for (const text of ['make Ana an admin', 'how do I add an admin?']) assert.match(await say('boss', `jarvis ${text}`), HOW, text);
+  assert.match(await say('boss', 'jarvis cum o fac pe Ana admin?'), /^Ca să faci pe cineva admin, trimite jarvis admin add și numărul de telefon al persoanei, /);
   assert.match(await say('guest', 'jarvis admin cine e?'), /^Doar adminii mei pot schimba ce știu, /);
   store.close();
 });

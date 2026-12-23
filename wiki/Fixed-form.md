@@ -17,7 +17,7 @@ You:    jarvis yes
 Jarvis: Saved. I added Atlas: invoice: Wednesday, 20 January 2027, 12:00.
         I write to nobody about it. If a group has to know, ask me there: jarvis atlas
         invoice.
-        jarvis undo takes it back.
+        jarvis undo takes back the last save, whoever made it.
 ```
 
 - The first line under `jarvis save` says what to do and with what.

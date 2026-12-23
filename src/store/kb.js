@@ -91,6 +91,10 @@ export function createKb(db, { transaction, now }) {
   const selLiveOn = db.prepare(
     `${ENTRIES} WHERE e.key IN (SELECT value FROM json_each(?)) AND ${LIVE} ORDER BY e.lineage`,
   );
+  const selRetired = db.prepare(
+    `${ENTRIES} WHERE e.status = 'retired' AND (e.key = ?1 OR e.key LIKE ?1 || '/%')
+       AND NOT EXISTS (SELECT 1 FROM kb_entry n WHERE n.lineage = e.lineage AND n.version = e.version + 1) ORDER BY e.lineage`,
+  );
   const selLiveAt = db.prepare(`${ENTRIES} WHERE ${LIVE_AT} ORDER BY e.lineage`);
   const selNextLineage = db.prepare('SELECT coalesce(max(lineage), 0) + 1 AS lineage FROM kb_entry');
   const insEntry = db.prepare(`
@@ -311,6 +315,11 @@ export function createKb(db, { transaction, now }) {
      */
     heads({ keys } = {}) {
       return (keys ? selLiveOn.all(JSON.stringify(keys)) : selLive.all()).map(toEntry);
+    },
+
+    /** The entries on a key, or under it, that were taken out of the answers. @param {string} key @returns {Entry[]} */
+    retired(key) {
+      return selRetired.all(key).map(toEntry);
     },
 
     /** The entries as they were right after a batch. @param {number} batchId @returns {Entry[]} */
