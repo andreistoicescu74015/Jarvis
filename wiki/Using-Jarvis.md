@@ -1,4 +1,4 @@
-Start the message with `jarvis`, `@jarvis` or a mention of its account, in a group and in a private chat. Jarvis ignores everything else.
+Start the message with `jarvis`, `@jarvis` or a mention of its account, in a group and in a private chat. Jarvis ignores everything else, and does not notice when you edit a message: send it again.
 
 A word such as `list` or `help` is a command only when the rest fits it. `jarvis list of deadlines` is a question.
 
@@ -13,6 +13,8 @@ Ask in plain words, in English or in Romanian. The answer comes in the language 
 - `jarvis what deadlines are there`
 - `jarvis link to the invoice form`
 - `jarvis când e ședința?`
+
+Every question has to say what it is about, because Jarvis does not remember the one before. It only answers: it sends no reminders and does not say when something changes, so ask again before the day.
 
 How Jarvis chooses what to show:
 
@@ -29,7 +31,7 @@ How Jarvis chooses what to show:
 
 The roles belong to Jarvis and are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis.
 
-An admin keeps the role after changing the phone number, and whoever gets the old number does not get the role. The owner is known by the number in the [settings](Running-Jarvis#the-owner): change it there before you give it up.
+An admin who has written to Jarvis since getting the role keeps it after changing the phone number, and whoever gets the old number does not get it. The owner is known by a phone number, or by an id when WhatsApp hides the number: set the new number in the [settings](Running-Jarvis#the-owner) before you give the old one up.
 
 ## For everyone
 
@@ -48,7 +50,7 @@ An admin keeps the role after changing the phone number, and whoever gets the ol
 | `jarvis yes`, `jarvis no` | Saves or drops the change Jarvis has just shown you. |
 | `jarvis list`, `jarvis list <subject>` | Shows the newest entries, or those of one subject, with their numbers. Write a dash for a space: `jarvis list new-office`. |
 | `jarvis list #12` | Shows every version of one entry, and in a private chat who saved it. |
-| `jarvis undo` | Takes back the last saved message, whoever sent it. Sent again, it takes back the one before. |
+| `jarvis undo` | Takes back the last saved message at once, whoever sent it. Sent again, it takes back the one before. To put one back, send the lines it shows with `jarvis save` above them, or with `jarvis` in front when they number the weeks. |
 | `jarvis weeks ...` | [Numbers the weeks](Recording-information#numbered-weeks), or shows their dates. |
 | `jarvis status` | Counts the entries and the admins, and shows what is switched on and which version runs. |
 | `jarvis admin` | Lists the owner and the admins, in a private chat. |
@@ -60,13 +62,13 @@ An admin keeps the role after changing the phone number, and whoever gets the ol
 | --- | --- |
 | `jarvis status`, in a private chat | Starts with [what needs attention and what the others saved](#what-the-owner-sees). |
 | `jarvis status changes` | Shows what the others changed in the last 14 days, with the old and the new values. |
-| `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. |
+| `jarvis admin add <person>`, `jarvis admin remove <person>` | Adds or removes an admin. Jarvis does not tell them, so ask a new admin to send `jarvis whoami`: `(admin)` in the answer shows that the number was right. |
 | `jarvis reset all` | Deletes all the information, then restarts. The WhatsApp session, the roles, and the ids and phone numbers of people stay. What was saved before the last [daily copy](Running-Jarvis#daily-copies) can be [brought back](Running-Jarvis#go-back-to-the-copy-of-a-day) for 14 days. |
 | `jarvis restart` | Restarts the bot. |
 | `jarvis shutdown` | Stops the bot until somebody starts it. On a server set up by the [installer](Deploying), a restart of the server starts it too. |
 | `jarvis logout` | Unlinks the WhatsApp device, then restarts and prints a new QR code. |
 
-A person is a mention or a phone number with its country code, such as `+40 712 345 678`.
+A person is a mention or a phone number with its country code, such as `+40 712 345 678`. Name one person in a message. Use a mention for somebody with a WhatsApp username, because WhatsApp can hide their number from the bot.
 
 ## What the owner sees
 

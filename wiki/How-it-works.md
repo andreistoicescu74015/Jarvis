@@ -26,7 +26,7 @@ The usual words of a school and an office mean the same in both languages: "șed
 
 A message can hold several questions, and Jarvis answers the first four. When a sentence ends in a question mark, Jarvis takes the question from there, with what goes on after it, such as "and the picnic", and leaves out what is told around it.
 
-It then shows the entries that fit, as they were written, with the day each one was saved. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing or the place you asked about, or the entry does not say who or how much, it says so before it shows anything else about the subject.
+It then shows the entries that fit, as they were written, with the day each one was saved. It marks the ones that are not confirmed, were cancelled or are in the past. When it knows nothing about the thing you asked about, or the entry does not say how much, it says so before it shows anything else about the subject. It does not always say that the day, the place or the person is missing, so look for it in the answer.
 
 If it does not find something that is saved, ask with the name of the subject, or ask an admin to add another name for it.
 
@@ -44,6 +44,6 @@ The owner can look up [who changed what](Using-Jarvis#what-the-owner-sees).
 
 ## What is stored, and where
 
-Everything is in two files on the machine Jarvis runs on. One has the information, the roles, and the WhatsApp ids and phone numbers of the people who have written to Jarvis; next to it are [daily copies](Running-Jarvis#daily-copies) of it. The other has the WhatsApp session. Jarvis does not store the questions it gets.
+Everything is in two files on the machine Jarvis runs on. One has the information, the roles, and the WhatsApp ids and phone numbers of the people who have written to Jarvis; next to it are [daily copies](Running-Jarvis#daily-copies) of it. The other has the WhatsApp session. Jarvis does not store the questions it gets; they stay in the WhatsApp chats of its account, where whoever has the phone of the bot can read them.
 
-[SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) lists exactly what is stored, who could read it, and what is sent to WhatsApp and to GitHub Copilot.
+[SECURITY.md](https://github.com/andreistoicescu74015/Jarvis/blob/main/SECURITY.md) lists exactly what is stored, who could read it, and what is sent to GitHub Copilot.

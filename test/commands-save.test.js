@@ -54,7 +54,7 @@ test('save: problems name the line, and no drops the proposal', async () => {
   assert.match(await say('jarvis no'), /Dropped/);
   assert.match(await say('jarvis no'), /You have nothing to confirm/);
   assert.match(await say('jarvis save'), /jarvis help save/);
-  assert.match(await say('jarvis help save'), /The owner can see who changed what\.$/);
+  assert.match(await say('jarvis help save'), /The other admins can see who changed what\.$/);
   store.close();
 });
 

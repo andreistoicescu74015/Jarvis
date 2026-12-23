@@ -85,7 +85,7 @@ export default {
   summary: 'Show what is saved, what is switched on, and the version.',
   usage: 'jarvis status | status changes',
   details:
-    'Counts the entries and the people, and shows whether plain words are on, how the weeks are numbered, and which version runs.\n' +
+    'Counts the entries and the admins, and shows whether plain words are on, how the weeks are numbered, and which version runs.\n' +
     `In a private chat the owner also sees who saved what in the last ${DAYS} days, and before that what needs attention: an admin who was added ${DAYS} days ago and has not written since, ` +
     `entries of the next ${SOON} days that are not confirmed, a daily copy that was not made, and plain words that do not work. ` +
     `${code('jarvis status changes')} shows the old and the new value of each change.`,

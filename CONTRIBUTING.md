@@ -12,11 +12,12 @@ pull request merges only when CI passes.
 | `src/kb/` | The information: the fixed form (`syntax.js`, `when.js`), changes (`edit.js`), plain words (`draft.js`), and questions (`asked.js` reads one, `answer.js` answers it). |
 | `src/store/` | The database and its daily copies. All SQL is here. |
 | `src/whatsapp/` | The connection to WhatsApp, and who is who on it. Nothing else imports Baileys. |
-| `src/ai/` | The one call to GitHub Copilot. |
+| `src/ai/` | The calls to GitHub Copilot. |
 | `deploy/`, `scripts/` | What runs on a server, and `npm run server`. |
 
 `src/whatsapp-main.js` puts it together for WhatsApp, and `src/cli.js` for the terminal. A new command is a file in
-`src/commands/`, an import and an entry in `src/commands/index.js`, and a row in `wiki/Using-Jarvis.md`.
+`src/commands/`, an import and an entry in `src/commands/index.js`, its name in `test/commands-index.test.js`, which
+says who may run it, and a row in `wiki/Using-Jarvis.md`.
 
 ## Branches
 
@@ -87,6 +88,9 @@ only the documentation changed.
 
 Dependabot opens pull requests for npm, GitHub Actions and Docker base image updates every week. A person merges
 them, because a server installs whatever is merged.
+
+GitHub's advisory database lacks most security advisories of Baileys, so no check here sees them: look at
+https://github.com/WhiskeySockets/Baileys/security/advisories before you put off an update of `baileys`.
 
 ## Documentation
 

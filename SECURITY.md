@@ -20,13 +20,19 @@ The maintainer answers in the advisory and agrees the disclosure with you once a
 
 An admin can add, change and undo information, in every chat. The owner can do the same, and is the only
 one who can add or remove admins, wipe the data, stop or restart the bot, or unlink the WhatsApp session.
-Everyone else can ask questions and use the read-only commands. Being an admin of a WhatsApp group grants
-nothing.
+Everyone else can ask questions and use `jarvis help`, `jarvis whoami` and `jarvis ping`. Being an admin of a
+WhatsApp group grants nothing.
+
+On a server set up by the installer, whoever can merge into `main` of this repository controls the bot too,
+because the server installs what is merged there.
 
 While Jarvis has no owner, the first person to send it `jarvis admin claim` in a private chat becomes the
-owner. Set `JARVIS_OWNER` before you pair the account to close that window. The owner is recognized by the phone
-number in that setting, so change the setting before you give up the number. An admin is recognized by the
-WhatsApp account, which a new holder of the number does not have.
+owner. Set `JARVIS_OWNER` before you pair the account to close that window. The owner is recognized by a phone
+number, the one in that setting or the one that sent the claim, as long as WhatsApp shows it. So set `JARVIS_OWNER`
+to the new number before you give the old one up. When WhatsApp hides the number, an id that ends in `@lid` takes its
+place, and stands for the WhatsApp account. An admin who was added by phone number is recognized by it until the first
+message they send with the role, and from then on by their WhatsApp account, which a new holder of the number does not
+have.
 
 ## Who can read the information
 
@@ -34,7 +40,8 @@ Anyone who can send Jarvis a message, in private or in a group it is in, gets an
 information. Do not save anything that should not reach all of them.
 
 Jarvis also stores who saved each change. An admin sees it for one entry with `jarvis list #12`, and the owner for
-all of them with [`jarvis status changes`](https://github.com/andreistoicescu74015/Jarvis/wiki/Using-Jarvis#what-the-owner-sees).
+what the other admins saved in the last 14 days with
+[`jarvis status changes`](https://github.com/andreistoicescu74015/Jarvis/wiki/Using-Jarvis#what-the-owner-sees).
 Both show people only in a private chat, and so does `jarvis admin`.
 
 ## What leaves the server
@@ -52,10 +59,11 @@ words after `jarvis save`. It then sends:
 
 The model needs these to tell what the message is about.
 
-Apart from what the message itself says, it does not send questions, the texts, places and links of entries, or
-anything about people. GitHub handles what it gets under its own terms, and on a personal plan may train models on
-it unless the owner of the token turns that off in the Copilot settings. Copilot has no tools and no access to the
-server, and its answer can only become a change that the admin has to confirm.
+Apart from what the message itself says, it does not send questions, the texts, places and links of entries, or who
+asked or saved something. The name of a person in a key or in another name of a subject is sent. GitHub handles what
+it gets under its own terms, and on a personal plan may train models on it unless the owner of the token turns that
+off in the Copilot settings. Copilot has no tools and no access to the server, and its answer can only become a change
+that the admin has to confirm.
 
 When the owner sends `jarvis status` in a private chat, Jarvis asks GitHub how much the account of the token has left
 this month, and sends nothing but the token. Without the token Jarvis connects to nothing but WhatsApp.
