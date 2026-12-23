@@ -68,6 +68,12 @@ test('adapter: exposes the Adapter contract', () => {
   assert.equal(typeof a.stop, 'function');
 });
 
+test('adapter: does not ask WhatsApp for the whole message history', () => {
+  const makeSocket = fakeSocketFactory();
+  createWhatsAppAdapter(opts({ makeSocket })).start({ onMessage: async () => {} });
+  assert.equal(makeSocket.sockets[0].config.syncFullHistory, false);
+});
+
 test('adapter: learns the ids of those who call the bot, and of nobody else', async () => {
   const makeSocket = fakeSocketFactory();
   const learned = [];
@@ -147,7 +153,7 @@ test('adapter: send renders content and brackets it with presence updates', asyn
   a.start({ onMessage: async () => {} });
 
   await a.send('9@s.whatsapp.net', 'pong');
-  assert.deepEqual(makeSocket.sockets[0].sent, [{ jid: '9@s.whatsapp.net', content: { text: 'pong' } }]);
+  assert.deepEqual(makeSocket.sockets[0].sent, [{ jid: '9@s.whatsapp.net', content: { text: 'pong', linkPreview: null } }]);
   assert.deepEqual(makeSocket.sockets[0].presence.map((p) => p.state), ['composing', 'paused']);
 });
 
@@ -245,6 +251,32 @@ test('adapter: tries again without end, waiting longer until a connection has la
   await open(61_000);
   await close();
   assert.equal(waits.at(-1), 1000);
+});
+
+test('adapter: until somebody pairs, new codes follow without a longer wait, and a scan is followed at once', async () => {
+  const makeSocket = fakeSocketFactory();
+  const clock = { now: 1_000_000 };
+  const waits = [];
+  const a = createWhatsAppAdapter(opts({ makeSocket, random: () => 1, now: () => clock.now, sleep: async (ms) => { waits.push(ms); } }));
+  a.start({ onMessage: async () => {} });
+  const update = async (u) => { makeSocket.sockets.at(-1).ev.emit('connection.update', u); await settle(); };
+  const close = (statusCode) => update({ connection: 'close', lastDisconnect: { error: { output: { statusCode } } } });
+  for (let n = 0; n < 8; n++) {
+    await update({ qr: 'code' });
+    clock.now += 160_000;
+    await close(408); // no more codes on this connection
+  }
+  await update({ qr: 'code' });
+  clock.now += 60_000;
+  await close(515); // somebody has scanned it
+  assert.deepEqual(waits, [1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 0]);
+  // A connection that closes right after its code is not asked in a loop.
+  for (let n = 0; n < 4; n++) {
+    await update({ qr: 'code' });
+    clock.now += 5000;
+    await close(503);
+  }
+  assert.deepEqual(waits.slice(9), [2000, 4000, 8000, 16_000]);
 });
 
 test('adapter: a fatal close (replaced/forbidden) stops without reconnecting', async () => {
@@ -441,6 +473,9 @@ test('adapter: one person cannot use up the answers of everybody else', async ()
   clock.now += 61_000;
   await send(flood('1@lid', 1));
   assert.equal(received.length, 12);
+  clock.now += 61_000;
+  await send(['1@lid', '2@lid', '3@lid', '4@lid'].flatMap((who) => flood(who, 8)));
+  assert.equal(received.length, 12 + 30); // and one chat gets no more than that in a minute
 });
 
 test('adapter: the messages of one person are handled one after the other', async () => {

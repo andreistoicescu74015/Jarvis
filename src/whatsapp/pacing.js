@@ -11,26 +11,23 @@
 
 /**
  * The global minimum-spacing limiter. `nextWaitMs` returns how long to wait before the next
- * send so sends stay at least `minIntervalMs` apart, plus any caller-supplied jitter. It
+ * send so sends stay at least `minIntervalMs` apart. It
  * reserves the slot forward (so concurrent callers get staggered times), which is what keeps a
  * burst across different chats spaced.
  *
  * @param {{ minIntervalMs?: number, now?: () => number }} [opts]
- * @returns {{ nextWaitMs: (jitterMs?: number) => number }}
+ * @returns {{ nextWaitMs: () => number }}
  */
 export function createRateLimiter({ minIntervalMs = 800, now = () => Date.now() } = {}) {
-  // Clamp to a non-negative integer so a stray env value can never make spacing nonsensical.
+  // Clamp to a non-negative integer, so that the spacing makes sense for any value.
   const interval = Math.max(0, Math.floor(Number(minIntervalMs) || 0));
   let last = -Infinity; // scheduled time of the previous send
 
   return {
-    /**
-     * @param {number} [jitterMs] extra random delay the caller adds (>= 0).
-     * @returns {number} milliseconds to wait before sending now.
-     */
-    nextWaitMs(jitterMs = 0) {
+    /** @returns {number} milliseconds to wait before sending now. */
+    nextWaitMs() {
       const t = now();
-      const sendAt = Math.max(t, last + interval) + Math.max(0, jitterMs);
+      const sendAt = Math.max(t, last + interval);
       last = sendAt;
       return sendAt - t;
     },

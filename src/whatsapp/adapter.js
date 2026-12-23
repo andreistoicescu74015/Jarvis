@@ -72,6 +72,7 @@ export function createWhatsAppAdapter({
   let onMessage = async () => {};
   let stopped = false;
   let attempts = 0;
+  let codesAt = 0; // when this connection showed its first code
   let connectedAt = 0; // the latest 'open'; 0 = never connected
   let down = false; // between a close and the next open
   const waiting = []; // replies that wait for the next open
@@ -160,6 +161,7 @@ export function createWhatsAppAdapter({
   async function onConnectionUpdate({ connection, lastDisconnect, qr } = {}, eventSock) {
     if (eventSock !== sock) return;
     if (qr) {
+      codesAt ||= now();
       log.info('wa: scan the QR below to pair');
       renderQr(qr);
     }
@@ -198,8 +200,9 @@ export function createWhatsAppAdapter({
       return;
     }
     // Every login is seen by WhatsApp, so a server that accepts one and closes again is not asked in a loop:
-    // the waits grow until a connection has lasted.
-    if (lasted >= STABLE_MS) attempts = 0;
+    // the waits grow until a connection has lasted, or has shown codes for as long while nobody was logged in.
+    if (lasted >= STABLE_MS || (codesAt && now() - codesAt >= STABLE_MS)) attempts = 0;
+    codesAt = 0;
     const delay = action === 'restart' && !attempts ? 0 : backoffMs(attempts, { rand: random });
     attempts += 1;
     log[attempts > 5 ? 'warn' : 'debug']('wa: connection closed, trying again', { statusCode, attempts, inSeconds: Math.round(delay / 1000) });

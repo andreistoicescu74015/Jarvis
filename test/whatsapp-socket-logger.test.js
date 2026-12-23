@@ -44,6 +44,14 @@ test('socketLogger: the redundant "stream errored out" error is demoted to debug
   assert.deepEqual(lines.debug, ['wa: stream errored out']); // redundant churn demoted
 });
 
+test('socketLogger: a phone number in the text is shortened', () => {
+  const { log, lines } = capture();
+  const wa = socketLogger(log);
+  wa.warn('Invalid entry for 40733333333@s.whatsapp.net (pair not resolved)');
+  wa.error({ some: 'object' }, 'no session for 40733333333@s.whatsapp.net');
+  assert.deepEqual([...lines.warn, ...lines.error], ['wa: Invalid entry for ...333@s.whatsapp.net (pair not resolved)', 'wa: no session for ...333@s.whatsapp.net']);
+});
+
 test('socketLogger: accepts pino object-or-message call shapes and never throws', () => {
   const { log, lines } = capture();
   const wa = socketLogger(log);

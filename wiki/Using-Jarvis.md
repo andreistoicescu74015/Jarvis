@@ -37,7 +37,7 @@ An admin keeps the role after changing the phone number, and whoever gets the ol
 | --- | --- |
 | `jarvis help`, or `jarvis ajutor` | Shows how to ask and what you can send, and names the subjects that have something that is not over, the newest first, at most 20. |
 | `jarvis help <command>` | Explains one command. |
-| `jarvis whoami` | Shows your id, and whether you are the owner or an admin. |
+| `jarvis whoami` | Shows your id, and whether you are the owner or an admin. In a private chat the id is your phone number, when WhatsApp shows it. |
 | `jarvis ping` | Answers `pong`. |
 
 ## For admins
@@ -52,7 +52,7 @@ An admin keeps the role after changing the phone number, and whoever gets the ol
 | `jarvis weeks ...` | [Numbers the weeks](Recording-information#numbered-weeks), or shows their dates. |
 | `jarvis status` | Counts the entries and the admins, and shows what is switched on and which version runs. |
 | `jarvis admin` | Lists the owner and the admins, in a private chat. |
-| `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else. |
+| `jarvis whoami <person>` | Shows the id Jarvis uses for somebody else, with the phone number of a mention only in a private chat. |
 
 ## For the owner
 
@@ -72,7 +72,7 @@ A person is a mention or a phone number with its country code, such as `+40 712 
 
 Jarvis does not write to the owner by itself. When the owner sends `jarvis status` in a private chat, the answer starts with what needs attention:
 
-- an admin who was added at least 14 days ago and has never written to Jarvis, because the number may be wrong
+- an admin who was added at least 14 days ago and has not written to Jarvis since, because the number may be wrong
 - an entry of today or the next three days that is not confirmed, which means that it was saved with `certainty: tentative`
 - no [daily copy](Running-Jarvis#daily-copies) from today or yesterday
 - plain words that do not work, with the reason
