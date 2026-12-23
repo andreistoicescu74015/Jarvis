@@ -392,7 +392,7 @@ test('unclearTargets: the subject alone, the day and the words of a message say 
     { lineage: 4, key: 'fizica/examen', kind: 'event', when: at('2027-01-27') },
     { lineage: 5, key: 'laborator', kind: 'rule', text: 'Se poartă mănuși.' },
     { lineage: 6, key: 'nova/audit', kind: 'info', when: at('2026-12-01') }, // over
-    { lineage: 7, key: 'antrenament', kind: 'event', when: at('2027-02-10') },
+    { lineage: 7, key: 'gimnastica', kind: 'event', when: at('2027-02-10') },
   ];
   const names = ['nova', 'chimie', 'fizica'].map((key) => ({ form: key, key, exact: false }));
   const ask = (text, source) => unclearTargets(text, source, { today, entries, names, calendar: { weeks: [], breaks: [] }, labelOf: (key) => key });
@@ -431,7 +431,7 @@ test('unclearTargets: the subject alone, the day and the words of a message say 
     ['workshopul nova e in amf B', 'move #2\nwhere: Amfiteatrul B'],
     ['workshopul nova e la biroul Ioanei', 'move #2\nwhere: birou, la Ioana'],
     ['the nova workshop has no place any more', 'update #2\nwhere: -'],
-    ['the chemistry exam is in room 4', 'move #7\nwhere: room 4', 'Is this about antrenament (#7)? Your message does not name it.'], // it names another one
+    ['the chemistry exam is in room 4', 'move #7\nwhere: room 4', 'Is this about gimnastica (#7)? Your message does not name it.'], // it names another one
     ['the gymnastics is in room 4', 'move #7\nwhere: room 4'], // which can be its name in the other language
     ['the 20th is off', 'update #2\nnote: Not on 20 January.', 'Is this about nova/workshop (#2)? Your message does not name it.'], // more can be on that day
     ['we meet on tuesday at 11', 'move #1\nwhen: 12.01 11:00'],
