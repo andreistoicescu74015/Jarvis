@@ -28,6 +28,25 @@ test('help: lists what the reader can send, and nothing else', async () => {
   assert.match(owner, /- whoami:[\s\S]*For admins\n- save:[\s\S]*For the owner\n- reset:/);
 });
 
+test('help: ends with the names of the subjects, the newest first, in every chat', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-22T12:00') });
+  const say = setup();
+  const last = async (sender, level) => (await say('jarvis help', sender, level)).split('\n').at(-1);
+  const save = async (text) => {
+    await say(`jarvis save\n${text}`, 'boss');
+    assert.match(await say('jarvis yes', 'boss'), /^Saved/);
+  };
+  assert.doesNotMatch(await say('jarvis help', 'guest'), /Subjects/);
+  await save('add Orion/meeting\nwhen: 14.01 10:00\n\nadd Cantină/program\ntext: 12-15\n\nadd orion/report\nkind: deadline\nwhen: 21.12\n\nadd parcare\ntext: Până la 22.\n\nadd Orion/plan\ntext: x\n\nadd picnic\nwhen: 21.12\n\nadd târg\ntext: x\nuntil: 22.12');
+  assert.equal(await last('guest', 'group'), 'Subiecte / Subjects: Târg, Orion, Parcare, Cantină'); // the picnic was yesterday
+  assert.equal(await last('boss', 'private'), 'Subiecte / Subjects: Târg, Orion, Parcare, Cantină');
+  t.mock.timers.setTime(new Date('2026-12-23T12:00').getTime());
+  await save('retire parcare');
+  assert.equal(await last('guest', 'private'), 'Subiecte / Subjects: Orion, Cantină');
+  await save(Array.from({ length: 21 }, (_, n) => `add s${n}/plan\ntext: x`).join('\n\n'));
+  assert.match(await last('ana', 'group'), /^Subiecte \/ Subjects: S20, S19, [^a-z]*, S1, și încă 3 \/ and 3 more$/);
+});
+
 test('help <command>: explains one command, and who may use it', async () => {
   const say = setup();
   assert.match(await say('jarvis help ping', 'guest'), /^ping: Check the bot is alive\.\nUsage: jarvis ping\nWho: anyone\n\nAnswers/);

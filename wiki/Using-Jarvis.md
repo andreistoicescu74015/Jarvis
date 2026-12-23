@@ -4,11 +4,12 @@ A word such as `list` or `help` is a command only when the rest fits it. `jarvis
 
 ## Asking
 
-Ask in plain words, in English or in Romanian. The answer comes in the language of the question; the texts stay as the admins wrote them. A message with only a name, such as `jarvis atlas`, is answered in Romanian.
+Ask in plain words, in English or in Romanian. The answer comes in the language of the question; the texts stay as the admins wrote them. A message that does not show its language, such as `jarvis atlas`, is answered in Romanian.
 
 - `jarvis when is the atlas meeting?`
 - `jarvis where is the meeting?`
 - `jarvis what is on tomorrow`, `jarvis what is on 21 December`, `jarvis what is on in week 13`
+- `jarvis what week is it?`, if the weeks are numbered
 - `jarvis what deadlines are there`
 - `jarvis link to the invoice form`
 - `jarvis când e ședința?`
@@ -34,7 +35,7 @@ An admin keeps the role after changing the phone number, and whoever gets the ol
 
 | Command | What it does |
 | --- | --- |
-| `jarvis help`, or `jarvis ajutor` | Shows how to ask and what you can send. |
+| `jarvis help`, or `jarvis ajutor` | Shows how to ask and what you can send, and names the subjects that have something that is not over, the newest first, at most 20. |
 | `jarvis help <command>` | Explains one command. |
 | `jarvis whoami` | Shows your id, and whether you are the owner or an admin. |
 | `jarvis ping` | Answers `pong`. |

@@ -2,7 +2,7 @@ import { addDays, isDate, weekdayOf } from './calendar.js';
 import { fold } from './fold.js';
 import { isEverydayWord, KINDS, OTHER_WORDS } from './label.js';
 import { MONTHS, nearDate, WEEKDAYS } from './when.js';
-import { isQuestionWord, languageOf, SMALL_WORDS, TIMES } from './words.js';
+import { isQuestionWord, languageOf, SMALL_TALK, SMALL_WORDS, TIMES } from './words.js';
 
 /**
  * What a question asks for, read from its words: a time, groups, the names of subjects, the kinds of thing,
@@ -26,6 +26,7 @@ export function sameWord(word, name) {
   if (word === name) return true;
   if (word[0] !== name[0] || /\d/.test(name)) return false; // the first letter settles most of them quickly
   const w = evenVowels(word);
+  if (w.endsWith('es') && !w.startsWith(evenVowels(name))) return false; // "classes" is a form of "class", but "sales" is none of "sala"
   return [stem(name), name].map(evenVowels).some((s) => s.length >= 3 && w.startsWith(s) && (w === s || ENDINGS.has(w.slice(s.length)))); // "raportul", "voleiul"
 }
 
@@ -61,7 +62,7 @@ const FAMILY = [
 
 /** Whether a word that is not a usual one is of the family of `name`: a verb for it, or who does it. */
 function isRelated(word, name) {
-  if (isUsual(word) || isQuestionWord(word)) return false;
+  if (isUsual(word) || isQuestionWord(word) || SMALL_TALK.has(word)) return false;
   return meaningsOf(name).some((n) => {
     let at = 0;
     while (at < word.length && word[at] === n[at]) at++;
@@ -129,7 +130,7 @@ function kindsOf(things) {
 // What a question is about without its name.
 const HINTS = [
   ['meeting', /\b(?:ne (?:mai )?(?:vedem|intalnim|adunam|reunim|strangem)|we (?:\w+ )?(?:meet|gather))\b/],
-  ['contact', /\b(?:(?:pe cine|cui|cu cine) (?:\w+ ){0,2}(?:sun|sunam|suna|scriu|scriem|scrie|anunt|anuntam|vorbesc|vorbim|vorbi|contactez|intreb|adresez|adresam|apelez)|who (?:\w+ ){1,2}(?:call|phone|write|mail|email|ask|contact|talk|speak|tell|reach|turn)|(?:call|reach|contact) (?:someone|somebody))\b/],
+  ['contact', /\b(?:(?:pe cine|cui|cu cine) (?:\w+ ){0,2}(?:sun|sunam|suna|scriu|scriem|scrie|anunt|anuntam|vorbesc|vorbim|vorbi|contactez|intreb|adresez|adresam|adresa|apelez)|who (?:\w+ ){1,2}(?:call|phone|write|mail|email|ask|contact|talk|speak|tell|reach|turn)|(?:call|reach|contact) (?:someone|somebody))\b/],
   ['leave', /\b(?:(?:cer|cerem|iau|luam|lua) (?:o zi |zile )?liber[ae]?|zi(?:le)? libere?a?|(?:days?|time) off)\b/],
 ];
 
@@ -199,11 +200,11 @@ function readTime(take, today) {
     }) ??
     dated(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)? (?:of )?(${MONTH})\\b(?: (\\d{4})\\b)?`), ([, d, mo, y]) => day(d, month(mo), y)) ??
     dated(new RegExp(`\\b(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?\\b(?![:.]\\d)`), ([, mo, d]) => day(d, month(mo))) ??
-    dated(/(?<!\b(?:la|ora|at) |[\d.:])\b(\d{1,2})\.(\d{1,2})(?:\.(\d{4}|\d{2}))?\b(?![.:]\d)/, ([, d, mo, y]) => day(d, mo, y));
+    dated(/(?<!\b(?:la|ora|at|sala|salii|camera|camerei|aula|aulei|room|cabinet\w*|etaj\w*|floor|nr|numarul|number) |[\d.:])\b(\d{1,2})\.(\d{1,2})(?:\.(\d{4}|\d{2}))?\b(?![.:]\d)/, ([, d, mo, y]) => day(d, mo, y));
   if (date) return date;
 
   // The day alone, as in "pe 13" or "the 13th", is the next one that comes. Before the name of a thing it is a number.
-  const alone = dated(/\b(?:(?:pe|din|on) (\d{1,2})|(?:the|on|by|until) (\d{1,2})(?:st|nd|rd|th))\b(?![:./-]?\d| ?%)/, ({ 0: found, 1: d = '', 2: nth = '', index }) => {
+  const alone = dated(/\b(?:(?:pe|din|on) (\d{1,2})|(?:(?:the|on) |(?<=\b(?:by|until) ))(\d{1,2})(?:st|nd|rd|th))\b(?![:./-]?\d| ?%)/, ({ 0: found, 1: d = '', 2: nth = '', index }) => {
     const rest = take.text.slice(index + found.length);
     const next = /^ ([\p{L}\p{N}]+)/u.exec(rest)?.[1];
     if (next === 'de' || (next && !isQuestionWord(next)) || /^ (?:si|and|to|sau|or|pana (?:la|pe|in)) \d/.test(rest)) return undefined;
@@ -215,6 +216,14 @@ function readTime(take, today) {
   if ((m = take(/\b(?:in|peste) (\d{1,2}) (?:de )?(?:zile|days)\b/))) return on(addDays(today, Number(m[1])));
   if (take(/\b(?:(?:saptamana|sapt) (?:viitoare|urmatoare|care vine)|next week)\b/)) return { from: addDays(monday, 7), to: addDays(monday, 13) };
   if (take(/\b(?:(?:saptamana|sapt) (?:asta|aceasta|curenta)|this week)\b/)) return { from: today, to: addDays(monday, 6) };
+  // "Last week" has passed, and "the last week of January" can be still to come.
+  const last = (what, ro) => take(new RegExp(`\\b(?:(?<!the )last (${what})(?! of)|${ro})\\b`));
+  if (last('week', '(?:saptamana|sapt) trecuta')) return { from: addDays(monday, -7), to: addDays(monday, -1) };
+  if (last('month', 'luna trecuta')) return monthOf(addDays(monthOf(today).from, -1));
+  if ((m = last(DAY, `(${DAY}|${Object.keys(ARTICLED).join('|')}) trecuta?`))) {
+    const day = ARTICLED[m[2]] ?? WEEKDAYS.get(m[1] ?? m[2]);
+    return on(addDays(today, -((weekdayOf(today) - day + 6) % 7) - 1));
+  }
   if (take(/\b(?:luna (?:viitoare|urmatoare)|next month)\b/)) return monthOf(addDays(monthOf(today).to, 1));
   if (take(/\b(?:luna (?:asta|aceasta|curenta)|this month)\b/)) return { from: today, to: monthOf(today).to };
   const named = (name) => monthOf(nearDate('1', month(name), undefined, today));
@@ -237,30 +246,32 @@ function readTime(take, today) {
 
 /**
  * @param {string} question
- * @param {{ today: string, names: { form: string, key: string, exact: boolean }[], things: { name: string, number?: string }[], groups: Set<string>, places?: string[], written?: Set<string> }} known
- *   `names`: what subjects are called; an `exact` one counts only in capitals. `things`: what entries are about,
- *   such as the report number 2. `groups`: the group numbers in use. `places`: where they are, folded. `written`: the
- *   words of their texts, which are no typing mistakes.
+ * @param {{ today: string, names: { form: string, key: string, exact: boolean }[], isThing?: (name: { form: string, key: string }) => boolean, things: { name: string, number?: string }[], groups: Set<string>, places?: string[], written?: Set<string> }} known
+ *   `names`: what subjects are called; an `exact` one counts only in capitals. `isThing`: whether one of them is only the
+ *   name of a kind of thing. `things`: what entries are about, such as the report number 2. `groups`: the group numbers
+ *   in use. `places`: where they are, folded. `written`: the words of their texts, which are no typing mistakes.
  * @returns {{
- *   time?: { from?: string, to?: string, week?: number, weekday?: number, later?: { from: string, to: string } },
+ *   time?: { from?: string, to?: string, week?: number, weekday?: number, later?: { from: string, to: string }, upTo?: boolean },
  *   text: string,
  *   deadlines: boolean,
  *   hint?: string,
  *   place?: string,
  *   groups: string[],
  *   about: string[],
- *   kinds: { name: string, typed: string, named: boolean, number?: string }[],
+ *   kinds: { name: string, typed: string, named: boolean, number?: string, byVerb?: boolean }[],
  *   others: { word: string, typed: string, named: boolean }[],
  * }} `others`: the words that mean something and are none of the rest. `named`: a word stands where the name of a
  *   subject would, as "chemistry" in "the chemistry exam". In Romanian the name comes after, "examenul chimie", and what
- *   comes before is mostly a verb: "când scriem raportul".
+ *   comes before is mostly a verb: "când scriem raportul". `byVerb`: only a verb says it, as in "when do we launch".
  *   `text`: the question, folded and without typing mistakes. `place`: one of the known places, written in full.
+ *   `upTo`: the days before that time are meant too, as in "by Friday".
  *   `hint`: the kind it is about without naming it, as in "when do we meet".
  */
-export function readQuestion(question, { today, names: subjects, things, groups: inUse, places = [], written: said = new Set() }) {
+export function readQuestion(question, { today, names: subjects, isThing = () => false, things, groups: inUse, places = [], written: said = new Set() }) {
   const written = joined(question.normalize('NFC'));
   const partsOf = (form) => fold(form).split(/[\s-]+/);
-  const text = corrected(fold(written), [...subjects.filter((s) => !s.exact).flatMap((s) => partsOf(s.form)), ...things.flatMap((t) => t.name.split('-'))], said);
+  const text = corrected(fold(written), [...subjects.filter((s) => !s.exact).flatMap((s) => partsOf(s.form)), ...things.flatMap((t) => t.name.split('-'))], said)
+    .replace(/(?<=\b(?:pot|poti|poate|putem|puteti|voi|vei|va|vom|veti|vor) )prezenta\b/, 'prezentare'); // the verb, and not who was present
   const tokens = tokensOf(text);
   const typed = tokensOf(written).map((t) => t.word);
   if (typed.length !== tokens.length) typed.splice(0, typed.length, ...tokens.map((t) => t.word));
@@ -279,13 +290,21 @@ export function readQuestion(question, { today, names: subjects, things, groups:
     for (const m of once) take.text = take.text.slice(0, m.index) + '|'.repeat(m[0].length) + take.text.slice(m.index + m[0].length);
     return once[0] ?? null;
   };
-  take.text = text;
+  // "Lab 4.10" is a room when a place is called so, and otherwise the lab on 4 October.
+  take.text = text.replace(/\p{L}+ \d{1,2}\.\d{1,2}\b/gu, (found) => (places.some((p) => new RegExp(`${found.replace('.', '\\.')}(?!\\d)`).test(p)) ? found.replace('.', '_') : found));
   const time = readTime(take, today);
+  if (time && take(/(?<=^[^|]*)\b(?:pana(?: la(?: data de)?| pe| in)?|until|till|by|before)(?: (?:the|this|next))? (?=\|)/)) time.upTo = true;
   take(/\bin order to\b/); // and nothing that somebody orders
+  // "The lab session" is the lab, and "the exam session" the weeks of the exams.
+  const isSaid = (re) => subjects.some((s) => re.test(s.form)) || things.some((t) => re.test(t.name));
+  if (!isSaid(/\bsession/)) take(/(?<=\b(?:training|lab|laboratory|practice|study) )sessions?\b/);
+  if (isSaid(/^(?!.*\bexam).*\bses(?:sion|iun)/)) take(/\bexam(?:ination)?s?(?= session)|(?<=\bsesiun\w* (?:de )?)examen\w*/);
   const deadlines = !!take(/\b(?:deadline\w*|due|termen\w*(?: limita)?|data limita|pana cand|(?:de|sa|se) preda\w*|preda[mu]|predat[ae]?|(?:hand|handed|turn|turned) in)\b/);
   const hint = HINTS.find(([, re]) => take(re))?.[0];
 
-  const isPlace = (n) => /^(?:sala|salii|room|lab\w*|cabinet\w*|etaj\w*|floor|nr|numarul|number)$/.test(tokens[n - 1]?.word ?? '');
+  /** Whether a number goes on from the one before it, as the 10 of "room 2.10". */
+  const goesOn = (n) => /^\d/.test(tokens[n]?.word ?? '') && text[tokens[n].start - 1] === '.';
+  const isPlace = (n) => /^(?:sala|salii|camera|camerei|aula|aulei|room|lab\w*|cabinet\w*|etaj\w*|floor|nr|numarul|number)$/.test(tokens[n - 1]?.word ?? '') || (goesOn(n) && isPlace(n - 1));
 
   // A number is a group when the question says so, or when an entry uses it and no word makes it something else.
   const groups = [];
@@ -307,19 +326,21 @@ export function readQuestion(question, { today, names: subjects, things, groups:
   /** The longest name wins over a part of it, and names beside it still count. */
   const longest = (hits) => hits.filter((hit) => !hits.some((h) => h.size > hit.size && h.at <= hit.at && hit.at + hit.size <= h.at + h.size));
 
-  const hits = subjects
-    .flatMap(({ form, key, exact }) => {
+  const called = subjects
+    .flatMap((name) => {
+      const { form, key, exact } = name;
       const parts = exact ? [form] : partsOf(form);
       const at = tokens.findIndex((_, n) => (exact ? free(n) && typed[n] === form.toUpperCase() : isCalled(n, parts)));
-      return at < 0 ? [] : [{ key, at, size: parts.length }];
+      return at < 0 ? [] : [{ key, at, size: parts.length, isThing: isThing(name) }];
     });
-  const about = new Set(longest(hits).map((hit) => hit.key));
+  const hits = longest(called).filter((hit) => !hit.isThing);
+  const about = new Set(hits.map((hit) => hit.key));
   for (const { at, size } of hits) use(at, size);
 
   // "Meeting room B" is a place and no meeting.
   const place = places.find((name) => {
     const parts = tokensOf(name);
-    const at = parts.length > 1 ? tokens.findIndex((_, n) => free(n, parts.length) && parts.every(({ word }, k) => tokens[n + k].word === word)) : -1;
+    const at = parts.length > 1 ? tokens.findIndex((_, n) => free(n, parts.length) && !goesOn(n + parts.length) && parts.every(({ word }, k) => tokens[n + k].word === word)) : -1;
     if (at >= 0) use(at, parts.length);
     return at >= 0;
   });
@@ -332,9 +353,10 @@ export function readQuestion(question, { today, names: subjects, things, groups:
     const said = /^al?$/.test(word(after)) ? word(after + 1) : /^(?:doua|treia|patra)$/.test(word(before)) && word(before - 1) !== 'a' ? undefined : word(before);
     return things.find((t) => t.number && t.number === ORDINALS.get(said) && isNamed(t.name, name))?.number;
   };
-  // "when can we visit the archive", "how to request a card": what is done to the thing, and not the thing.
+  // "when can we visit the archive", "how to request a card": what is done to the thing, and not the thing. But a whole name
+  // counts, as in "when do we launch".
   const isVerb = (n) => /^(?:i|we|you|they)$/.test(tokens[n - 1]?.word ?? '') || (tokens[n - 1]?.word === 'to' && /^(?:how|where|when|want|have|need|like|able)$/.test(tokens[n - 2]?.word ?? ''));
-  for (const n of tokens.keys()) if (free(n) && isVerb(n) && KINDS.some(({ en }) => en.includes(tokens[n].word))) use(n, 1);
+  for (const n of tokens.keys()) if (free(n) && isVerb(n) && KINDS.some(({ en }) => en.includes(tokens[n].word)) && !called.some((hit) => hit.at === n)) use(n, 1);
 
   const asked = [];
   for (const name of kindsOf(things)) {
@@ -352,11 +374,11 @@ export function readQuestion(question, { today, names: subjects, things, groups:
   const nouns = new Set(asked.map((k) => k.at));
   // Nothing is named, so a verb may say it: "când se lansează", "is the auditor coming".
   const related = (parts) => tokens.findIndex(({ word }, n) => free(n) && parts.some((p) => isRelated(word, p)));
-  if (!about.size && !asked.length) for (const { form, key, exact } of subjects) if (!exact && related(partsOf(form)) >= 0) about.add(key);
+  if (!about.size && !asked.length) for (const name of subjects) if (!name.exact && related(partsOf(name.form)) >= 0 && !isThing(name)) about.add(name.key);
   if (!asked.length) {
     for (const name of new Set(things.map((t) => t.name))) {
       const at = related(name.split('-'));
-      if (at >= 0) asked.push({ name, at, size: 1, typed: typed[at] });
+      if (at >= 0) asked.push({ name, at, size: 1, typed: typed[at], byVerb: true });
     }
     for (const { at } of asked) use(at);
   }
@@ -371,5 +393,5 @@ export function readQuestion(question, { today, names: subjects, things, groups:
       typed: typed[n],
       named: isAfterOf(n) || (nameIsAfter ? isKind(n - 1) || (isKind(n + 1) && isUsual(word)) : isKind(n + 1) && !isVerb(n)),
     }));
-  return { text, time, deadlines, hint, place, groups, about: [...about], kinds: longest(asked).map(({ name, at, typed: t, number }) => ({ name, typed: t, number, named: isAfterOf(at) || isKind(at + (nameIsAfter ? -1 : 1)) })), others };
+  return { text, time, deadlines, hint, place, groups, about: [...about], kinds: longest(asked).map(({ name, at, typed: t, number, byVerb }) => ({ name, typed: t, number, byVerb, named: isAfterOf(at) || isKind(at + (nameIsAfter ? -1 : 1)) })), others };
 }

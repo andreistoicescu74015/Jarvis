@@ -1,6 +1,6 @@
 Admins keep the information up to date from chat, in plain words or in a short and fixed form. Jarvis stores it in its database, repeats it as it was saved and adds nothing to it. [How it works](How-it-works) explains how the answers are found.
 
-Anyone who can write to Jarvis can ask about everything that is saved. Do not save what should not reach all of them, such as a password or a private phone number.
+Anyone who can write to Jarvis can ask about everything that is saved. `jarvis help` shows the names of the subjects to all of them. Do not save what should not reach all of them, such as a password or a private phone number.
 
 ## What an entry is
 
@@ -154,4 +154,4 @@ jarvis weeks 05.10.2026 14 21.12-03.01
 
 Like any change, it is shown first and saved after `jarvis yes`. Entries such as `when: week 7` move with the numbers, and the preview lists them. What happens every week is not shown on the days of a break.
 
-`jarvis weeks` alone shows the dates of each week.
+`jarvis weeks` alone shows the dates of each week. Anyone can ask `jarvis what week is it?`.

@@ -22,7 +22,7 @@ Jarvis compares the words of the question with the entries. It looks for:
 - a group number, or a place written the way it is saved
 - a day, a week or a month, such as "tomorrow", "21 December", "the 21st", "Thursday", "on Thursdays", "week 13" or "in January"
 
-The usual words of a school and an office mean the same in both languages: "ședință" finds a meeting, and "physics" finds `fizica`. A word with a small typing mistake, such as "metting", is read as the one it is close to.
+The usual words of a school and an office mean the same in both languages: "ședință" finds a meeting, and "physics" finds `fizica`. In a word of six letters or more, Jarvis also understands one letter that is missing, typed twice or out of order: it reads "meting" as "meeting".
 
 A message can hold several questions, and Jarvis answers the first four. When a sentence ends in a question mark, Jarvis takes the question from there, with what goes on after it, such as "and the picnic", and leaves out what is told around it.
 

@@ -11,7 +11,7 @@ export const KINDS = inBoth(`
 meeting meet | sedinta intalnire adunare
 report | raport referat
 event | eveniment
-training | pregatire instruire
+training | pregatire instruire antrenament
 course class lecture | curs
 seminar | seminar
 laboratory lab | laborator
@@ -31,8 +31,7 @@ holiday vacation | vacanta
 leave | concediu
 audit inspection | audit control verificare inspectie
 launch release | lansare
-schedule | program
-timetable | orar
+schedule timetable | program orar
 contract | contract
 parking garage | parcare garaj
 inventory stock stocktaking | inventar stoc
@@ -99,6 +98,7 @@ building | cladire
 entrance | intrare
 floor | etaj
 room hall | sala camera
+field court | teren
 kitchen | bucatarie
 canteen cafeteria | cantina
 library | biblioteca
@@ -171,7 +171,17 @@ summer | vara
 autumn | toamna
 winter | iarna
 christmas | craciun
+session | sesiune
+result | rezultat
+fee tax | taxa
+attendance | prezenta
+rule regulation | regula regulament
+address | adresa
+department | departament
 easter | paste`);
+
+/** The words of both lists as they stand there. */
+export const USUAL_NAMES = new Set([...KINDS, ...OTHER_WORDS].flatMap(({ en, ro }) => [...en, ...ro]));
 
 // Keys have no diacritics; these are the usual words that need them back.
 const SPELLED = {

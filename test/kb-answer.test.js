@@ -171,7 +171,8 @@ test('answer: a cancelled entry is shown as cancelled, a retired or expired one 
   assert.match(ask('when is the delta training'), /^Delta: training - CANCELLED\n[\s\S]*Moved to spring\./);
   save('retire delta/training');
   assert.deepEqual(titles('delta'), ['Delta: plan']);
-  assert.equal(titles('atlas workshop 102/1', '2027-01-11').includes('Atlas: workshop'), false); // after its `until`
+  assert.equal(titles('atlas workshop 102/1', '2027-01-10').includes('Atlas: workshop'), true); // its `until` is the last day
+  assert.equal(titles('atlas workshop 102/1', '2027-01-11').includes('Atlas: workshop'), false);
 });
 
 test('answer: a subject with nothing of its own shows what it is linked to', () => {
@@ -179,6 +180,28 @@ test('answer: a subject with nothing of its own shows what it is linked to', () 
   assert.deepEqual(titles('program'), ['Program']);
   save('retire program');
   assert.deepEqual(titles('program'), ['Calendar']);
+});
+
+test('answer: a thing saved without a subject is one of its kind, and hides none of the others', () => {
+  const { save, titles } = setup('add atlas/meeting\nwhen: 23.12 10:00\n\nadd orion/meeting 2\nwhen: 14.01 10:00\n\nadd ședință\nwhen: 21.12 18:00\n\nadd delta/lansare\nwhen: 09.02 11:00\n\nadd lansare\nwhen: 10.02 11:00\n\nadd standup\nwhen: 05.01 09:00\n\nadd nova/standup\nwhen: 06.01 09:00');
+  assert.deepEqual(titles('when is the meeting?'), ['Ședință', 'Atlas: meeting', 'Orion: meeting 2']);
+  assert.deepEqual(titles('ce ședință e miercuri?'), ['Atlas: meeting']);
+  assert.deepEqual(titles('when is meeting 2?'), ['Orion: meeting 2']);
+  assert.deepEqual(titles('when is the standup?'), ['Standup', 'Nova: standup']);
+  for (const question of ['când se lansează?', 'when do we launch?']) assert.deepEqual(titles(question), ['Delta: lansare', 'Lansare'], question);
+  assert.deepEqual(titles('when is the atlas meeting?'), ['Atlas: meeting']);
+  assert.deepEqual(titles('when is the delta standup?'), ['Standup', 'Delta: lansare']); // it can be that of Delta
+  assert.deepEqual(titles('when can we launch atlas?'), ['Atlas: meeting', 'Lansare']);
+  save('retire sedinta');
+  assert.deepEqual(titles('când e ședința?'), ['Atlas: meeting', 'Orion: meeting 2']);
+  // A subject stays one when its last entry is gone.
+  const gone = setup('add programare/laborator\nwhen: 12.01 10:00\n\nadd secretariat/programare\ntext: x\n\nadd algebra/examen\nwhen: 14.01 11:00');
+  gone.save('retire programare/laborator');
+  assert.equal(gone.ask('când e examenul la programare?'), 'Nu am nimic salvat despre examen.');
+  assert.equal(gone.ask('programare'), 'Nu am nimic salvat despre Programare.');
+  // The name of a thing can have that of a subject in it.
+  const long = setup('add exam/rules\ntext: x\n\nadd exam session\nwhen: 18.01 - 05.02\n\nadd master/exam session\nwhen: 25.01 - 12.02');
+  assert.deepEqual(long.titles('when is the exam session?'), ['Exam session', 'Master: exam session']);
 });
 
 test('answer: many results are cut, with short texts; a single one is shown whole', () => {
