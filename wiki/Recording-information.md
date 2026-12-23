@@ -12,13 +12,13 @@ Jarvis: New: Customer visit
         Customer visit is a new name: nothing else is saved under it.
 
         Nothing is saved yet. Send jarvis yes to save it (within 15 minutes), or jarvis no
-        if it is wrong.
+        and what is wrong.
 
 You:    jarvis yes
 Jarvis: Saved. I added Customer visit: Wednesday, 27 January 2027, 11:00-13:00, Room 2.
         I write to nobody about it. If a group has to know, ask me there: jarvis customer
         visit.
-        jarvis undo takes it back.
+        jarvis undo takes back the last save, whoever made it.
 
 You:    jarvis when is the customer visit?
 Jarvis: Customer visit
@@ -36,13 +36,13 @@ Jarvis: Move: Orion: workshop (#19)
         10:00-16:00)
 
         Nothing is saved yet. Send jarvis yes to save it (within 15 minutes), or jarvis no
-        if it is wrong.
+        and what is wrong.
 
 You:    jarvis yes
 Jarvis: Saved. I moved Orion: workshop: Thursday, 21 January 2027, 10:00-16:00, Room 5.
         I write to nobody about it. If a group has to know, ask me there: jarvis orion
         workshop.
-        jarvis undo takes it back.
+        jarvis undo takes back the last save, whoever made it.
 ```
 
 - `jarvis no` drops what you were shown, and helps you to correct it.

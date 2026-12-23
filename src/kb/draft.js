@@ -2,10 +2,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { isAbout, isIn, isKind, thingsIn } from './answer.js';
 import { isSlip, isTranslation, isUsual, means, readQuestion, sameWord } from './asked.js';
 import { addDays, weekDates, weekdayOf } from './calendar.js';
+import { canonicalKey } from './edit.js';
 import { fold, toKey } from './fold.js';
 import { isEverydayWord, KINDS, spelled } from './label.js';
 import { dayText, slotText } from './present.js';
-import { formatOp, keyTarget, parseStatements } from './syntax.js';
+import { formatOp, keyTarget, parseStatements, splitStatements, VERBS } from './syntax.js';
 import { formatSlot, WEEKDAYS } from './when.js';
 import { isQuestionWord, languageOf, sayIn, TIMES, WORDS } from './words.js';
 
@@ -66,7 +67,7 @@ const MAX_ENTRIES = 200; // enough to name what a change is about
  *
  * @param {{ today: string, weeks: import('./types.js').Week[], entries: import('./types.js').Entry[], aliases: { form: string, key: string }[] }} base
  */
-export function instructions({ today, weeks, entries, aliases }) {
+export function instructions({ today, weeks, entries, aliases, isInParts = false }) {
   const day = (n) => `${addDays(today, n)} ${DAYS[weekdayOf(addDays(today, n)) - 1]}`;
   const week = ({ n }, at) => {
     const { from, to } = weekDates(n, weeks);
@@ -103,12 +104,17 @@ fields, null or empty when the message does not say:
 - replaces: true when what the entry said until now in its text, groups or links is no longer so: the message says no longer, from now on, instead, only ("nu mai", "de acum", "acum", "doar"). false when nothing old stops being true: one more detail, one more group, one more link.
 
 questions: short questions, in the language of the message, only when the message can be read in two ways or lacks the day or the hour of an event, such as which of two meetings is meant. Never ask for an end time, for a detail that is optional, or to confirm what the message says. Most messages need no question. Before you change an entry, look for others in the list that the message could mean: without a subject, "the meeting" or "ședința" can be every meeting and every sedinta there, because the words of the two languages mean the same. When there is more than one, or you cannot tell what to change, give no changes and ask which one.
-
+${isInParts ? `
+The message comes in parts. Between them, in brackets, is what you answered: your question, or the changes you made of the message so far. Each part completes or corrects what stands before it. Give all the changes of the whole message, the way they should be after the last part, and leave out what a later part corrects.
+` : ''}
 Today is ${day(0)}. The next days: ${Array.from({ length: DAYS_AHEAD }, (_, n) => day(n + 1)).join(', ')}. A date without a year is the next one that comes.
 ${weeks.length ? `Numbered weeks: ${weeks.map(week).join('; ')}.` : 'The weeks are not numbered.'}
 ${aliases.length ? `Other names of subjects: ${aliases.map((a) => `${a.form} = ${a.key}`).join('; ')}.\n` : ''}Entries:
 ${entries.filter((e) => !passed.has(e)).slice(-MAX_ENTRIES).map(entry).join('\n') || '(none yet)'}`;
 }
+
+/** What the model reads: the messages of an admin about one change, each with what was answered to it. @param {{ text: string, shown?: string }[]} said */
+export const promptOf = (said) => said.map(({ text, shown }) => (shown ? `${text}\n[Your answer: ${shown}]` : text)).join('\n');
 
 const line = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
 const block = (text) => (text ?? '').split(/[\r\n\u2028\u2029]+/).map((l) => l.trim()).filter(Boolean).join('\n');
@@ -215,7 +221,7 @@ function besideOld({ when, ...fields }, old, replaces, today) {
   // What is always valid has no time of its own. The model gives one for the hours or the days in which a place is open.
   if (when && (old.when || old.kind !== 'rule')) out.when = when;
   else if (when && !when.every(isSaid)) {
-    const times = when.map((s) => slotText(s, { weeks: [], today, lang: languageOf(old.text) })).join('\n');
+    const times = when.map((s) => slotText(s, { weeks: [], today, lang: languageOf(old.text ?? said) })).join('\n');
     if (out.note && !out.text) out.note = `${times}: ${out.note}`;
     else out.text = block(`${out.text ?? ''}\n${times}`);
   }
@@ -345,12 +351,14 @@ const NUMBER = /\d|\b(?:doi|doua|trei|patru|cinci|sase|sapte|opt|zece|two|three|
  * @param {{ today: string, text?: string, entries?: import('./types.js').Entry[], names?: { form: string, key: string, exact: boolean }[], lang?: import('./words.js').Lang }} opts
  *   `text`: what the admin wrote. `entries`: what the model was shown, in full: a change says the complete new value.
  *   `names`: what subjects are called. `lang`: that of the questions which are not the model's own.
- * @returns {{ source: string, questions: string[] } | undefined}  `source` is empty when there is no change.
+ * @returns {{ source: string, own: string, questions: string[] } | undefined}  `source` is empty when there is no change.
+ *   `own`: the same without what the entries say already, which is all of it that the model may see again.
  */
 export function draftToSource(draft, { today, text = '', entries = [], names = [], lang }) {
   try {
     const changes = merged(draft.changes).map((change) => ({ ...change, target: asWritten(change.target, text) }));
-    const ops = changes.map((change) => toOp(underSaved(change, entries, names), entries, today));
+    const opsOver = (known) => changes.map((change) => toOp(underSaved(change, known, names), known, today));
+    const ops = opsOver(entries);
     const source = ops.map(formatOp).join('\n\n');
     const read = parseStatements(source, { today });
     const same = isDeepStrictEqual(read.ops.map(({ line: _, ...op }) => some(op)), ops.map(some));
@@ -361,7 +369,8 @@ export function draftToSource(draft, { today, text = '', entries = [], names = [
       return added && (changes[n].replaces || ([was, added].every((t) => NUMBER.test(fold(t))) && !dayIn(added, today)));
     });
     const questions = [...draft.questions.map(line).filter(Boolean), ...stays.map((op) => sayIn(lang)(`Is the old text of #${op.target.lineage} still true? It stays before the new one.`, `Textul vechi de la #${op.target.lineage} mai e valabil? Rămâne înaintea celui nou.`))];
-    return !read.errors.length && same ? { source, questions } : undefined;
+    const seen = entries.map(({ lineage, key, kind, when }) => ({ lineage, key, kind, when })); // what the model was shown of them
+    return !read.errors.length && same ? { source, own: opsOver(seen).map(formatOp).join('\n\n'), questions } : undefined;
   } catch {
     return undefined; // not the shape that was asked for, or a date that is none
   }
@@ -416,7 +425,7 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
   const isWritten = (word) => (word.length < 3 && !(/\d/.test(word) && /\d/.test(text))) || wordsOf(read).some((w) => sameWord(w, word) || sameWord(word, w) || isSlip(w, word) || (w.length > 2 && word.startsWith(w)));
   const places = ops.map((op) => op.fields.where).filter((where) => where && !wordsOf(where).every(isWritten)).map((where) => say(`Is the place "${where}"? Your message does not say so.`, `Locul e "${where}"? Mesajul tău nu spune asta.`));
 
-  const again = ops.filter((op) => op.verb === 'add').flatMap((op) => entries.filter((e) => e.key === op.target.key && !isOver(e)).slice(0, 1).map((e) => say(`There is already ${called(e)}. Is this another one?`, `Există deja ${called(e)}. Vrei să fie încă unul?`)));
+  const again = ops.filter((op) => op.verb === 'add').flatMap((op) => entries.filter((e) => e.key === op.target.key && !isOver(e)).slice(0, 1).map((e) => say(`There is already ${called(e)}. Is this another one?`, `Există deja ${called(e)}. Vrei să adaugi încă ceva cu același nume?`)));
 
   // The model can copy a day wrongly or make one up, which looks right in the preview.
   const times = ops.flatMap((op) => op.fields.when ?? []);
@@ -450,7 +459,7 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
   const wrongDay = [
     isLost && say(`Is the date right? Your message names ${dayText(time.from, cal)}.`, `Data e bună? Mesajul tău spune ${dayText(time.from, cal)}.`),
     isOtherDay && say(`Is the day right? Your message names ${WORDS.en.days[named]}.`, `Ziua e bună? Mesajul tău spune ${WORDS.ro.days[named]}.`),
-    other && say(`Is ${slotText(other, cal)} right? Your message does not name it.`, `E bine ${slotText(other, cal)}? Mesajul tău nu spune asta.`),
+    other && say(`Is ${slotText(other, cal)} right? Your message does not name it.`, `E corect ${slotText(other, cal)}? Mesajul tău nu spune asta.`),
     isMadeUp && say('Which day is it? Your message does not name one.', 'În ce zi? Mesajul tău nu spune niciuna.'),
   ].filter(Boolean).slice(0, 1);
 
@@ -499,19 +508,50 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
 
 const VERB_LINE = /^(?:add|update|move|fix|cancel|retire|link|alias)\s+(\S.*)$/i;
 const FIELD = /^\*?(?:kind|when|where|for|certainty|until|points|text|note|url|to|was)\*?\s*:/im;
+const ANY_FIELD = /^\*?\p{L}+\*?\s*:/mu; // also a misspelled one
 
 /** Whether a message that is not written as statements was meant so: it starts with a verb, or has a number or a field of an entry. */
 export const isLikeStatement = (text) => /^\s*(?:add|update|move|fix|cancel|retire|link|alias|delete|remove)\b|#\d/i.test(text) || FIELD.test(text);
 
+/** Whether words give an entry the way the form does: "#12", "atlas/meeting", "Team leaders/meeting". An address or a date is none. */
+const isKeyIn = (words) => !isSmall(fold(words[0] ?? '')) && /(?:^|\s)(?:#\d+$|\p{L}[^\s/.:]*\/\p{L})/u.test(words.join(' '));
+
+/** Whether a word is a verb of the form, or one with a letter left out, typed twice or out of order: "ad", "upadte", "cancell". Not "movie". */
+function isNearVerb(word) {
+  const sorted = (w) => [...w].sort().join('');
+  const isLeftOut = (verb) => [...verb].some((_, n) => verb.slice(0, n) + verb.slice(n + 1) === word);
+  const isTwice = (verb) => [...verb].some((letter, n) => verb.slice(0, n) + letter + verb.slice(n) === word);
+  return VERBS.has(word) || (!isSmall(word) && ['add', 'update', 'move', 'fix', 'cancel', 'retire'].some((verb) => word[0] === verb[0] && (sorted(word) === sorted(verb) || isLeftOut(verb) || isTwice(verb))));
+}
+
+/** Whether the line over some fields is the first one of the form with a slip in it: "ad atlas/invoice", "add: invoice", "atlas/invoice", "change #12". */
+function isNearlyVerbLine(line) {
+  const words = line.replace(/^(\p{L}+)\s*:\s*/u, '$1 ').split(/\s+/);
+  const [verb, ...target] = words;
+  return isNearVerb(fold(verb)) ? target.length === 1 || isKeyIn(target) : words.length <= 2 && isKeyIn(words.slice(-1)) && !isSmall(fold(verb));
+}
+
 /**
  * Whether the admin wrote statements and not a sentence: the first line is a verb with one word after it, or a
  * verb line with fields under it. "cancel atlas/meeting" is a statement, "cancel the atlas meeting" is not. The two
- * verbs that need no field can also have a name as answers show it, "cancel Atlas: meeting".
+ * verbs that need no field can also have a name as answers show it, "cancel Atlas: meeting", or any name that is saved.
+ * With a slip in it, the form is still the form: it is explained, and goes to no language model.
  *
  * @param {string} text
+ * @param {ReturnType<import('../store/kb.js').createKb>} [kb]
  */
-export function isStatement(text) {
-  const [first, ...rest] = text.trim().split(/\r\n?|\n/);
+export function isStatement(text, kb) {
+  const [first, ...lines] = text.trim().split(/\r\n?|\n/);
+  const rest = lines.join('\n');
   const target = VERB_LINE.exec(first.trim())?.[1].trim();
-  return !!target && (!/\s/.test(target) || /^(?:cancel|retire)\s+\S+: \S+$/i.test(first.trim()) || FIELD.test(rest.join('\n')));
+  if (!target) return FIELD.test(rest) && isNearlyVerbLine(first.trim());
+  if (!/\s/.test(target) || FIELD.test(rest) || (ANY_FIELD.test(rest) && isKeyIn(target.split(/\s+/)))) return true;
+  if (!/^(?:cancel|retire)\s/i.test(first.trim())) return false;
+  return /^\S+: \S+$/.test(target) || (!!kb && kb.heads({ keys: [canonicalKey(keyTarget(target)?.key ?? '', kb)] }).length > 0);
 }
+
+/** A text without the names of fields at the start of its lines. They are English in every language. */
+export const withoutFields = (text) => text.replace(new RegExp(FIELD, 'gim'), '');
+
+/** What an admin wrote in their own words in statements: the names, the places and the texts. */
+export const wordsIn = (statements) => splitStatements(statements).flatMap(({ target, fields }) => [target, ...fields.filter((f) => ['where', 'text', 'note'].includes(f.name)).flatMap((f) => f.lines)]).join(' ');

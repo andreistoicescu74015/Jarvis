@@ -168,7 +168,7 @@ function wordsOf(replies) {
 test('replies: English and Romanian share only the words that both languages have', async (t) => {
   const [en, ro] = [wordsOf((await talk(t, 0)).replies), wordsOf((await talk(t, 1)).replies)];
   const known = new Set([
-    ...'a admin am are bot chat container date id in jarvis link pong private qr server whatsapp'.split(' '), // "date" are data in Romanian
+    ...'a admin am are bot chat container date docker enter id in jarvis link pong private qr server shift whatsapp'.split(' '), // "date" are data in Romanian
     ...'i în română english'.split(' '), // "spune-i", and the line that tells how to get the other language
     ...'ana boss guest zeta kappa lambda omicron rho tau sigma upsilon omega q'.split(' '), // who writes, and what is saved
   ]);
@@ -181,7 +181,7 @@ test('replies: every question they tell people to ask has an answer', async (t) 
     const { asked } = await talk(t, lang);
     assert.ok(asked.length > 8, `${asked.length}`);
     // Under a name without entries it says so, and how to ask about it all the same.
-    const wrong = asked.filter(({ answer, after }) => /^(?:I found nothing|Nu am găsit|I did nothing|Nu am făcut|Did you mean|Ai vrut)/m.test(answer) && after !== 'list omega');
+    const wrong = asked.filter(({ answer, after }) => /^(?:I did not understand|Nu am înțeles|I did nothing|Nu am făcut|Did you mean|Ai vrut)/m.test(answer) && after !== 'list omega');
     assert.deepEqual(wrong.map(({ message, after }) => `${after}: ${message}`), []);
   }
 });

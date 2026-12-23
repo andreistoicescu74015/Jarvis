@@ -15,6 +15,7 @@ export default {
   ],
   scope: { owner: true },
   requires: ['lifecycle.logout'],
+  meant: /^(?:log ?out|log off|sign out|disconnect|deconecteaza(?:-?te)?|unlink)$/,
   takes: (args) => !args.length || (args.length === 1 && args[0].toLowerCase() === 'now'),
   run: ({ args, lifecycle, say }) => {
     if (!args.length) {

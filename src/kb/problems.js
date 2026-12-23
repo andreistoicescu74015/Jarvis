@@ -2,7 +2,7 @@ import { b, code, esc, i, page } from '../core/format.js';
 import { fold, toKey } from './fold.js';
 import { dayText, fieldText } from './present.js';
 import { fieldIn, fieldMeant, linesOf, parseStatements, partsOf, splitStatements, VERBS } from './syntax.js';
-import { likelySlot, parseSlot, WEEKDAYS } from './when.js';
+import { likelySlot, parseSlot, severalDays, WEEKDAYS } from './when.js';
 import { sayIn, WORDS } from './words.js';
 
 /** What is wrong with a change, and how it is written, for the admin who has to correct it. */
@@ -41,8 +41,25 @@ const HOLDS = {
   until: ['The last day on which it is shown goes in', 'Ultima zi în care apare se scrie'],
   points: ['Points go in', 'Punctajul se scrie'],
   text: ['Details go in', 'Detaliile se scriu'],
+  note: ['A remark goes in', 'O observație se scrie'],
   url: ['An address goes in', 'Adresa se scrie'],
 };
+
+/** What people write for the name, which is no field. */
+const NAME = ['name', 'nume', 'numele', 'title', 'titlu', 'subject', 'subiect'];
+
+/** And for a day that is left out. */
+const LEAVES_OUT = ['except', 'exceptie', 'exceptii', 'skip', 'fara'];
+
+/** One day that is left out, as people write it instead of a note: "not on 20.11", "fără vineri 20.11". */
+const LEFT_OUT = /^(?:nu|not|f[aă]r[aă]|except\w*|without|skip)\b:?\s*(?:(?:pe|on)\b:?\s*)?(.+)$/iu;
+
+/** The note for a day that is left out, or undefined when these words are no day. */
+function dayOffNote(text, { say, today, lang }) {
+  const { slot } = parseSlot(LEFT_OUT.exec(text)?.[1] ?? text, { today });
+  const day = slot?.type === 'at' && !slot.dateTo && dayText(slot.date, { today: slot.date, lang });
+  return day ? say(`not on ${day}`, `nu pe ${day}`) : undefined;
+}
 
 /** An address with the words around it as its name: "Drive: drive.google.com/x". */
 function likelyUrl(value) {
@@ -65,6 +82,18 @@ function corrected(field, value, today) {
     url: () => [likelyUrl(value)],
   }[field]?.();
   return [value, ...(more ?? [])].find((v) => v && !parseStatements(`fix #1\n${field}: ${v}`, { today }).errors.length);
+}
+
+/** Said about something that was taken out of the answers. */
+const goneText = (lineage, say) => say(
+  `#${lineage} was taken out of the answers, so it cannot be changed. ${c(`jarvis list #${lineage}`)} shows what it had. To save it again, begin with ${c('add')}.`,
+  `#${lineage} a fost scos din răspunsuri, așa că nu mai poate fi schimbat. ${c(`jarvis list #${lineage}`)} arată ce avea. Ca să îl salvezi din nou, începe cu ${c('add')}.`,
+);
+
+/** Said when several days stand on one line. */
+function severalText(p, { say, today, line }) {
+  const days = severalDays(p.value, { today })?.map((day) => line('when', day));
+  return days && say(`each day goes on its own line: ${days.join(' and under it ')}.`, `fiecare zi se scrie pe rândul ei: ${days.join(' și sub el ')}.`);
 }
 
 // One text for each code. The second argument is what `around` gives, at the end of this file.
@@ -92,6 +121,8 @@ const PROBLEMS = {
       if (above) return say(`the empty line above separates it from ${above}. Remove the empty line.`, `rândul gol de deasupra îl desparte de ${above}. Șterge rândul gol.`);
       return say(`write above it what it is about, such as ${c('add atlas/meeting')}.`, `scrie deasupra despre ce e vorba, de exemplu ${c('add atlas/ședință')}.`);
     }
+    const dayOff = takes.includes('note') && LEFT_OUT.test(p.value) && dayOffNote(p.value, x);
+    if (dayOff) return say(`put it in a note: ${line('note', dayOff)}.`, `pune-l într-o notă: ${line('note', dayOff)}.`);
     const field = ['when', 'url'].find((f) => takes.includes(f) && meant(f, p.value) === p.value) ?? ['text', 'note', 'where', 'to'].find((f) => takes.includes(f));
     if (!field) return PROBLEMS['field-not-allowed'](own, x);
     return say(`put a field in front of it, such as ${line(field, p.value)}.`, `pune un câmp în fața lui, de exemplu ${line(field, p.value)}.`);
@@ -124,11 +155,20 @@ const PROBLEMS = {
     const field = fieldMeant(p.value);
     if (field ? !takes.includes(field) : !takes.length) return PROBLEMS['field-not-allowed']({ ...own, value: field }, x);
     const none = say(`there is no field ${c(p.value)}.`, `nu există câmpul ${c(p.value)}.`);
+    if (NAME.includes(fold(p.value)) && !takes.includes('to')) {
+      if (own.verb === 'add') return `${none} ${say(`The name goes on the first line, after ${c('add')}.`, `Numele se scrie pe primul rând, după ${c('add')}.`)}`;
+      const old = c(['retire', own.target].filter(Boolean).join(' '));
+      return `${none} ${say(
+        `A name cannot be changed. Take this one out with ${old}, and save it again with ${c('add')} and the right name.`,
+        `Un nume nu poate fi schimbat. Scoate-l pe acesta cu ${old} și salvează din nou cu ${c('add')} și numele potrivit.`,
+      )}`;
+    }
     if (!field) {
       const fields = Object.keys(EXAMPLES).filter((f) => takes.includes(f) && f !== 'was');
       if (fields.length === 1) return `${none} ${say(`${c(own.verb)} takes only`, `${c(own.verb)} primește doar`)} ${line(fields[0], typed)}.`;
-      return `${none} ${say('The fields are', 'Câmpurile sunt')} ${either(fields.map(c), say('and', 'și'))}.`;
+      return `${none} ${say('The fields are', 'Câmpurile sunt')} ${either(fields.map(c), say('and', 'și'))}. ${say(`What fits none of them goes in ${c('text')}.`, `Ce nu se potrivește la niciunul se scrie în ${c('text')}.`)}`;
     }
+    if (LEAVES_OUT.includes(fold(p.value))) return `${none} ${say('To leave out one day, write', 'Ca să lași pe dinafară o zi, scrie')} ${line('note', dayOffNote(typed, x))}.`;
     const is = meant(field, typed);
     if (!is && (field === 'kind' || field === 'certainty')) return `${none} ${PROBLEMS['bad-value']({ field }, x)}`;
     if (field === 'when') {
@@ -149,8 +189,8 @@ const PROBLEMS = {
       const { slot } = parseSlot(meant('when', typed), { today });
       const note = line('note', slot?.type === 'at' && !slot.dateTo ? `${say('not on', 'nu pe')} ${dayText(slot.date, { today: slot.date, lang })}` : undefined);
       return say(
-        `${c(verb)} is for good and takes no time. To leave out one day, write ${as('update')} and under it ${note}.`,
-        `${c(verb)} anulează definitiv și nu primește o oră. Ca să anulezi o singură zi, scrie ${as('update')} și sub el ${note}.`,
+        `${c(verb)} is for good, so it takes no ${c('when')}. To leave out one day, write ${as('update')} and under it ${note}.`,
+        `${c(verb)} anulează definitiv, așa că nu primește ${c('when')}. Ca să anulezi o singură zi, scrie ${as('update')} și sub el ${note}.`,
       );
     }
     if (verb === 'cancel') {
@@ -214,8 +254,9 @@ const PROBLEMS = {
     ? say(`write it like this${fix('url', p.value)}.`, `scrie așa${fix('url', p.value)}.`)
     : say(`write the whole address, which begins with ${c('https://')}${fix('url')}.`, `scrie adresa întreagă, care începe cu ${c('https://')}${fix('url')}.`)),
   'bad-key': (p, x) => {
-    const { say, typed = '', line } = x;
+    const { say, own, typed = '', line } = x;
     if (p.value.includes('://')) return PROBLEMS['field-not-allowed']({ verb: 'link', value: 'url' }, { ...x, typed: p.value });
+    if (p.value === '-' && own.verb === 'alias') return say(`a name cannot be taken away like this. Only ${c('jarvis undo')} takes it back, while it is the last save.`, `un nume nu poate fi scos așa. Doar ${c('jarvis undo')} îl retrage, cât timp e ultima salvare.`);
     const names = line('to', typed.split(',').map((s) => s.trim()).filter(Boolean).join(', '));
     if (!p.value) return say(`there is a comma too many: ${names}.`, `e o virgulă în plus: ${names}.`);
     return say(`${c(p.value)} is not a name. Write names with commas between them, such as ${line('to', 'orion, atlas')}.`, `${c(p.value)} nu e un nume. Scrie nume cu virgule între ele, de exemplu ${line('to', 'orion, atlas')}.`);
@@ -223,9 +264,16 @@ const PROBLEMS = {
   'bad-group': (p, { say, typed = p.value, meant, fix }) => {
     if (meant(p.field, typed)) return say(`put commas between the groups${fix(p.field, typed)}.`, `pune virgule între grupe${fix(p.field, typed)}.`);
     if (p.field === 'when') return say(`only the groups go in parentheses, such as ${c('(101, 102)')}. A place goes in ${c('where')}, and anything else in ${c('note')}.`, `în paranteză se scriu doar grupele, de exemplu ${c('(101, 102)')}. Locul se scrie în ${c('where')}, iar restul în ${c('note')}.`);
-    return say(`a group is a number, such as ${c('101')} or ${c('101/2')}. If it is for other people, say that in ${c('text')}.`, `o grupă e un număr, de exemplu ${c('101')} sau ${c('101/2')}. Dacă e pentru alți oameni, spune asta în ${c('text')}.`);
+    return say(
+      `a group is a number, such as ${c('101')} or ${c('101/2')}. If it is for other people, say so in the name, such as ${c('add team leaders/meeting')}.`,
+      `o grupă e un număr, de exemplu ${c('101')} sau ${c('101/2')}. Dacă e pentru alți oameni, spune asta în nume, de exemplu ${c('add șefii de echipă/ședință')}.`,
+    );
   },
-  'bad-when': (p, { say, meant, line, fix }) => {
+  'bad-when': (p, x) => {
+    const { say, meant, line, fix } = x;
+    const several = severalText(p, x);
+    if (several) return several;
+    if (LEFT_OUT.test(p.value)) return say(`to leave out one day, keep the time as it is and write ${line('note', dayOffNote(p.value, x))}.`, `ca să lași pe dinafară o zi, păstrează ora cum e și scrie ${line('note', dayOffNote(p.value, x))}.`);
     if (p.value === '-') return say(`a time cannot be taken away. When the day is not known any more, write ${line('when', 'tbd')}.`, `data nu poate fi scoasă. Când ziua nu se mai știe, scrie ${line('when', 'tbd')}.`);
     const is = meant('when', p.value);
     const every = /^(?:mon|tue|wed|thu|fri|sat|sun)/i.test(p.value) ? 'every' : 'în fiecare';
@@ -238,9 +286,12 @@ const PROBLEMS = {
       `nu înțeleg când e. Exemple: ${list('22.01 14:00-16:00', '3-5 feb', 'săptămâna 13', 'în fiecare vineri 16:00')} sau ${c('tbd')} când ziua nu se știe încă.`,
     );
   },
-  'bad-date': (p, { say, today, meant, fix }) => {
+  'bad-date': (p, x) => {
+    const { say, today, meant, fix } = x;
+    const several = p.field === 'when' && severalText(p, x);
+    if (several) return several;
     if (!meant(p.field, p.value) && parseSlot(p.value, { today }).code === 'bad-date') return say('there is no such day. Check the date.', 'nu există o asemenea zi. Verifică data.');
-    if (p.field === 'until') return say(`write only a date${fix('until', p.value)}.`, `scrie doar ziua${fix('until', p.value)}.`);
+    if (p.field === 'until') return say(`write only a date${fix('until', p.value)}.`, `scrie doar data${fix('until', p.value)}.`);
     return say(`write it like this${fix('when', p.value)}.`, `scrie așa${fix('when', p.value)}.`);
   },
   'weekday-mismatch': (p, { say, cal, lang }) => {
@@ -252,7 +303,10 @@ const PROBLEMS = {
       `${dayText(p.date, cal)} e ${days[p.expected - 1]}, ${other ? `nu ${days[other - 1]}` : `dar ai scris "${esc(p.value)}"`}. Corectează ziua sau data.`,
     );
   },
-  'bad-time': (p, { say, meant, fix }) => {
+  'bad-time': (p, x) => {
+    const { say, meant, fix } = x;
+    const several = severalText(p, x);
+    if (several) return several;
     if (meant('when', p.value)) return say(`write it like this${fix('when', p.value)}.`, `scrie așa${fix('when', p.value)}.`);
     return say(
       `after the day I read only the hours, such as ${c('14:00')} or ${c('14:00-16:00')}, and the groups in parentheses, such as ${c('(101)')}. A place goes in ${c('where')}, and anything else in ${c('note')}.`,
@@ -270,10 +324,12 @@ const PROBLEMS = {
     const other = toKey(p.form) === p.key ? '' : say(` for ${c(p.key)}`, ` pentru ${c(p.key)}`);
     return say(`the name ${c(p.form)} is already used${other}. Choose another one.`, `numele ${c(p.form)} e folosit deja${other}. Alege altul.`);
   },
-  'unknown-entry': (p, { say }) => say(`there is no #${p.lineage}. ${c('jarvis list')} shows the numbers.`, `nu există #${p.lineage}. ${c('jarvis list')} arată numerele.`),
+  'unknown-entry': (p, { say }) => (p.isGone ? goneText(p.lineage, say) : say(`there is no #${p.lineage}. ${c('jarvis list')} shows the numbers.`, `nu există #${p.lineage}. ${c('jarvis list')} arată numerele.`)),
   'no-entry': (p, { say, own, inText }) => {
     if (/^\d+$/.test(p.key)) return say(`write a number with ${c('#')}: ${c(`${own.verb ?? 'update'} #${p.key}`)}.`, `scrie un număr cu ${c('#')}: ${c(`${own.verb ?? 'update'} #${p.key}`)}.`);
     const list = c(['jarvis list', p.subject].filter(Boolean).join(' '));
+    if (p.isPart) return `${say(`${c(p.key)} is not a whole name. ${list} shows the whole names and the numbers.`, `${c(p.key)} nu e un nume întreg. ${list} arată numele întregi și numerele.`)}${inText}`;
+    if (p.gone) return goneText(p.gone, say);
     const isNew = own.verb === 'cancel' || own.verb === 'retire' ? '' : say(` Something new begins with ${c('add')}.`, ` Ceva nou începe cu ${c('add')}.`);
     return `${say(`nothing is saved under this name. ${list} shows the names and the numbers.`, `nu e nimic salvat sub numele acesta. ${list} arată numele și numerele.`)}${isNew}${inText}`;
   },
@@ -296,12 +352,12 @@ const PROBLEMS = {
   empty: (_, { say }) => say(`there is no change in that message. ${c('jarvis help save')} shows how to write one.`, `nu e nicio schimbare în mesajul acela. ${c('jarvis ajutor save')} arată cum se scrie una.`),
   expired: (_, { say }) => say('the 15 minutes have passed, so nothing was saved. Send the change again.', 'au trecut cele 15 minute, așa că nu am salvat nimic. Trimite schimbarea din nou.'),
   'nothing-pending': (_, { say }) => say(
-    'you have nothing to confirm here. I wait for an answer only in the chat where the change was sent, for 15 minutes.',
-    'nu ai nimic de confirmat aici. Aștept răspunsul doar în chatul în care a fost trimisă schimbarea, 15 minute.',
+    'you have nothing to confirm here. A change waits for 15 minutes, only in the chat where you sent it, and only until you send another one.',
+    'nu ai nimic de confirmat aici. O schimbare așteaptă 15 minute, doar în chatul în care ai trimis-o și doar până trimiți alta.',
   ),
   'changed-meanwhile': (_, { say }) => say(
-    'nothing was saved, because somebody has changed the same thing meanwhile. Send your change again to see what it does now.',
-    'nu am salvat nimic, pentru că altcineva a schimbat între timp același lucru. Trimite schimbarea din nou ca să vezi ce face acum.',
+    'nothing was saved, because the same thing was changed meanwhile. Send your change again to see what it does now.',
+    'nu am salvat nimic, pentru că între timp s-a schimbat același lucru. Trimite schimbarea din nou ca să vezi ce face acum.',
   ),
   'nothing-to-undo': (_, { say }) => say('there is nothing to take back.', 'nu e nimic de retras.'),
 };

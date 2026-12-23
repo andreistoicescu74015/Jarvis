@@ -160,7 +160,8 @@ test('parseStatements: points', () => {
   assert.equal(points('0'), 0);
   assert.equal(points('2,5'), 2.5);
   assert.equal(points('0.50'), 0.5);
-  for (const bad of ['-1', '25p', '1e3', '99999']) assert.deepEqual(codesOf('update #4', `points: ${bad}`), ['bad-points'], bad);
+  for (const text of ['10p', '10 p', '10 puncte', '10 points', '10 Pct']) assert.equal(points(text), 10, text);
+  for (const bad of ['-1', '25%', '1e3', '99999', '10 pagini']) assert.deepEqual(codesOf('update #4', `points: ${bad}`), ['bad-points'], bad);
 });
 
 test('parseStatements: targets', () => {
@@ -257,7 +258,7 @@ test('parseStatements: errors in values carry the field and the details', () => 
     field: 'kind',
     allowed: ['event', 'deadline', 'rule', 'link', 'info'],
   });
-  assert.deepEqual(error('certainty: sigur').allowed, ['confirmed', 'tentative']);
+  assert.deepEqual(error('certainty: poate').allowed, ['confirmed', 'tentative']);
   assert.deepEqual(error('when: joi 20.11'), {
     line: 2,
     code: 'weekday-mismatch',
@@ -273,6 +274,14 @@ test('parseStatements: errors in values carry the field and the details', () => 
   assert.deepEqual(errorsOf('link atlas', 'to: orion, #4'), [{ line: 2, code: 'bad-key', value: '#4', field: 'to' }]);
   assert.deepEqual(errorsOf('alias atlas', 'to: office,, studio'), [{ line: 2, code: 'bad-key', value: '', field: 'to' }]);
   assert.deepEqual(errorsOf('update atlas', 'where: B12', 'where: A03'), [{ line: 3, code: 'duplicate-field', value: 'where' }]);
+});
+
+test('parseStatements: a state and a kind can have the words of the answers, in both languages', () => {
+  const value = (field, text) => one('update atlas', `${field}: ${text}`).fields[field];
+  for (const [field, words] of Object.entries({
+    certainty: { confirmed: ['confirmed', 'Confirmat', 'confirmată', 'sigur', 'sure'], tentative: ['tentative', 'neconfirmat', 'Nesigură', 'not confirmed', 'unconfirmed'] },
+    kind: { event: ['event', 'eveniment'], deadline: ['Deadline', 'termen', 'due'], rule: ['rule', 'regulă'], info: ['informație', 'information'], link: ['link'] },
+  })) for (const [want, texts] of Object.entries(words)) for (const text of texts) assert.equal(value(field, text), want, text);
 });
 
 test('parseStatements: reports every error in line order and keeps the statements without one', () => {

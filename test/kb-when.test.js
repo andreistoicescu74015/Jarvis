@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatSlot, likelySlot, parseDate, parseGroups, parseSlot } from '../src/kb/when.js';
+import { formatSlot, likelySlot, parseDate, parseGroups, parseSlot, severalDays } from '../src/kb/when.js';
 
 const TODAY = '2026-11-10';
 const slot = (text, today = TODAY) => {
@@ -139,6 +139,32 @@ test('likelySlot: what cannot be read is only shown the way it may be meant, and
   }
   for (const text of ['', 'later', '31.11', 'joi 20.11', '19.11 B12', 'week 0', 'every day', '19.11 16:00-14:00', 'next friday']) assert.equal(likelySlot(text, { today: TODAY }), undefined, text);
   assert.equal(likelySlot('19.11 14:00', { today: TODAY }), '19.11 14:00'); // nothing to correct
+});
+
+test('likelySlot: the words of a sentence are read as the form has them', () => {
+  for (const [text, want] of Object.entries({
+    'lunea 10:00': 'în fiecare luni 10:00', 'joia 14-16': 'în fiecare joi 14-16', 'Mondays 10:00': 'every Monday 10:00',
+    '20.11 8am': '20.11 8:00', '20.11 2:30 pm': '20.11 14:30', '20.11 12 am': '20.11 0:00', '20.11 12pm': '20.11 12:00',
+    'între 11 și 15 ianuarie': '11-15 ianuarie', 'from 11 to 15 January': '11-15 January',
+  })) assert.equal(likelySlot(text, { today: TODAY }), want, text);
+});
+
+test('severalDays: more than one day on a line, each as it goes on a line of its own', () => {
+  for (const [text, want] of Object.entries({
+    '22.01, 25.01 10:00': ['22.01 10:00', '25.01 10:00'],
+    '22 and 25 January': ['22 January', '25 January'],
+    '12, 14 și 16 ianuarie 10:00-12:00': ['12 ianuarie 10:00-12:00', '14 ianuarie 10:00-12:00', '16 ianuarie 10:00-12:00'],
+    'every tue and thu 14:00': ['every tue 14:00', 'every thu 14:00'],
+    'marți și joi 14:00': ['în fiecare marți 14:00', 'în fiecare joi 14:00'],
+    'every mon, wed (101)': ['every mon (101)', 'every wed (101)'],
+  })) assert.deepEqual(severalDays(text, { today: TODAY }), want, text);
+  for (const text of ['22.01', '22.01 10:00', 'friday, 22.01', '3-5 feb', 'every tue 14:00', '22.01 Room 2, B12', 'later, maybe', '']) assert.equal(severalDays(text, { today: TODAY }), undefined, text);
+});
+
+test('parseSlot: two days on one line are not a day and an hour', () => {
+  for (const text of ['12.01, 14.01', '12.01 and 14.01', '12.01 și 14.01', '12.01.2027; 14.01']) assert.deepEqual(parseSlot(text, { today: TODAY }), { ok: false, code: 'bad-time' }, text);
+  assert.deepEqual(parseSlot('12.01, 14.30', { today: TODAY }).slot, { type: 'at', date: '2027-01-12', start: '14:30' }); // no such month
+  assert.deepEqual(parseSlot('12.01 14:01', { today: TODAY }).slot, { type: 'at', date: '2027-01-12', start: '14:01' });
 });
 
 test('parseSlot: a day without a year lands between 90 days back and 275 ahead, over New Year too', () => {

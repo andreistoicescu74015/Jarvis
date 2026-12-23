@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
 import { DRAFT_SCHEMA, draftToSource, instructions, isStatement, unclearTargets } from '../src/kb/draft.js';
 import { buildWeeks } from '../src/kb/calendar.js';
+import { createEditor } from '../src/kb/edit.js';
 import { parseStatements } from '../src/kb/syntax.js';
+import { createStore } from '../src/store/index.js';
 
 const today = '2026-12-18';
 const EMPTY = { kind: null, when: [], where: null, groups: [], certainty: null, until: null, points: null, text: null, note: null, urls: [], replaces: false, to: [] };
@@ -215,7 +217,7 @@ test('draft: a name for an entry is a name for its subject, or for its key when 
 test('draft: a new name has the diacritics it has in the message', () => {
   const name = (target, text) => draftToSource({ changes: [change({ verb: 'add', target, text: 'x' })], questions: [] }, { today, text }).source.split('\n')[0].slice(4);
   for (const [target, text, is] of [
-    ['tabara-de-robotica', 'Nou: tabăra de robotică, 3-5 februarie', 'tabăra de robotică'],
+    ['tabara-de-robotica', 'Nou: tabăra de robotică, 3-5 februarie', 'tabără de robotică'],
     ['Repetitia corului', 'REPETIȚIA CORULUI E JOI', 'Repetiția corului'],
     ['Meridian/vizita-stand-up', 'Vizită stand-up la Meridian', 'Meridian/vizită stand-up'],
     ['sedinta cu parintii', 'Ședința cu părinții e joi', 'ședință cu părinții'], // the basic form of a usual word
@@ -252,7 +254,7 @@ test('draft: a time with nothing in it is dropped, and so is the certainty every
 });
 
 test('draft: no change is an empty text, and the questions are kept', () => {
-  assert.deepEqual(read([], ['Which\nmeeting?', ' ']), { source: '', questions: ['Which meeting?'] });
+  assert.deepEqual(read([], ['Which\nmeeting?', ' ']), { source: '', own: '', questions: ['Which meeting?'] });
 });
 
 test('draft: a value that is none, or that would read as something else, refuses the whole draft', () => {
@@ -543,11 +545,11 @@ test('unclearTargets: the questions are in the language of the reader', () => {
     ['mănușile se iau de la intrare', 'add manusi\ntext: Se iau de la intrare.', 'Să fie ceva nou, pe lângă laborator (#3)? Acolo scrie ceva despre același lucru.', 'Should this be something new beside laborator (#3)? It says something about the same.'],
     ['the knitting evening is on 20 January', 'add seară de tricotat\nwhen: 20.01', 'E bun numele "seară de tricotat"? Nu apare în mesajul tău, iar o întrebare găsește informația după nume.', 'Is "seară de tricotat" the right name? Your message does not say it, and a question finds the entry by its name.'],
     ['ședința orion e în curte', 'move #2\nwhere: Sala 4', 'Locul e "Sala 4"? Mesajul tău nu spune asta.', 'Is the place "Sala 4"? Your message does not say so.'],
-    ['în laborator nu se mănâncă', 'add laborator\ntext: Nu se mănâncă.', 'Există deja laborator (#3). Vrei să fie încă unul?', 'There is already laborator (#3). Is this another one?'],
+    ['în laborator nu se mănâncă', 'add laborator\ntext: Nu se mănâncă.', 'Există deja laborator (#3). Vrei să adaugi încă ceva cu același nume?', 'There is already laborator (#3). Is this another one?'],
     ['ședința orion se mută pe 21 ianuarie', 'move #2\nwhen: 22.01', 'Data e bună? Mesajul tău spune 21 ianuarie 2027.', 'Is the date right? Your message names 21 January 2027.'],
     ['nou: yoga în fiecare vineri la 18', 'add yoga\nwhen: every thu 18:00', 'Ziua e bună? Mesajul tău spune vineri.', 'Is the day right? Your message names Friday.'],
-    ['nou: tabăra, 8-12 februarie', 'add tabăra\nwhen: 09.02 - 13.02', 'E bine marți, 9 februarie 2027? Mesajul tău nu spune asta.', 'Is Tuesday, 9 February 2027 right? Your message does not name it.'],
-    ['ședința orion e în săptămâna 13', 'move #2\nwhen: week 12', 'E bine săptămâna 12 (4-10 ianuarie 2027)? Mesajul tău nu spune asta.', 'Is week 12 (4-10 January 2027) right? Your message does not name it.'],
+    ['nou: tabăra, 8-12 februarie', 'add tabăra\nwhen: 09.02 - 13.02', 'E corect marți, 9 februarie 2027? Mesajul tău nu spune asta.', 'Is Tuesday, 9 February 2027 right? Your message does not name it.'],
+    ['ședința orion e în săptămâna 13', 'move #2\nwhen: week 12', 'E corect săptămâna 12 (4-10 ianuarie 2027)? Mesajul tău nu spune asta.', 'Is week 12 (4-10 January 2027) right? Your message does not name it.'],
     ['nou: yoga la 18', 'add yoga\nwhen: every wed 18:00', 'În ce zi? Mesajul tău nu spune niciuna.', 'Which day is it? Your message does not name one.'],
     ['ședința atlas e miercuri la 11', 'move #1\nwhen: every wed 11:00', 'atlas/meeting (#1) să nu mai fie în fiecare luni, ora 10:00? Mesajul tău nu spune asta.', 'Should atlas/meeting (#1) no longer be every Monday, 10:00? Your message does not say so.'],
     ['suport: scrie la ana@example.org', 'update #4\ntext: Scrie la ana@example.org.', 'Să dispară dan@example.org de la suport (#4)? Textul nou nu o mai are.', 'Should dan@example.org go from suport (#4)? The new text does not have it.'],
@@ -567,4 +569,25 @@ test('unclearTargets: the questions are in the language of the reader', () => {
 test('isStatement: tells the fixed form from a sentence', () => {
   for (const text of ['cancel #12', 'retire atlas/meeting', 'add atlas/meeting\nwhen: fri', 'add Atlas/Report 2\n*text:* x', '\n  Update #3\nnote: x', 'add atlas/meeting', 'cancel Orion: meeting', 'Retire Fizică: examen', 'add Fizică: examen\nwhen: tbd']) assert.equal(isStatement(text), true, text);
   for (const text of ['cancel the atlas meeting', 'the atlas meeting moves', 'Update: the meeting moved', 'add a meeting for atlas on 14/12', 'Note: bring a laptop', 'ședința atlas e luni\ntext: x', 'cancel the meeting: Ana is ill', 'cancel meeting: Ana is ill', 'add homework: essay', 'cancel at 10:00']) assert.equal(isStatement(text), false, text);
+  // A slip in it does not make a sentence of the form.
+  for (const text of [
+    'ad Atlas/invoice\nkind: deadline', 'add: Atlas/invoice\nwhen: fri', 'add:Atlas/invoice\nwhen: fri', 'Atlas/invoice\nwhen: fri', 'change #12\ntext: x', 'adaugă atlas/ședință\nwhen: 22.01', 'ad invoice\nwhen: fri',
+    'udpate #3\nnote: x', 'cancell training\nnote: x', 'link: atlas\nto: orion', 'ad Team leaders/meeting\nwhen: fri', 'add: Team leaders/meeting\nwhen: fri', 'add Team leaders/meeting\nwen: 20.01', 'add Team leaders/ședință de lucru\nunde: Sala 2',
+  ]) assert.equal(isStatement(text), true, text);
+  // An invitation has lines like those of the form, and slashes stand in addresses and dates.
+  for (const text of [
+    'Atlas meeting\nWhen: Friday, 10:00\nWhere: Room 2', 'Atlas/Orion sync\nWhen: Friday\nWhere: Room 2', 'The Atlas/Orion meeting is moved:\nwhen: Friday', 'https://example.org/form\ntext: for expenses', 'example.org/form\nnote: new',
+    'Movie night\nwhen: Friday', 'Updates meeting\nwhen: Friday', '14/01\ntext: no class', 'Update: the meeting moved\nwhen: Friday', 'and Atlas/Orion\nwhen: Friday', 'cancel the Atlas/Orion meeting\nReason: no room', 'atlas/invoice', 'ad Atlas/invoice', 'change #12',
+  ]) assert.equal(isStatement(text), false, text);
+  // A name of several words is one when it is saved.
+  const { kb } = createStore();
+  const editor = createEditor(kb, { isAdmin: () => true, today: () => today });
+  const who = { by: 'ana', chatId: 'x' };
+  for (const [saved, text] of [['add New office/move\nwhen: tbd', 'cancel New office/move'], ['add school trip\nwhen: tbd', 'retire school trip']]) {
+    assert.equal(isStatement(text, kb), false, text);
+    editor.propose(who, saved);
+    editor.confirm(who);
+    assert.equal(isStatement(text, kb), true, text);
+  }
+  assert.equal(isStatement('cancel the school trip', kb), false);
 });

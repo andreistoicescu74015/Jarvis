@@ -48,6 +48,14 @@ for (const [cmd, key, typed] of commands) {
   });
 }
 
+test('restart: also with the word that the others need', async () => {
+  let called = 0;
+  const msg = { text: 'jarvis restart now', sender: 'boss' };
+  assert.match(await createDispatcher(createRegistry([restart]), { owner: 'boss', lifecycle: { restart: () => { called += 1; } } })(msg), /^Restarting\. /);
+  await msg.after();
+  assert.equal(called, 1);
+});
+
 test('lifecycle: the dispatcher injects ctx.lifecycle and lets only the owner use it', async () => {
   let called = 0;
   const store = createStore();

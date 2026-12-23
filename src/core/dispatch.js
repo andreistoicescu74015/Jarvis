@@ -1,18 +1,21 @@
-import { NAME, parse } from './parse.js';
+import { greetingIn, NAME, parse } from './parse.js';
 import { isInScope, sameUser } from './scope.js';
 import { createAdmins } from './admins.js';
 import { nullLogger } from './log.js';
 import { code, esc } from './format.js';
 import { closest } from './closest.js';
+import { nameFrom } from './registry.js';
 import { dayOf } from '../kb/calendar.js';
 import { answer, namesOf } from '../kb/answer.js';
-import { DRAFT_SCHEMA, draftToSource, instructions, isStatement, unclearTargets } from '../kb/draft.js';
+import { nameAsked } from '../kb/asked.js';
+import { DRAFT_SCHEMA, draftToSource, instructions, isStatement, promptOf, unclearTargets, withoutFields, wordsIn } from '../kb/draft.js';
 import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
 import { introText, namesIn } from '../kb/intro.js';
-import { labeller } from '../kb/present.js';
+import { labeller, waitingText } from '../kb/present.js';
+import { doubtText, onlyAdminsText, remarkOn } from '../kb/remarks.js';
 import { newsText } from '../kb/report.js';
-import { requestIn } from '../kb/requests.js';
+import { isAgreement, isAsking, isRefusal, requestIn } from '../kb/requests.js';
 import { isConsent, isQuestionWord, languageIn, sayIn, smallTalkIn, spokenIn, WORDS } from '../kb/words.js';
 
 /**
@@ -33,10 +36,13 @@ import { isConsent, isQuestionWord, languageIn, sayIn, smallTalkIn, spokenIn, WO
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
  * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean, at?: number, used?: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
- * @property {{ kb: object, editor: { propose: (text: string, opts?: { isDrafted?: boolean }) => object, proposeCalendar: (calendar: object, source: string) => object, confirm: () => object, drop: () => { source: string, isDrafted?: boolean } | undefined, undo: () => object }, cal: () => { weeks: object[], today: string, lang: string }, labelOf: (key: string) => string, draft?: (text: string) => Promise<{ source?: string, questions?: string[], unreachable?: boolean }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
+ * @property {{ kb: object, editor: { propose: (text: string, opts?: { isDrafted?: boolean, said?: Said[] }) => object, proposeCalendar: (calendar: object, source: string) => object, ask: (said: Said[], expires?: number) => void, confirm: () => object, drop: () => { source?: string, isDrafted?: boolean, said?: Said[] } | undefined, waiting: () => object | undefined, undo: () => object }, cal: () => { weeks: object[], today: string, lang: string }, labelOf: (key: string) => string, draft?: (said: Said[]) => Promise<{ source?: string, questions?: string[], unreachable?: boolean }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
+ * @property {boolean} [isAnswer]                          For `save`: these words answer a question about a change, or correct the change that was shown.
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
  * @property {{ lastCopy: () => string | undefined, credits?: () => Promise<{ left?: number, problem?: string }> }} [server]  What only the running bot knows: the day of the last daily copy, and whether GitHub Copilot answers.
  */
+
+/** @typedef {{ text: string, shown?: string }} Said  One message of an admin about a change, and what Jarvis answered to it. */
 
 /**
  * Build the message handler that parses `jarvis <command>`, enforces the command's `scope`, then
@@ -59,17 +65,19 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
   const editor = kb ? createEditor(kb, { isAdmin: admins.isAdmin, accountOf, today }) : null;
   const spoken = new Map(); // person -> the language they wrote in last
 
-  /** What an admin wrote in plain words, as statements. Nothing is saved by it. */
-  async function draft(text, lang) {
-    const system = instructions({ today: today(), weeks: kb.calendar().weeks, entries: kb.heads(), aliases: kb.aliases() });
+  /** What an admin wrote in plain words, in one message or in several, as statements. Nothing is saved by it. @param {Said[]} said */
+  async function draft(said, lang) {
+    const system = instructions({ today: today(), weeks: kb.calendar().weeks, entries: kb.heads(), aliases: kb.aliases(), isInParts: said.length > 1 });
+    const text = said.map((part) => part.text).reverse().join('\n'); // what was said last counts first
     // Asked again once when the answer cannot be read: the model does not answer the same way every time.
     for (let tries = 0; tries < 2; tries++) {
-      const answer = await ask({ system, prompt: text, schema: DRAFT_SCHEMA });
+      const answer = await ask({ system, prompt: promptOf(said), schema: DRAFT_SCHEMA });
       if (!answer) return { unreachable: true };
       // Somebody else may have saved something while the model was reading.
       const known = { today: today(), entries: kb.heads(), names: namesOf(kb), calendar: kb.calendar(), labelOf: labeller(kb), lang };
       const read = draftToSource(answer, { ...known, text });
-      if (read) return { ...read, questions: [...read.questions, ...unclearTargets(text, read.source, known)] };
+      // After a correction the old words would raise the same doubts again.
+      if (read) return { ...read, questions: [...read.questions, ...(said.length > 1 ? [] : unclearTargets(text, read.source, known))] };
       log.warn('kb: the model gave statements that cannot be read');
     }
     return {};
@@ -100,18 +108,25 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     // As typed on a phone: `Yes!` is `yes`. The words everybody needs are accepted in Romanian too.
     // A run of marks is tried only from its start: from each mark, thousands of dots would take seconds.
     const typed = fold(command).replace(/(?<![.,!?])[.,!?]+$/, '');
-    const known = registry.get({ da: 'yes', nu: 'no', ajutor: 'help' }[typed] ?? typed);
-    const waits = isAdmin && !!editor?.waits(who);
+    const known = registry.get(nameFrom(typed));
+    const waiting = isAdmin ? editor?.waiting(who) : undefined;
+    const waits = !!waiting?.steps;
     const isName = (text) => isAdmin && !!kb && namesOf(kb).some((n) => n.form === fold(text));
     const isCommand = !!known && (known.takes?.(args, { commands: registry.all(), waits, isName }) ?? true);
 
     // A sentence is answered in its own language. A command and the fixed form show none, and neither does "atlas":
     // they get the one this person wrote in last.
-    const isSentence = isCommand ? known.name === 'save' && !!rest && !isStatement(rest) : !isStatement(question);
-    const named = { da: 'ro', nu: 'ro', ajutor: 'ro', help: 'en' }[typed];
-    const own = (isCommand && named) || (isSentence && spokenIn(question)) || named;
+    const words = isCommand ? (known.name === 'save' ? rest : '') : question;
+    const isFixed = isStatement(words, kb);
+    const isSentence = !isFixed && !(isCommand && !words);
+    const after = /^(\w+)\W*$/.exec(fold(rest))?.[1]; // the word after the command, when there is only one
+    const asksHelp = !!known && known.name !== 'help' && !!after && nameFrom(after) === 'help'; // "undo help"
+    const named = { da: 'ro', nu: 'ro', ajutor: 'ro', help: 'en' }[asksHelp ? after : typed];
+    // The names of the commands and of the fields are English for everybody.
+    const sentence = isSentence ? withoutFields(known?.name === typed ? rest : question) : '';
+    const own = ((isCommand || asksHelp) && named) || spokenIn(sentence) || named || spokenIn(greetingIn(msg.text));
     if (own) spoken.set(who.by, own);
-    const theirs = own ?? spoken.get(who.by) ?? (isSentence ? languageIn(question) : undefined); // "atlas meeting" is English from somebody new
+    const theirs = own ?? spoken.get(who.by) ?? languageIn(isFixed ? wordsIn(words) : sentence); // "atlas meeting" is English from somebody new
     const lang = theirs ?? (isSentence ? 'ro' : 'en');
     const say = sayIn(lang);
     // For a line that must be understood: somebody whose language is not known yet gets both.
@@ -119,25 +134,20 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     const cal = () => ({ ...kb.calendar(), today: today(), lang });
     const about = { say, level, isAdmin, kb: kb && { kb, cal, labelOf: labeller(kb) } };
 
-    if (!command) return introText(about);
+    if (!command) return introText({ ...about, isKnown: !!theirs });
 
     const can = (need) => (need.startsWith('lifecycle.') ? lifecycle?.[need.slice(10)] : { kb }[need]);
     const isAllowed = (cmd) => isInScope(cmd.scope, { isAdmin, isOwner });
-    // "Not allowed" alone sends people to the admins of the WhatsApp group, who may have no role here.
-    const onlyAdmins = () => both(
-      'Only my admins can change what I know, and they are not always those of the group. If something is wrong or missing, ask in the group who they are and tell one of them.',
-      'Doar adminii mei pot schimba ce știu, și nu sunt mereu adminii grupului. Dacă ceva e greșit sau lipsește, întreabă în grup cine sunt și spune-i unuia dintre ei.',
-    );
 
     // Run one known command: check its scope and capabilities, then execute it. Returns the reply or a
-    // refusal, or undefined when it produced nothing.
-    async function runOne(cmd) {
+    // refusal, or undefined when it produced nothing. `more`: other words than those of the message.
+    async function runOne(cmd, more = {}) {
       // Bootstrap: while Jarvis has no owner, `admin claim` is the one admin-scoped action anyone may
       // run - it is how the owner is made. The command itself requires a private chat.
       const bootstrap = cmd.name === 'admin' && (args[0] ?? '').toLowerCase() === 'claim' && !admins.hasOwner();
       if (!bootstrap && !isAllowed(cmd)) {
         if (cmd.scope.owner) return both('Only my owner can do that.', 'Doar proprietarul meu poate face asta.');
-        if (['save', 'undo', 'admin'].includes(cmd.name)) return onlyAdmins();
+        if (['save', 'undo', 'admin'].includes(cmd.name)) return onlyAdminsText(both);
         return both(`Only my admins can send that. You can ask me, and ${code('jarvis help')} shows how.`, `Doar adminii mei pot trimite asta. Tu mă poți întreba: ${code('jarvis ajutor')} arată cum.`);
       }
       if (cmd.requires?.some((need) => !can(need))) return say("I can't do that here.", 'Nu pot face asta aici.');
@@ -174,12 +184,14 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
                 propose: (text, opts) => editor.propose(who, text, opts),
                 proposeCalendar: (calendar, source) => editor.proposeCalendar(who, calendar, source),
                 confirm: () => editor.confirm(who),
+                ask: (said, expires) => editor.ask(who, said, expires),
                 drop: () => editor.drop(who),
+                waiting: () => editor.waiting(who),
                 undo: () => editor.undo(who),
               },
               cal,
               labelOf: about.kb.labelOf,
-              draft: ask && ((text) => draft(text, lang)),
+              draft: ask && ((said) => draft(said, lang)),
             }
           : undefined,
         resolveUser: canon,
@@ -187,6 +199,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
         server,
         // Done after the reply is sent, or nobody would hear that it was understood.
         lifecycle: Object.fromEntries(Object.entries(lifecycle ?? {}).map(([name, run]) => [name, () => { msg.after = run; }])),
+        ...more,
       };
 
       try {
@@ -202,45 +215,56 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
       }
     }
 
+    const asksForLink = /^link\b.*$/i.test(question); // as a statement it has a second line
+    const isTyped = isAdmin && !isCommand && isFixed && !asksForLink; // the fixed form, without `save`
+    const request = kb && !nameAsked(question, namesOf(kb)) && requestIn(question, isAdmin, { isTyped });
+
+    if (waiting && !question.includes('?')) {
+      const isReply = ['yes', 'no'].includes(known?.name);
+      if (waits && !isCommand && isRefusal(question)) return runOne(registry.get('no'), { args: [], rest: '' });
+      if (isAnswerTo(waiting, isReply)) {
+        const reply = await runOne(registry.get('save'), { rest: question, isAnswer: true });
+        if (reply) return reply; // or it was no answer after all
+      }
+    }
+    if (asksHelp) return runOne(registry.get('help'), { args: [known.name], rest: known.name });
+    // Other words for a command, such as "stop" and "delete everything", count after `save` too, where nothing else
+    // would be made of them.
+    const meant = (!isCommand || known.name === 'save') && commandMeant(known?.name === 'save' ? rest : question);
+    if (meant?.name === 'help') return runOne(meant, { args: [], rest: '' });
+    if (meant && isAdmin) {
+      if (!isAllowed(meant)) return runOne(meant); // says who can
+      const it = code(`jarvis ${meant.name}`);
+      return say(`The command for that is ${it}. ${code(`jarvis help ${meant.name}`)} explains it.`, `Comanda pentru asta e ${it}. ${code(`jarvis ajutor ${meant.name}`)} o explică.`);
+    }
     if (isCommand) return runOne(known);
 
+    /** The command that a whole message has other words for. A name that is saved comes first. */
+    function commandMeant(text) {
+      if (text.length > 100) return undefined;
+      const wish = fold(text).replace(/[\s.?!]+$/, '').replace(/^(?:please|te rog) | (?:please|pls|te rog)$/g, '');
+      const isSaved = () => !!kb && (namesOf(kb).some((n) => n.form === wish) || kb.heads().some((e) => e.key.endsWith(`/${wish}`)));
+      const found = registry.all().find((c) => c.meant?.test(wish));
+      return found && !isSaved() ? found : undefined;
+    }
+
+    /** Whether the message goes on from what waits: it corrects the change, or answers the question about one. */
+    function isAnswerTo({ steps, isDrafted }, isReply) {
+      const isAlone = isConsent(rest) || (known?.name === 'no' && isRefusal(rest)); // "no, thanks", "nu, e greșit"
+      if (steps) return isDrafted && (isReply ? !isAlone : !isCommand && request === 'change' && !isTyped && !isAgreement(question));
+      if (isReply) return known.name === 'yes' || !!rest;
+      const isThanks = ['thanks', 'bye'].includes(smallTalkIn(question)) && !isAgreement(question);
+      return !isCommand && [undefined, 'change'].includes(request) && !isTyped && !isAsking(question) && !isThanks;
+    }
+
     // Not a command: a question for the knowledge base.
-    const [first, ...more] = question.split('\n');
-    const asksForLink = !more.length && /^link\b/i.test(first); // as a statement it has a second line
-    const request = kb && (isAdmin && isStatement(question) && !asksForLink ? 'change' : requestIn(question, isAdmin));
-    const remark = {
-      tell: () => both(
-        'I write to nobody by myself. If a group has to know something, ask me there, and everybody sees the answer.',
-        'Nu scriu nimănui din proprie inițiativă. Dacă un grup trebuie să știe ceva, întreabă-mă acolo, și toți văd răspunsul.',
-      ),
-      language: () => both(
-        'I answer in English or in Romanian, the language you write in. What my admins saved stays as they wrote it.',
-        'Răspund în română sau în engleză, după cum îmi scrii. Ce au salvat adminii mei rămâne cum au scris ei.',
-      ),
-      watch: () => both(
-        `I do not write when something changes: I only answer when somebody writes to me. ${code('jarvis what is new?')} shows the latest changes.`,
-        `Nu scriu când se schimbă ceva: răspund doar când îmi scrie cineva. ${code('jarvis ce e nou?')} arată ultimele schimbări.`,
-      ),
-      reminder: () => both(
-        'I send no reminders: I only answer when somebody writes to me. Set one on your phone.',
-        'Nu trimit mementouri: răspund doar când îmi scrie cineva. Pune-ți unul pe telefon.',
-      ),
-      change: () => (isAdmin
-        ? `${say('I changed nothing. To save a change, write', 'Nu am schimbat nimic. Ca să salvezi o schimbare, scrie')} ${code('save')} ${say('after my name:', 'după numele meu:')} ${code(`jarvis save ${esc(first)}`)}${more.length ? say(', with the other lines under it', ', cu celelalte rânduri sub el') : ''}.`
-        : onlyAdmins()),
-      how: () => (isAdmin ? say(`${code('jarvis help save')} shows how to save something or change it.`, `${code('jarvis ajutor save')} arată cum salvezi ceva sau cum schimbi ce e salvat.`) : onlyAdmins()),
-      privacy: () => both(
-        'I read only the messages that start with my name, and I do not store questions. In a group, everybody sees what you ask. Write to me in a private chat, and only you see it, and whoever has my phone.',
-        'Citesc doar mesajele care încep cu numele meu și nu păstrez întrebările. În grup văd toți ce mă întrebi. Scrie-mi în privat, și vezi doar tu și cine are telefonul meu.',
-      ),
-      news: () => newsText(kb, cal(), about.kb.labelOf),
-      who: () => (isAdmin ? !known && say(`${code('jarvis admin')} shows who the admins are, and ${code('jarvis help admin')} how the owner chooses them.`, `${code('jarvis admin')} arată cine sunt adminii, iar ${code('jarvis ajutor admin')} cum îi alege proprietarul.`) : onlyAdmins()),
-    }[request]?.();
-    const isAnswered = !!remark && (['language', 'news'].includes(request) || (request === 'change' && isStatement(question)));
+    const remark = request === 'news' ? newsText(kb, cal(), about.kb.labelOf) : request && remarkOn(request, { question, level, isAdmin, isOwner, say, both });
+    const isAnswered = !!remark && (['language', 'news', 'add'].includes(request) || isTyped);
     const reply = kb && !isAnswered ? answer(question, kb, { today: today(), lang, isAside: !!remark }) : undefined;
     // An admin who asks something first, or answers "ok", would take their change as saved.
-    const pending = waits ? say(`Your change is not saved yet: send ${code('jarvis yes')} or ${code('jarvis no')}.`, `Schimbarea ta nu e salvată încă: trimite ${code('jarvis da')} sau ${code('jarvis nu')}.`) : '';
-    return [remark, reply || (!remark && (await nothingFound())), pending].filter(Boolean).join('\n\n');
+    const pending = waits ? waitingText(waiting, { labelOf: about.kb.labelOf, lang }) : '';
+    if (waits && isAgreement(question)) return pending;
+    return [remark, reply || (!remark && (await nothingFound())), reply && request === 'doubt' && doubtText(both), pending].filter(Boolean).join('\n\n');
 
     /** What to say to words that are no command and name nothing that is saved. */
     async function nothingFound() {
@@ -260,8 +284,8 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
 
       const w = WORDS[lang];
       const kind = smallTalkIn(question);
-      if (kind === 'thanks') return waits ? '' : w.welcome;
-      if (kind) return kind === 'dangling' ? w.aboutWhat(kb && esc(namesIn(about.kb)[0])) : introText(about);
+      if (kind === 'thanks' || kind === 'bye') return waits ? '' : kind === 'bye' ? w.bye : w.welcome;
+      if (kind) return kind === 'dangling' ? `${w.forgot} ${w.aboutWhat(kb && esc(namesIn(about.kb)[0]))}` : introText({ ...about, isKnown: !!theirs });
       const line = kb && !kb.heads().length ? 'empty' : 'unknown';
       return both(WORDS.en[line], WORDS.ro[line]);
     }

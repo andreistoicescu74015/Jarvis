@@ -34,9 +34,9 @@ test('save: preview, confirmation, question, undo', async () => {
   const { store, say } = setup();
   assert.equal(await say('JARVIS Save!\nadd atlas/invoice\nkind: deadline\ntext: Sent by email.'), `New: Atlas: invoice\nKind: deadline\nText: Sent by email.\nAtlas is a new name: nothing else is saved under it.\n\n${NOT_YET}`);
   assert.doesNotMatch(await say('jarvis atlas invoice', 'guest'), /email/);
-  assert.equal(await say('jarvis Yes!'), 'Saved. I added Atlas: invoice.\nI write to nobody about it. If a group has to know, ask me there: jarvis atlas invoice.\njarvis undo takes it back.');
+  assert.equal(await say('jarvis Yes!'), 'Saved. I added Atlas: invoice.\nI write to nobody about it. If a group has to know, ask me there: jarvis atlas invoice.\njarvis undo takes back the last save, whoever made it.');
   assert.match(await say('jarvis where is the atlas invoice?', 'guest'), /Sent by email/);
-  assert.match(await say('jarvis undo'), /^Took back the last save:\n- Atlas: invoice is gone, because it was new\n\nTo save it again, send:\njarvis save\nadd atlas\/invoice\n/);
+  assert.match(await say('jarvis undo'), /^Took back the last save:\n- Atlas: invoice \(#1\) is no longer saved, because it was new\n\nTo save it again, send:\njarvis save\nadd atlas\/invoice\n/);
   assert.equal(store.kb.heads().length, 0);
   store.close();
 });
@@ -46,14 +46,14 @@ test('save: a change is shown and told in the language of its author', async (t)
   const move = 'jarvis save\nmove orion/meeting\nwhen: 15.01 15:00-17:00';
   const en = await saved(t, [MEETING]);
   assert.equal(await en.say(move), `Move: Orion: meeting (#1)\nWhen: Friday, 15 January 2027, 15:00-17:00 (was: Wednesday, 13 January 2027, 14:00-15:00)\n\n${NOT_YET}`);
-  assert.equal(await en.say('jarvis yes'), 'Saved. I moved Orion: meeting: Friday, 15 January 2027, 15:00-17:00, Room 5.\nI write to nobody about it. If a group has to know, ask me there: jarvis orion meeting.\njarvis undo takes it back.');
+  assert.equal(await en.say('jarvis yes'), 'Saved. I moved Orion: meeting: Friday, 15 January 2027, 15:00-17:00, Room 5.\nI write to nobody about it. If a group has to know, ask me there: jarvis orion meeting.\njarvis undo takes back the last save, whoever made it.');
 
   const { store, say } = setup();
   await say('jarvis ajutor');
   await say(`jarvis save\n${MEETING}`);
   await say('jarvis da');
   assert.equal(await say(move), `Mutare: Orion: meeting (#1)\nCând: vineri, 15 ianuarie 2027, 15:00-17:00 (înainte: miercuri, 13 ianuarie 2027, 14:00-15:00)\n\n${NOT_YET_RO}`);
-  assert.equal(await say('jarvis da'), 'Salvat. Am mutat Orion: meeting: vineri, 15 ianuarie 2027, 15:00-17:00, Room 5.\nNu scriu nimănui despre asta. Dacă un grup trebuie să știe, întreabă-mă acolo: jarvis orion meeting.\njarvis undo retrage salvarea.');
+  assert.equal(await say('jarvis da'), 'Salvat. Am mutat Orion: meeting: vineri, 15 ianuarie 2027, 15:00-17:00, Room 5.\nNu scriu nimănui despre asta. Dacă un grup trebuie să știe, întreabă-mă acolo: jarvis orion meeting.\njarvis undo retrage ultima salvare, indiferent cine a făcut-o.');
   store.close();
 });
 
@@ -61,7 +61,7 @@ test('save: on WhatsApp the names, the old values and what can be typed are mark
   const { say } = await saved(t, ['add orion/meeting\nwhen: 13.01 14:00-15:00\nwhere: Room 5\ntext: Bring *all* plans.\n Come early.'], { show: toWhatsApp });
   const change = 'jarvis save\nmove #1\nwhen: 15.01 15:00-17:00';
   assert.equal(await say(change), 'Move: *Orion: meeting* (#1)\nWhen: Friday, 15 January 2027, 15:00-17:00 _(was: Wednesday, 13 January 2027, 14:00-15:00)_\n\nNothing is saved yet. Send `jarvis yes` to save it (within 15 minutes), or `jarvis no` if it is wrong.');
-  assert.equal(await say('jarvis yes'), 'Saved. I moved *Orion: meeting*: Friday, 15 January 2027, 15:00-17:00, Room 5.\nI write to nobody about it. If a group has to know, ask me there: `jarvis orion meeting`.\n`jarvis undo` takes it back.');
+  assert.equal(await say('jarvis yes'), 'Saved. I moved *Orion: meeting*: Friday, 15 January 2027, 15:00-17:00, Room 5.\nI write to nobody about it. If a group has to know, ask me there: `jarvis orion meeting`.\n`jarvis undo` takes back the last save, whoever made it.');
   assert.equal(await say('jarvis undo'), `*Took back the last save:*\n- *Orion: meeting* is as before: Wednesday, 13 January 2027, 14:00-15:00, Room 5\n\nTo save it again, send:\n\`\`\`${change}\`\`\``);
   // The mark at the end of the old value would not work on another line.
   assert.match(await say('jarvis save\nupdate #1\ntext: Come at 3.'), /\nText: Come at 3\. _\(was: Bring \*\u200ball\*\u200b plans\. Come early\.\)_\n/);
@@ -80,7 +80,7 @@ test('save: what was saved is told with its time and its place, and of an update
     ['alias physics\nto: Science', 'Physics is now also called Science.', 'Physics se numește acum și Science.'],
     ['add algebra\ntext: x', 'I added Algebra.', 'Am adăugat Algebra.'],
     ['link physics\nto: algebra', 'Physics is now connected with Algebra.', 'Physics are acum legătură cu Algebra.'],
-    ['retire #1', 'No answer shows Physics: exam any more.', 'Physics: exam nu mai apare în niciun răspuns.'],
+    ['retire #1', 'No answer shows Physics: exam (#1) any more.', 'Physics: exam (#1) nu mai apare în niciun răspuns.'],
   ];
   const en = await saved(t, []);
   for (const [statement, said] of steps) assert.equal((await en.save(statement)).split('\n')[0], `Saved. ${said}`);
@@ -142,7 +142,7 @@ test('save: several changes are numbered, and told as a list that is cut', async
     '',
     NOT_YET_RO,
   ].join('\n'));
-  assert.match(await say('jarvis da'), /^Am salvat 3 schimbări:\n- am mutat Atlas: meeting: în fiecare joi, ora 10:00\n- Parking nu mai apare în niciun răspuns\n- am adăugat Atlas: visit: miercuri, 20 ianuarie 2027\nNu scriu nimănui/);
+  assert.match(await say('jarvis da'), /^Am salvat 3 schimbări:\n- am mutat Atlas: meeting: în fiecare joi, ora 10:00\n- Parking \(#2\) nu mai apare în niciun răspuns\n- am adăugat Atlas: visit: miercuri, 20 ianuarie 2027\nNu scriu nimănui/);
   const many = (n) => `jarvis save\n${Array.from({ length: n }, (_, k) => `add s${k}/info\ntext: t`).join('\n\n')}`;
   await say(many(20));
   assert.match(await say('jarvis da'), /^Am salvat 20 de schimbări:\n(?:- am adăugat S\d: info\n){5}și încă 15\n/);
@@ -161,9 +161,13 @@ test('save: only in a private chat is its author told that nobody hears of it, a
   assert.equal(await told('update #1\nnote: x', group), undefined);
   for (const change of ['update #1\nnote: y', 'fix #1\nnote: z', 'move #1\nwhere: B1', 'cancel #1']) assert.equal(await told(change), 'atlas meeting', change);
   for (const change of ['retire #2', 'alias atlas\nto: hq', 'link atlas\nto: parking']) assert.equal(await told(change), undefined, change);
-  assert.equal(await told('alias atlas\nto: base\n\nretire #1\n\nadd atlas/visit\ntext: x'), 'atlas visit'); // the first one that can be asked about
+  assert.equal(await told('alias atlas\nto: base\n\nretire #1\n\nadd atlas/visit\ntext: x'), 'atlas visit'); // the only one that can be asked about
+  assert.equal(await told('add atlas/tour\ntext: x\n\nupdate #3\nnote: y'), 'what is new?'); // one question that shows both
+  assert.equal(await told('add atlas/trip\nwhen: 20.01\ncertainty: tentative'), 'atlas trip');
+  assert.equal(await told('update #5\ncertainty: confirmed'), 'what is new?'); // the entry looks as it did, but for two words
+  assert.match(await say('jarvis what is new?', 'guest'), /\n- Atlas: trip \(changed\): Wednesday, 20 January 2027 \(was: not confirmed\)$/m);
   await say('jarvis weeks 05.10.2026 14');
-  assert.match(await say('jarvis yes'), /^Saved\. I numbered the weeks: [^\n]+\.\njarvis undo takes it back\.$/);
+  assert.match(await say('jarvis yes'), /^Saved\. I numbered the weeks: [^\n]+\.\njarvis undo takes back the last save, whoever made it\.$/);
 });
 
 test('save: a group that sends the suggested question gets the entry, whatever is in its name', async (t) => {
@@ -207,16 +211,65 @@ test('save: an entry that has the same name is shown with its time, or else with
   assert.deepEqual(await preview('add orion/form\ntext: y'), [`There is already Orion: form (#3): Form: https://example.org/f.${rest(3)}`]);
   for (const text of ['add orion/workshop\nwhen: 14.01', 'update #1\nwhen: 14.01', 'add orion\ntext: y']) assert.deepEqual(await preview(text), [], text);
   await say('jarvis ajutor');
-  assert.deepEqual(await preview('add orion/meeting\nwhen: 14.01'), ['Există deja Orion: meeting (#1): miercuri, 13 ianuarie 2027, ora 14:00. Acesta ar fi încă unul. Ca să schimbi ce există, începe cu update #1 în loc de add.']);
+  assert.deepEqual(await preview('add orion/meeting\nwhen: 14.01'), ['Există deja Orion: meeting (#1): miercuri, 13 ianuarie 2027, ora 14:00. Asta s-ar adăuga pe lângă ce există, cu același nume. Ca să schimbi ce există, începe cu update #1 în loc de add.']);
+});
+
+test('save: a name beside one that is saved, and not under it, is pointed out', async (t) => {
+  const { say } = await saved(t, ['add atlas/meeting\nwhen: 14.01', 'add birou-nou/mutare\nwhen: 15.02']);
+  const line = async (text) => (await say(`jarvis save\n${text}`)).split('\n\n')[0].split('\n').find((l) => /is not under|nu e la/.test(l));
+  assert.equal(await line('add atlas meeting\nwhen: 15.01'), 'Atlas meeting is not under Atlas, which is there already. To put it there, begin with add atlas/meeting.');
+  assert.equal(await line('add Birou nou cheie\ntext: x'), 'Birou nou cheie is not under Birou nou, which is there already. To put it there, begin with add birou-nou/cheie.');
+  for (const text of ['add atlas/visit\nwhen: 15.01', 'add atlasul\ntext: x', 'update #1\nnote: x']) assert.equal(await line(text), undefined, text);
+  await say('jarvis ajutor');
+  assert.equal(await line('add atlas meeting\nwhen: 15.01'), 'Atlas meeting nu e la Atlas, care există deja. Ca să fie acolo, începe cu add atlas/meeting.');
+});
+
+test('save: a time that takes the place of others says what goes, and how to keep it', async (t) => {
+  const { say, save } = await saved(t, ['add atlas/meeting\nwhen: every fri 10:00', 'add fizica/lab\nwhen: 12.01 12:00 (101)\nwhen: 13.01 12:00 (102, 103)']);
+  const last = async (text) => (await say(`jarvis save\n${text}`)).split('\n\n')[0].split('\n').at(-1);
+  // One day in place of what is every week.
+  assert.equal(await last('move #1\nwhen: 14.01 12:00'), 'This takes the place of all its days. To change one day only, send jarvis no, then jarvis save update #1 and under it note: this time on Thursday, 14 January, 12:00.');
+  assert.match(await last('move #1\nwhen: every thu 10:00'), /^When: every Thursday/);
+  // A group that has no time any more.
+  assert.equal(await last('move #2\nwhen: 14.01 12:00 (101)'), 'Groups 102, 103 have no time any more. To keep the old one, write it too: when: wed 13.01.2027 12:00 (102, 103).');
+  assert.equal(await last('move #2\nwhen: 14.01 12:00 (102)'), 'Group 101 has no time any more. To keep the old one, write it too: when: tue 12.01.2027 12:00 (101).');
+  for (const text of ['move #2\nwhen: 14.01 12:00', 'move #2\nwhen: 14.01 12:00 (101)\nwhen: 13.01 12:00 (102, 103)']) assert.match(await last(text), /^(?:When: |- )/, text);
+  await say('jarvis nu');
+  await save('update #1\nnote: nu pe 8 ianuarie');
+  await say('jarvis ajutor');
+  assert.equal(await last('move #1\nwhen: 14.01 12:00'), 'Asta înlocuiește toate zilele. Ca să schimbi o singură zi, trimite jarvis nu, apoi jarvis save update #1 și sub el note: de data asta joi, 14 ianuarie, ora 12:00.');
+  assert.equal(await last('move #2\nwhen: 14.01 12:00 (102)'), 'Grupa 101 rămâne fără oră. Ca să o păstrezi pe cea veche, scrie-o și pe ea: when: tue 12.01.2027 12:00 (101).');
+});
+
+test('save: a day that has passed, and something due that is no deadline, are pointed out', async (t) => {
+  const { say } = await saved(t, []);
+  const last = async (text) => (await say(`jarvis save\n${text}`)).split('\n\n')[0].split('\n').slice(1).filter((l) => !/new name|nume nou/.test(l)).at(-1);
+  assert.equal(await last('add atlas/visit\nwhen: 12.12'), 'That day has passed. If you mean another year, write it too, such as 12.12.2027.');
+  for (const text of ['add atlas/visit\nwhen: 22.12', 'add atlas/visit\nwhen: 20.12 - 3.01', 'add atlas/visit\nwhen: 12.12\nwhen: 14.01']) assert.match(await last(text), /^(?:When: |- )/, text);
+  const DUE = 'This is not among the deadlines. If it is one, add kind: deadline.';
+  for (const text of ['add atlas/plan\nwhen: 14.01 23:59', 'add atlas/plan\nwhen: 14.01\npoints: 10']) assert.equal(await last(text), DUE, text);
+  for (const text of ['add atlas/plan\nkind: deadline\nwhen: 14.01 23:59', 'add atlas/plan\nwhen: 14.01 10:00']) assert.notEqual(await last(text), DUE, text);
+  await say('jarvis ajutor');
+  assert.equal(await last('add atlas/visit\nwhen: 12.12'), 'Ziua aceea a trecut. Dacă te gândești la alt an, scrie-l și pe el, de exemplu 12.12.2027.');
+  assert.equal(await last('add atlas/plan\nwhen: 14.01 23:59'), 'Asta nu apare la termene. Dacă e un termen, adaugă kind: deadline.');
+});
+
+test('save: a new note says that it takes the place of the old one', async (t) => {
+  const { say } = await saved(t, ['add atlas/meeting\nwhen: every fri 10:00\nnote: not on 8 January', 'add atlas/visit\nwhen: 14.01']);
+  const last = async (text) => (await say(`jarvis save\n${text}`)).split('\n\n')[0].split('\n').at(-1);
+  assert.equal(await last('update #1\nnote: not on 15 January'), 'The old note goes away. To keep it, write both in one.');
+  for (const text of ['update #1\nnote: -', 'update #2\nnote: Bring a pen.', 'move #1\nwhere: Room 2']) assert.doesNotMatch(await last(text), /old note/, text);
+  await say('jarvis ajutor');
+  assert.equal(await last('update #1\nnote: nu pe 15 ianuarie'), 'Nota veche dispare. Ca să o păstrezi, scrie-le pe amândouă într-una singură.');
 });
 
 test('save: cancelling and removing show what goes, and what happens to it', async (t) => {
   const { say } = await saved(t, ['add orion/meeting\nwhen: 13.01 14:00-15:00\nwhere: Room 5\nfor: 101\ncertainty: tentative\n\nadd parking\nkind: rule\ntext: Closed at 22:00.']);
-  assert.equal(await say('jarvis save\ncancel #1\nnote: No room.'), `Cancel: Orion: meeting (#1)\nWhen: Wednesday, 13 January 2027, 14:00-15:00\nWhere: Room 5\nFor: group 101\nState: not confirmed\nNote: No room.\nIt stays in the answers, marked as cancelled.\n\n${NOT_YET}`);
+  assert.equal(await say('jarvis save\ncancel #1\nnote: No room.'), `Cancel: Orion: meeting (#1)\nWhen: Wednesday, 13 January 2027, 14:00-15:00\nWhere: Room 5\nFor: group 101\nNote: No room.\nIt stays in the answers, marked as cancelled.\n\n${NOT_YET}`);
   await say('jarvis no');
   assert.equal(await say('jarvis save\nretire #2'), `Remove from the answers: Parking (#2)\nKind: rule\nText: Closed at 22:00.\nNo answer shows it any more.\n\n${NOT_YET}`);
   await say('jarvis nu');
-  assert.equal(await say('jarvis save\ncancel #1'), `Anulare: Orion: meeting (#1)\nCând: miercuri, 13 ianuarie 2027, 14:00-15:00\nUnde: Room 5\nPentru: grupa 101\nStare: neconfirmat\nRămâne în răspunsuri, cu mențiunea că e anulat.\n\n${NOT_YET_RO}`);
+  assert.equal(await say('jarvis save\ncancel #1'), `Anulare: Orion: meeting (#1)\nCând: miercuri, 13 ianuarie 2027, 14:00-15:00\nUnde: Room 5\nPentru: grupa 101\nRămâne în răspunsuri, cu mențiunea ANULAT.\n\n${NOT_YET_RO}`);
   await say('jarvis nu');
   assert.equal(await say('jarvis save\nretire #2'), `Scoatere din răspunsuri: Parking (#2)\nFel: regulă\nText: Closed at 22:00.\nNu mai apare în niciun răspuns.\n\n${NOT_YET_RO}`);
 });
@@ -226,14 +279,16 @@ test('save: cancelling what takes place more than once says how to leave out one
   await say('jarvis weeks 05.10.2026 14 21.12-03.01');
   await say('jarvis yes');
   const last = async (text) => (await say(`jarvis save\n${text}`)).split('\n\n')[0].split('\n').at(-1);
-  assert.equal(await last('cancel #1'), 'This cancels all its times, for good. To leave out one day, send jarvis no, then jarvis save update #1 and under it note: not on 8 January.'); // after the break
+  assert.equal(await last('cancel #1'), 'This cancels all its days, for good. To change one day only, send jarvis no, then jarvis save update #1 and under it note: not on 8 January.'); // after the break
   assert.match(await last('cancel #2'), /note: not on 12 January\.$/); // the next one, and not the first in the list
   assert.equal(await last('cancel #3'), 'It stays in the answers, marked as cancelled.'); // none is left to leave out
   await save('cancel #1');
   assert.equal(await last('cancel #1\nnote: x'), 'It stays in the answers, marked as cancelled.');
+  assert.match(await say('jarvis undo'), /^Your last change is not saved yet, so I took nothing back\. jarvis no drops it\. /);
+  await say('jarvis no');
   await say('jarvis undo');
   await say('jarvis ajutor');
-  assert.equal(await last('cancel #1'), 'Asta anulează toate zilele, definitiv. Ca să anulezi una singură, trimite jarvis nu, apoi jarvis save update #1 și sub el note: nu pe 8 ianuarie.');
+  assert.equal(await last('cancel #1'), 'Asta anulează toate zilele, definitiv. Ca să schimbi o singură zi, trimite jarvis nu, apoi jarvis save update #1 și sub el note: nu pe 8 ianuarie.');
   await say('jarvis nu');
   await save('update #1\nnote: nu pe 8 ianuarie');
   assert.deepEqual([store.kb.head(1).status, store.kb.head(1).note], ['active', 'nu pe 8 ianuarie']);
@@ -257,12 +312,12 @@ test('undo: says how each thing is now, and gives what was saved to be sent agai
   assert.deepEqual(await undone('update #3\nnote: x'), ['- Orion: form is as before. Note: removed']);
   assert.deepEqual(await undone('cancel #1\nnote: No room.'), ['- Atlas: meeting is back: every Friday, 10:00, Sala 2']);
   assert.deepEqual(await undone('retire #2'), ['- Parking is back: Closed at 22:00.']);
-  assert.deepEqual(await undone('add Școala/ședință cu părinții\nwhen: 20.01'), ['- Școala: ședință cu părinții is gone, because it was new']); // the base has forgotten this name
+  assert.deepEqual(await undone('add Școala/ședință cu părinții\nwhen: 20.01'), ['- Școala: ședință cu părinții (#4) is no longer saved, because it was new']); // the base has forgotten this name
   assert.deepEqual(await undone('alias atlas\nto: hq'), ['- Atlas is no longer called: hq']);
   assert.deepEqual(await undone('link atlas\nto: orion'), ['- Atlas is no longer connected with: Orion']);
-  assert.deepEqual(await undone('retire #2\n\nadd hall\ntext: x\n\nupdate #1\nnote: y'), ['- Parking is back: Closed at 22:00.', '- Hall is gone, because it was new', '- Atlas: meeting is as before. Note: removed']);
+  assert.deepEqual(await undone('retire #2\n\nadd hall\ntext: x\n\nupdate #1\nnote: y'), ['- Parking is back: Closed at 22:00.', '- Hall (#5) is no longer saved, because it was new', '- Atlas: meeting is as before. Note: removed']);
   const many = await undone(Array.from({ length: 7 }, (_, n) => `add s${n}\ntext: x`).join('\n\n'));
-  assert.deepEqual([many.length, many[0], many.at(-1)], [6, '- S0 is gone, because it was new', 'and 2 more']);
+  assert.deepEqual([many.length, many[0], many.at(-1)], [6, '- S0 (#6) is no longer saved, because it was new', 'and 2 more']);
 });
 
 test('undo: says when the save was not made today, or by somebody else, who has a number only in a private chat', async (t) => {
@@ -307,9 +362,9 @@ test('undo: in Romanian too, also for the numbered weeks', async (t) => {
     await say('jarvis da');
     return say('jarvis undo');
   };
-  const again = (message) => `\n\nCa să salvezi la loc, trimite:\n${message}`;
+  const again = (message) => `\n\nCa să salvezi din nou, trimite:\n${message}`;
   const add = 'jarvis save\nadd atlas/ședință\nwhen: 14.01 10:00\nwhere: Sala 2\n\nadd parcare\ntext: x';
-  assert.equal(await undone(add), `Am retras ultima salvare:\n- Atlas: ședință a dispărut, pentru că era nou\n- Parcare a dispărut, pentru că era nou${again(add)}`);
+  assert.equal(await undone(add), `Am retras ultima salvare:\n- Atlas: ședință (#1) nu mai apare, pentru că era ceva nou\n- Parcare (#2) nu mai apare, pentru că era ceva nou${again(add)}`);
   await say(add);
   await say('jarvis da');
   const move = 'jarvis save\nmove atlas/ședință\nwhen: 15.01';
@@ -334,16 +389,16 @@ test('undo: the block it shows can be sent as it is, with the formatting that so
 
 test('save: its own replies are in both languages, and each says that nothing was saved', async (t) => {
   const { say } = await saved(t, []);
-  assert.equal(await say('jarvis save'), 'Write after jarvis save what is new or what has changed. jarvis help save shows examples. Nothing was saved.');
+  assert.equal(await say('jarvis save'), 'Write after jarvis save, in the same message, what is new or what has changed. On a computer, Shift+Enter makes a new line. jarvis help save shows examples. Nothing was saved.');
   await say('jarvis ajutor');
-  assert.equal(await say('jarvis save'), 'Scrie după jarvis save ce e nou sau ce s-a schimbat. jarvis ajutor save îți dă exemple. Nu am salvat nimic.');
+  assert.equal(await say('jarvis save'), 'Scrie după jarvis save, în același mesaj, ce e nou sau ce s-a schimbat. Pe calculator, Shift+Enter face un rând nou. jarvis ajutor save îți dă exemple. Nu am salvat nimic.');
 });
 
 test('save: problems name the line, and no drops the proposal', async () => {
   const { store, say } = setup();
   assert.match(await say('jarvis save\nadd atlas/invoice\nloc: x\ntext: y'), /^Nothing was saved:\n- loc: x: there is no field loc\. A place goes in where: x\.$/);
   assert.match(await say('jarvis save\nadd atlas/invoice\ntext: y\n\nBring a pen.'), /\n- Bring a pen\.: after an empty line a new change begins\. If this line belongs to the text higher up, remove the empty line\. If not, begin it with [^.]+\.$/);
-  assert.equal(await say('jarvis yes'), 'You have nothing to confirm here. I wait for an answer only in the chat where the change was sent, for 15 minutes.');
+  assert.equal(await say('jarvis yes'), 'You have nothing to confirm here. A change waits for 15 minutes, only in the chat where you sent it, and only until you send another one.');
   await say('jarvis save\nadd atlas/invoice\ntext: y');
   assert.equal(await say('jarvis no'), 'Dropped. Nothing was saved.'); // whoever typed the lines has them
   assert.match(await say('jarvis no'), /You have nothing to confirm/);
@@ -396,9 +451,9 @@ test('list: in Romanian too, with the fixed form as it is typed', async (t) => {
     'Istoric pentru #1 atlas/review',
     `${by}adăugare: when: thu 14.01.2027 10:00; where: Sala 2; for: 101; certainty: tentative`,
     `${by}anulare: note: Nu avem sală.`,
-    `${by}mutare: nu mai are mențiunea că e anulat; when: fri 15.01.2027; fără note`,
-    `${by}retragere, deci are din nou mențiunea că e anulat; din nou when: thu 14.01.2027 10:00; note: Nu avem sală.`,
-    `${by}retragere, deci nu mai are mențiunea că e anulat; din nou fără note`,
+    `${by}mutare: nu mai are mențiunea ANULAT; when: fri 15.01.2027; fără note`,
+    `${by}salvare retrasă, deci are din nou mențiunea ANULAT; din nou when: thu 14.01.2027 10:00; note: Nu avem sală.`,
+    `${by}salvare retrasă, deci nu mai are mențiunea ANULAT; din nou fără note`,
     `${by}scoatere din răspunsuri`,
   ].join('\n'));
   assert.match(await say('jarvis list 1', 'boss', { level: 'group', chatId: 'g@g.us' }), /\n- 22 decembrie, adăugare: when: /);
@@ -406,9 +461,23 @@ test('list: in Romanian too, with the fixed form as it is typed', async (t) => {
   assert.equal(await say('jarvis list ceva'), 'Nu e nimic salvat la ceva. Ca să întrebi, scrie fără list: jarvis ceva.');
 });
 
+test('list: finds an entry by one word of its name, and gives the number of what is gone', async (t) => {
+  const { say, save } = await saved(t, ['add Birou nou/mutare\nwhen: 15.02', 'add atlas/meeting\nwhen: 14.01', 'add orion/meeting\nwhen: 15.01', 'add atlas/old plan\ntext: x']);
+  const first = async (text) => (await say(`jarvis list ${text}`)).split('\n').slice(1).filter((l) => l.startsWith('- ')).map((l) => /#\d+ \S+/.exec(l)[0]);
+  assert.deepEqual(await first('birou'), ['#1 birou-nou/mutare']);
+  assert.deepEqual(await first('meeting'), ['#3 orion/meeting', '#2 atlas/meeting']);
+  assert.match(await say('jarvis list atlas'), /^Saved \(2\)\n- #4 [^\n]+\n- #2 [^\n]+\njarvis list #4 shows how the first one has changed\.$/);
+  await save('retire #4\n\nretire #3');
+  // The number of what is gone brings back its text.
+  assert.equal(await say('jarvis list orion'), 'Nothing is saved under orion any more. What was there: jarvis list #3.');
+  assert.match(await say('jarvis list #3'), /^History of #3 orion\/meeting\n[\s\S]+: removed from the answers$/);
+  await say('jarvis ajutor');
+  assert.equal(await say('jarvis list orion'), 'Nu mai e nimic salvat la orion. Ce era acolo: jarvis list #3.');
+});
+
 test('list: a name of several words is a name, and any other sentence a question', async (t) => {
   const { say } = await saved(t, ['add birou-nou/mutare\nwhen: 13.01\n\nadd atlas/invoice\ntext: x\n\nalias atlas\nto: proiectul mare']);
-  for (const name of ['birou nou', 'Birou  Nou', 'birou-nou', 'birou-nou/mutare']) assert.match(await say(`jarvis list ${name}`), /^Saved \(1\)\n- #1 birou-nou\/mutare /, name);
+  for (const name of ['birou nou', 'Birou  Nou', 'birou-nou', 'birou-nou/mutare']) assert.match(await say(`jarvis list ${name}`), /^Saved \(1\)\n- #1 birou-nou\/mutare [^\n]+\njarvis list #1 shows how the first one has changed\.$/, name);
   assert.match(await say('jarvis list proiectul mare'), /^Saved \(1\)\n- #2 atlas\/invoice /);
   assert.match(await say('jarvis list birou nou/mutare'), /^Saved \(1\)\n- #1 birou-nou\/mutare /);
   for (const text of ['jarvis list birou nou mutare acum', 'jarvis list the birou nou dates']) assert.match(await say(text), /^Birou nou: mutare\n/, text);
@@ -470,15 +539,15 @@ test('list: a long list shows the newest', async () => {
   await say(`jarvis save\n${Array.from({ length: 25 }, (_, n) => `add s${n}/info\ntext: t${n}`).join('\n\n')}`);
   await say('jarvis yes');
   const out = await say('jarvis list');
-  assert.match(out, /\nThe newest 20\. To see the others, name one, such as jarvis list s0: s0, s1, s10, [^\n]+, s9\.$/);
+  assert.match(out, /\nThe newest 20\. To see the rest, name one, such as jarvis list s0: s0, s1, s10, [^\n]+, s9\.$/);
   assert.match(out, /- #25 /);
   assert.doesNotMatch(out, /- #5 /);
   await say(`jarvis save\n${Array.from({ length: 25 }, (_, n) => `add atlas/task\ntext: t${n}`).join('\n\n')}`);
   await say('jarvis yes');
   const whole = (await say('jarvis list atlas')).split('\n'); // one subject is shown whole
-  assert.deepEqual([whole.length, whole[0], whole.at(-1)], [26, 'Saved (25)', '- #26 atlas/task info: t0']);
+  assert.deepEqual([whole.length, whole[0], whole.at(-1)], [27, 'Saved (25)', 'jarvis list #50 shows how the first one has changed.']);
   await say('jarvis ajutor');
-  assert.match(await say('jarvis list'), /^Informații salvate \(50\)\n[\s\S]+\nCele mai noi 20\. Ca să le vezi pe celelalte, spune un nume, de exemplu jarvis list atlas: atlas, s0, s1, /);
+  assert.match(await say('jarvis list'), /^Informații salvate \(50\)\n[\s\S]+\nCele mai noi 20\. Ca să vezi restul, spune un nume, de exemplu jarvis list atlas: atlas, s0, s1, /);
   store.close();
 });
 
@@ -502,6 +571,16 @@ test('weeks: numbered after a confirmation, shown, and taken back', async () => 
   assert.equal(store.kb.calendar().weeks[12].monday, '2027-01-11');
   assert.deepEqual(store.kb.calendar().breaks, [{ from: '2026-12-21', to: '2027-01-03' }]);
   store.close();
+});
+
+test('weeks: the number of a week gives its days', async (t) => {
+  const { say } = await saved(t, []);
+  await say('jarvis weeks 05.10.2026 14 21.12-03.01');
+  await say('jarvis yes');
+  assert.equal(await say('jarvis weeks 13'), 'Week 13 (11-17 January 2027).');
+  assert.match(await say('jarvis weeks 40'), /40/);
+  await say('jarvis ajutor');
+  assert.equal(await say('jarvis weeks 13'), 'Săptămâna 13 (11-17 ianuarie 2027).');
 });
 
 test('weeks: a break can have the dash of a phone, or be one day', async () => {
@@ -537,7 +616,7 @@ test('questions: a Romanian sentence that starts like a command is a question', 
     assert.match(await say('jarvis da-mi linkul pentru files', who), /^Files: https:\/\/example\.org\/d$/m, who);
   }
   assert.match(await say('jarvis help', 'guest'), /^I am Jarvis, a bot\./);
-  assert.match(await say('jarvis nu stiu ce sa fac', 'guest'), /Nu am găsit nimic despre asta/);
+  assert.match(await say('jarvis nu stiu ce sa fac', 'guest'), /Nu am înțeles sau nu e nimic salvat despre asta/);
   store.close();
 });
 
@@ -550,7 +629,7 @@ test('questions: a sentence that starts with a short command is a question', asy
       assert.match(await say(text, who), /Bring the plan/, `${who}: ${text}`);
     }
     // "unde" is one letter away from `undo`, and "lista" from `list`.
-    assert.match(await say('jarvis unde e cheia de la depozit', who), /Nu am găsit nimic despre asta/, who);
+    assert.match(await say('jarvis unde e cheia de la depozit', who), /Nu am înțeles sau nu e nimic salvat despre asta/, who);
     assert.match(await say('jarvis help me find the atlas review', who), /Bring the plan/, who);
   }
   assert.doesNotMatch(await say('jarvis lista cheilor', 'guest'), /jarvis list/); // not theirs to run
@@ -579,8 +658,8 @@ test('questions: small talk is answered only when it calls the bot', async () =>
   assert.match(await say('jarvis da'), /^Salvat\. Am adăugat Atlas: invoice\./); // the confirmation is accepted in Romanian too
   for (const text of ['how do I send the atlas invoice?', 'ok', 'da']) assert.equal(await say(text, 'guest'), '', text);
   assert.match(await say('Jarvis, how do I send the atlas invoice?', 'guest'), /By email/);
-  assert.match(await say('jarvis who waters the plants', 'guest'), /I found nothing about that/);
-  assert.match(await say('jarvis cine uda florile de la intrare', 'guest'), /Nu am găsit nimic despre asta/);
+  assert.match(await say('jarvis who waters the plants', 'guest'), /^I did not understand that, or nothing is saved about it\. jarvis help shows/);
+  assert.match(await say('jarvis cine uda florile de la intrare', 'guest'), /^Nu am înțeles sau nu e nimic salvat despre asta\. jarvis ajutor arată/);
   store.close();
 });
 
@@ -593,6 +672,7 @@ function fakeModel(...drafts) {
   };
   return { ask, asked };
 }
+const NOT_YET_PLAIN = 'Nothing is saved yet. Send jarvis yes to save it (within 15 minutes), or jarvis no and what is wrong.';
 const NOTHING = { kind: null, when: [], where: null, groups: [], certainty: null, until: null, points: null, text: null, note: null, urls: [], to: [] };
 
 test('plain words: become statements, are shown as a change, and wait for yes', async () => {
@@ -600,7 +680,7 @@ test('plain words: become statements, are shown as a change, and wait for yes', 
   const { ask, asked } = fakeModel(draft, draft);
   const { store, say } = setup({ ask });
   const SHOWN = 'New: Atlas: invoice\nText: Sent by *email*, see a_b.\nAtlas is a new name: nothing else is saved under it.';
-  assert.equal(await say('jarvis save the atlas invoices are sent by email'), `${SHOWN}\n\n${NOT_YET}`);
+  assert.equal(await say('jarvis save the atlas invoices are sent by email'), `${SHOWN}\n\n${NOT_YET_PLAIN}`);
   assert.equal(asked[0].prompt, 'the atlas invoices are sent by email');
   assert.equal(store.kb.heads().length, 0);
   assert.ok((await say('jarvis no')).endsWith('\njarvis save\nadd atlas/invoice\ntext: Sent by *email*, see a_b.')); // can be copied as it is
@@ -617,11 +697,11 @@ test('plain words: what Jarvis is not sure about comes first, and the last line 
   assert.equal(await say('jarvis save the atlas invoices are sent by email'), [
     'Check this first:\n- By *when*?\n- To whom?',
     'New: Atlas: invoice\nText: Sent by email.\nAtlas is a new name: nothing else is saved under it.',
-    'Nothing is saved yet. If this is right, send jarvis yes within 15 minutes. If not, send the whole message again after jarvis save, with the answer in it.',
+    'Nothing is saved yet. If this is right, send jarvis yes within 15 minutes. If not, say what is wrong after jarvis no, such as jarvis no, the workshop.',
   ].join('\n\n'));
   assert.ok((await say('jarvis save facturile atlas se trimit pe e-mail')).endsWith([
     '\nText: Se trimit pe e-mail.\nAtlas e un nume nou: încă nu e salvat nimic cu el.',
-    'Am renunțat la schimbarea pe care nu o confirmaseși.\nÎncă nu am salvat nimic. Dacă e bine așa, trimite jarvis da în cel mult 15 minute. Dacă nu, trimite tot mesajul din nou după jarvis save, cu răspunsul în el.',
+    'Am renunțat la schimbarea pe care nu o confirmaseși.\nÎncă nu am salvat nimic. Dacă e bine așa, trimite jarvis da în cel mult 15 minute. Dacă nu, spune ce e greșit după jarvis nu, de exemplu jarvis nu, atelierul.',
   ].join('\n\n')));
   assert.match(await say('jarvis da'), /^Salvat\. Am adăugat Atlas: invoice\./);
   store.close();
@@ -646,22 +726,30 @@ test('plain words: `yes` never saves something older than the last answer', asyn
   const { ask } = fakeModel(first, { changes: [], questions: ['Which meeting?'] }, first, { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/report', text: 'second' }], questions: [] });
   const { store, say } = setup({ ask });
   await say('jarvis save the meeting is on friday');
-  await say('jarvis save no, it is on monday');
-  assert.equal(await say('jarvis yes'), 'You have nothing to confirm here. I wait for an answer only in the chat where the change was sent, for 15 minutes.');
-
-  await say('jarvis save the meeting is on friday');
+  assert.match(await say('jarvis save the report is due on monday'), /^I need to know this first:\n- Which meeting\?\n\nThe change you had not confirmed is dropped\.\nNothing is saved\. /);
+  assert.match(await say('jarvis yes'), /^New: Atlas: meeting\n/); // the answer to the question, shown before anything is saved
+  assert.equal(store.kb.heads().length, 0);
   assert.match(await say('jarvis save the report is second'), /The change you had not confirmed is dropped\./);
   assert.match(await say('jarvis yes'), /^Saved\. I added Atlas: report\./); // and it says which one
+  store.close();
+});
+
+test('plain words: the same message sent again drops nothing', async () => {
+  const draft = { changes: [{ ...NOTHING, verb: 'add', target: 'atlas/meeting', text: 'on Friday' }], questions: [] };
+  const { ask } = fakeModel(draft, draft);
+  const { store, say } = setup({ ask });
+  const first = await say('jarvis save the meeting is on friday');
+  assert.equal(await say('jarvis save the meeting is on friday'), first);
   store.close();
 });
 
 test('plain words: a question, a failure or a message without a change saves nothing, and each reply says so', async () => {
   const { ask } = fakeModel(...['Which meeting?', 'Care ședință?'].flatMap((question) => [{ changes: [], questions: [question] }, undefined, { changes: [], questions: [] }]));
   const { store, say } = setup({ ask });
-  assert.equal(await say('jarvis save the meeting moves'), 'I need to know this first:\n- Which meeting?\n\nNothing is saved. Send the whole message again after jarvis save, with the answer in it.');
+  assert.equal(await say('jarvis save the meeting moves'), 'I need to know this first:\n- Which meeting?\n\nNothing is saved. Answer me, with my name first, or send the whole message again after jarvis save.');
   assert.equal(await say('jarvis save the meeting moves'), 'GitHub Copilot, which reads plain words for me, does not answer now, so nothing was saved. Try again later, or write it in the fixed form: jarvis help form shows it.');
   assert.equal(await say('jarvis save the weather is nice'), 'I found no change in your message, so nothing was saved. Try other words, or write it in the fixed form: jarvis help form shows it.');
-  assert.equal(await say('jarvis save ședința se mută'), 'Am nevoie să știu întâi:\n- Care ședință?\n\nNu am salvat nimic. Trimite tot mesajul din nou după jarvis save, cu răspunsul în el.');
+  assert.equal(await say('jarvis save ședința se mută'), 'Am nevoie să știu întâi:\n- Care ședință?\n\nNu am salvat nimic. Răspunde-mi, cu numele meu la început, sau trimite tot mesajul din nou după jarvis save.');
   assert.equal(await say('jarvis save ședința se mută'), 'GitHub Copilot, care citește pentru mine cuvintele obișnuite, nu răspunde acum, așa că nu am salvat nimic. Încearcă mai târziu sau scrie în forma fixă: jarvis ajutor form o arată.');
   assert.equal(await say('jarvis save vremea e frumoasă'), 'Nu am găsit nicio schimbare în mesajul tău, așa că nu am salvat nimic. Încearcă alte cuvinte sau scrie în forma fixă: jarvis ajutor form o arată.');
   await say('jarvis da');

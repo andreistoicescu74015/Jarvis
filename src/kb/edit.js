@@ -83,7 +83,10 @@ export function planOps(ops, kb, today) {
         labels.set(k, label);
         created.push({ key: k, label });
       }
-      steps.push({ verb: 'add', key, label: labels.get(key) ?? kb.node(key).label, created, after: fields, similar: kb.heads({ keys: [key] }) });
+      // "Fizica tema 1" is a name of its own, and "fizica/tema 1" would be under the one that is there.
+      const [first] = parts;
+      const near = created.some((x) => x.key === first) ? first.split('-').slice(0, -1).map((_, n, words) => words.slice(0, words.length - n).join('-')).find((k) => kb.node(k)) : undefined;
+      steps.push({ verb: 'add', key, label: labels.get(key) ?? kb.node(key).label, created, after: fields, similar: kb.heads({ keys: [key] }), ...(near && { near }) });
       continue;
     }
 
@@ -113,7 +116,7 @@ export function planOps(ops, kb, today) {
     if ('lineage' in op.target) {
       before = kb.head(op.target.lineage);
       if (!before || before.status === 'retired') {
-        problem('unknown-entry', { lineage: op.target.lineage });
+        problem('unknown-entry', { lineage: op.target.lineage, isGone: !!before });
         continue;
       }
     } else {
@@ -122,7 +125,8 @@ export function planOps(ops, kb, today) {
       if (found.length !== 1) {
         const [subject] = key.split('/');
         const isKnown = kb.heads().some((e) => e.key.split('/')[0] === subject);
-        problem(found.length ? 'ambiguous-entry' : 'no-entry', { key, entries: found, ...(isKnown && { subject }) });
+        const isPart = kb.heads().some((e) => e.key.startsWith(`${key}/`));
+        problem(found.length ? 'ambiguous-entry' : 'no-entry', { key, entries: found, isPart, gone: kb.retired(key).at(-1)?.lineage, ...(isKnown && { subject }) });
         continue;
       }
       before = found[0];
@@ -191,7 +195,8 @@ function write(tx, steps) {
  *   the one id of a person who can have two, or '' when it is not known.
  */
 export function createEditor(kb, { isAdmin, today, now = () => Date.now(), accountOf = () => '' }) {
-  const pending = new Map(); // chat + author -> { who, source, isDrafted, plan, shown, expires }
+  // chat + author -> { who, source, isDrafted, said, plan, steps, shown, expires }, or { who, said, expires } after a question
+  const pending = new Map();
   const slot = ({ by, chatId }) => [chatId, by].map((id) => accountOf(id) || id).join('|');
 
   /** What was shown to this person and not answered. Their account can become known between the preview and `yes`. */
@@ -203,30 +208,37 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now(), accou
     return found.at(-1)?.[1];
   }
 
-  /** Whether a change waits for the answer of this person. */
-  const waits = (who) => theirs(who).some(([, kept]) => kept.expires >= now());
+  /** What waits for an answer of this person: a change with its `steps`, or a question about one, without them. */
+  const waiting = (who) => theirs(who).map(([, kept]) => kept).filter((kept) => kept.expires >= now()).at(-1);
 
   /**
    * Keep what `plan` gives for its author to confirm. A new message takes the place of the one that was
    * waiting, also when it has errors, so that `yes` never saves something older than the last answer.
    */
-  function keep(who, source, plan, isDrafted) {
-    const waiting = take(who);
+  function keep(who, source, plan, more) {
+    const before = take(who);
+    const replaces = !!before?.steps && before.expires >= now() && before.source !== source;
     const { steps, problems } = plan();
-    if (problems.length) return { problems };
-    pending.set(slot(who), { who, source, isDrafted, plan, shown: JSON.stringify(steps), expires: now() + CONFIRM_MS });
-    return { steps, replaces: !!waiting && waiting.expires >= now() && waiting.source !== source };
+    if (problems.length) return { problems, replaces };
+    pending.set(slot(who), { ...more, who, source, plan, steps, shown: JSON.stringify(steps), expires: now() + CONFIRM_MS });
+    return { steps, replaces };
   }
 
-  /** Plan a message of statements. `isDrafted`: they were made from plain words, so their author has not seen them. */
-  function propose(who, source, { isDrafted = false } = {}) {
+  /** Remember the message that Jarvis has asked something about, so that the answer can complete it. @param {{ text: string, shown: string }[]} said */
+  const ask = (who, said, expires = now() + CONFIRM_MS) => pending.set(slot(who), { who, said, expires });
+
+  /**
+   * Plan a message of statements. `isDrafted`: they were made from plain words, so their author has not seen them.
+   * `said`: those words, with what Jarvis made of them, so that a correction can follow.
+   */
+  function propose(who, source, { isDrafted = false, said } = {}) {
     if (!isAdmin(who.by)) return { problems: [{ code: 'not-admin' }] };
     return keep(who, source, () => {
       const { ops, errors } = parseStatements(source, { today: today() });
       if (errors.length) return { problems: errors };
       const { steps, problems } = planOps(ops, kb, today());
       return { steps, problems: problems.length || steps.length ? problems : [{ code: 'empty' }] };
-    }, isDrafted);
+    }, { isDrafted, said });
   }
 
   /** Plan new numbered weeks; `source` is the command that gave them. @param {import('./types.js').Calendar} calendar */
@@ -239,14 +251,14 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now(), accou
   function confirm(who) {
     if (!isAdmin(who.by)) return { problems: [{ code: 'not-admin' }] };
     const kept = take(who);
-    if (!kept || kept.expires < now()) return { problems: [{ code: kept ? 'expired' : 'nothing-pending' }] };
+    if (!kept?.plan || kept.expires < now()) return { problems: [{ code: kept?.plan ? 'expired' : 'nothing-pending' }] };
     const { steps } = kept.plan();
     if (JSON.stringify(steps) !== kept.shown) return { problems: [{ code: 'changed-meanwhile' }] };
     kb.batch({ ...who, source: kept.source }, (tx) => write(tx, steps));
     return { steps };
   }
 
-  /** Forget what the author was shown. @returns {{ source: string, isDrafted: boolean } | undefined} */
+  /** Forget what the author was shown. @returns {{ source?: string, isDrafted?: boolean, said?: { text: string, shown: string }[] } | undefined} */
   const drop = take;
 
   /** Revert the last confirmed message, whoever sent it. */
@@ -256,5 +268,5 @@ export function createEditor(kb, { isAdmin, today, now = () => Date.now(), accou
     return undone ? { undone } : { problems: [{ code: 'nothing-to-undo' }] };
   }
 
-  return { propose, proposeCalendar, confirm, drop, waits, undo };
+  return { propose, proposeCalendar, ask, confirm, drop, waiting, undo };
 }

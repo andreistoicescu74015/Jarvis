@@ -214,7 +214,7 @@ test('saves and changes: in Romanian too', (t) => {
   save('move #1\nwhen: 15.01', 'dan');
   assert.deepEqual(changes(1), ['- Mutare: Atlas: meeting (#1)', '   Când: vineri, 15 ianuarie 2027 (înainte: joi, 14 ianuarie 2027, ora 10:00)']);
   undo('dan');
-  assert.equal(told(1), '+dan, 22 decembrie, 09:03, cu undo\n- Retragere: Atlas: meeting (#1)\n   Când: joi, 14 ianuarie 2027, ora 10:00 (înainte: vineri, 15 ianuarie 2027)');
+  assert.equal(told(1), '+dan, 22 decembrie, 09:03, cu undo\n- Salvare retrasă: Atlas: meeting (#1)\n   Când: joi, 14 ianuarie 2027, ora 10:00 (înainte: vineri, 15 ianuarie 2027)');
   save('cancel #1');
   save('retire #1\n\nalias atlas\nto: hq\n\nlink atlas\nto: atlas/plan');
   assert.deepEqual(changes(1).slice(0, 1).concat(changes(1).slice(-2)), ['- Scoatere din răspunsuri: Atlas: meeting (#1)', '- Atlas se mai numește: hq', '- Atlas are legătură cu: Atlas: plan']);
@@ -224,8 +224,8 @@ test('saves and changes: in Romanian too', (t) => {
     '- 22 decembrie: #1 Atlas: meeting, anulare',
     '- 22 decembrie: #1 Atlas: meeting, adăugare, și încă 1',
     '+dan, 2 salvări',
-    '- 22 decembrie: #1 Atlas: meeting, retragere',
-    '- 22 decembrie: #1 Atlas: meeting, mutare, retrasă ulterior',
+    '- 22 decembrie: #1 Atlas: meeting, salvare retrasă',
+    '- 22 decembrie: #1 Atlas: meeting, mutare, salvare retrasă ulterior',
   ]);
   save(FIRST);
   save(LATER);
@@ -254,13 +254,45 @@ test('news: each entry once, as it is now and by the day it was saved, without w
   save('move #1\nwhen: 15.01 10:00', 'dan');
   save('cancel #3');
   assert.equal(news(), [
-    'Saved on 22 December:', '- Orion: exam (cancelled): Monday, 18 January 2027', '- Atlas: meeting (moved): Friday, 15 January 2027, 10:00, Room 5', '',
+    'Saved on 22 December:', '- Orion: exam (cancelled): Monday, 18 January 2027', '- Atlas: meeting (moved): Friday, 15 January 2027, 10:00, Room 5 (was: Thursday, 14 January 2027, 10:00)', '',
     'Saved on 21 December:', '- Atlas: rules (changed): Come on time, please.',
   ].join('\n'));
   undo();
   assert.equal(news('ro').split('\n')[1], '- Orion: exam (schimbat): luni, 18 ianuarie 2027');
   save(Array.from({ length: 9 }, (_, n) => `add nova/plan-${n + 1}\ntext: x`).join('\n\n'));
-  assert.match(news(), /^Saved on 22 December:\n- Nova: plan 1 \(new\): x\n- Nova: plan 2 [\s\S]+\n- Orion: exam [^\n]+\n\nand 2 more$/);
+  assert.match(news(), /^Saved on 22 December:\n- Nova: plan 1 \(new\): x\n- Nova: plan 2 [\s\S]+\n- Orion: exam [^\n]+\n\nAnd 2 more, about Atlas\. Ask about one of them, such as jarvis atlas\.$/);
+  assert.match(news('ro'), /\n\nȘi încă 2, despre Atlas\. Întreabă despre unul din ele, de exemplu jarvis atlas\.$/);
+});
+
+test('news: what is due, what is not certain, the value before and the note stand beside each other', (t) => {
+  const { kb, save } = setup(t);
+  const news = (lang) => toPlain(newsText(kb, { ...kb.calendar(), today: TODAY, lang }, labeller(kb))).split('\n').slice(1);
+  save('add atlas/report\nkind: deadline\nwhen: 14.01\ncertainty: tentative');
+  assert.deepEqual(news('en'), ['- Atlas: report (new, not confirmed): due Thursday, 14 January 2027']);
+  assert.deepEqual(news('ro'), ['- Atlas: report (nou, neconfirmat): termen joi, 14 ianuarie 2027']);
+  save('update #1\ncertainty: confirmed');
+  assert.deepEqual(news('en'), ['- Atlas: report (changed): due Thursday, 14 January 2027 (was: not confirmed)']);
+  save('update #1\nnote: Bring two copies.');
+  assert.match(news('en')[0], /^- Atlas: report \(changed\): due Thursday, 14 January 2027.*\. Bring two copies\.$/);
+  save('cancel #1\nnote: No room.');
+  assert.deepEqual(news('en'), ['- Atlas: report (cancelled): due Thursday, 14 January 2027. No room.']);
+});
+
+test('news: the old place stands beside the new one, and what was corrected or taken back is not told again', (t) => {
+  const { kb, save, undo } = setup(t);
+  const news = () => toPlain(newsText(kb, { ...kb.calendar(), today: TODAY, lang: 'en' }, labeller(kb))).split('\n')[1];
+  save('add atlas/meeting\nwhen: 14.01 10:00\nwhere: Room 5');
+  save('move #1\nwhere: Room 7');
+  assert.equal(news(), '- Atlas: meeting (moved): Thursday, 14 January 2027, 10:00, Room 7 (was: Room 5)');
+  save('update #1\nwhere: at Maria, 0712 345 678');
+  save('fix #1\nwhere: Room 8');
+  assert.equal(news(), '- Atlas: meeting (changed): Thursday, 14 January 2027, 10:00, Room 8');
+  save('update #1\nwhere: at Maria, 0712 345 678');
+  undo();
+  assert.equal(news(), '- Atlas: meeting (changed): Thursday, 14 January 2027, 10:00, Room 8');
+  save('add wifi\ntext: Ask at the desk.\nwhere: Floor 1');
+  save('update #2\nwhere: Floor 5');
+  assert.equal(news(), '- Wifi (changed): Ask at the desk.'); // the line shows no place without a time
 });
 
 test('changes: what an admin wrote cannot inject formatting', (t) => {

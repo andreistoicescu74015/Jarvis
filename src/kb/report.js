@@ -1,10 +1,10 @@
-import { b, code, esc, page } from '../core/format.js';
+import { b, code, esc, i, page } from '../core/format.js';
 import { ahead, current } from './answer.js';
 import { dayOf } from './calendar.js';
 import { movedBy } from './edit.js';
 import { labelFor } from './label.js';
-import { CHANGES, changeText, gistText, countRo, dayText, excerpt, moreText } from './present.js';
-import { sayIn } from './words.js';
+import { CHANGES, changeText, gistText, countRo, dayText, excerpt, fieldText, moreText } from './present.js';
+import { sayIn, WORDS } from './words.js';
 
 /**
  * What was saved in the last days: who saved what, for the owner, who has not seen it, and what is new, for anybody who
@@ -16,7 +16,9 @@ import { sayIn } from './words.js';
 const MOVED = 10; // entries named under new week numbers
 const NEWEST = 5; // saves named in short
 const NEWS = 10; // entries that are new
+const NOTE = 120; // characters of a note among them
 const NAME = 40; // characters of a name in short
+const REST = 20; // names that a list has left out
 const ROOM = 5000; // characters. WhatsApp does not send a message that is too long, and then nothing would come.
 
 /** What a batch did, as the steps of a plan. New nodes and what they are part of come with an entry, and are left out. */
@@ -62,7 +64,7 @@ export function labellerOf(saves, kb) {
 export const shortName = (name) => esc(name.length > NAME ? `${name.slice(0, NAME).trimEnd()} [...]` : name);
 
 /** Said of a save that no longer counts. @type {import('./words.js').Said} */
-const UNDONE = [', taken back later', ', retrasă ulterior'];
+const UNDONE = [', taken back later', ', salvare retrasă ulterior'];
 
 /** One save on one line: an entry it changed, or else the first thing, and how many more. */
 function saveLine({ steps, undoes, isUndone }, labelOf, say) {
@@ -120,7 +122,18 @@ export function changesText(saves, kb, { today, lang, say, nameOf }) {
 }
 
 /** What happened to an entry, as somebody who asks sees it. @type {Record<string, import('./words.js').Said>} */
-const HAPPENED = { add: ['new', 'nou'], move: ['moved', 'mutat'], cancel: ['cancelled', 'anulat'] };
+const HAPPENED = { add: ['new', 'nou'], move: ['moved', 'mutat'] };
+
+/** What the last change has replaced: "moved" alone does not say whether the day or the room is another one. */
+function oldText(e, kb, cal) {
+  const say = sayIn(cal.lang);
+  const old = kb.history(e.lineage).at(-2);
+  // What was corrected or taken back is not shown to everybody again: it was wrong, or never meant for them.
+  if (!old || ['add', 'fix', 'undo'].includes(e.change)) return '';
+  const isOther = (field) => old[field] && JSON.stringify(old[field]) !== JSON.stringify(e[field]);
+  const parts = ['when', ...(e.when ? ['where'] : []), 'certainty'].filter(isOther).map((field) => (field === 'where' ? esc(old.where) : fieldText(field, old[field], cal)));
+  return parts.length ? ` ${i(`(${say('was', 'înainte')}: ${parts.join(', ')})`)}` : '';
+}
 
 /**
  * What is new: the entries that were saved last and are not over, each on one line, as it is now.
@@ -132,12 +145,25 @@ const HAPPENED = { add: ['new', 'nou'], move: ['moved', 'mutat'], cancel: ['canc
  */
 export function newsText(kb, cal, labelOf) {
   const say = sayIn(cal.lang);
-  const { shown, hidden } = page(ahead(current(kb, cal.today), cal).sort((x, y) => y.at - x.at || x.lineage - y.lineage), { limit: NEWS });
+  const all = ahead(current(kb, cal.today), cal).sort((x, y) => y.at - x.at || x.lineage - y.lineage);
+  const { shown, hidden } = page(all, { limit: NEWS });
   const days = new Map();
   for (const e of shown) {
-    const line = `- ${b(shortName(labelOf(e.key)))} (${say(...(HAPPENED[e.change] ?? ['changed', 'schimbat']))}): ${gistText(e, cal)}`;
+    const isOff = e.status === 'cancelled';
+    const state = isOff ? say('cancelled', 'anulat') : [say(...(HAPPENED[e.change] ?? ['changed', 'schimbat'])), e.certainty === 'tentative' && fieldText('certainty', 'tentative', cal)].filter(Boolean).join(', ');
+    const due = e.kind === 'deadline' && e.when ? `${WORDS[cal.lang].due.toLowerCase()} ` : '';
+    const note = e.note ? `. ${i(esc(excerpt(e.note, 0, NOTE)))}` : '';
+    const line = `- ${b(shortName(labelOf(e.key)))} (${state}): ${due}${gistText(e, cal)}${oldText(e, kb, cal)}${note}`;
     days.set(dayOf(e.at), [...(days.get(dayOf(e.at)) ?? []), line]);
   }
   const parts = [...days].map(([day, lines]) => `${say('Saved on', 'Salvat pe')} ${dayText(day, cal)}:\n${lines.join('\n')}`);
-  return [...parts, ...(hidden ? [moreText(hidden, cal.lang)] : [])].join('\n\n');
+  if (!hidden) return parts.join('\n\n');
+  // Those that are left out are older, and each can be asked about.
+  const seen = new Set(shown.map((e) => e.key.split('/')[0]));
+  const rest = [...new Set(all.slice(shown.length).map((e) => e.key.split('/')[0]).filter((key) => !seen.has(key)))].map(labelOf);
+  const names = page(rest, { limit: REST });
+  const about = rest.length ? `, ${say('about', 'despre')} ${names.shown.map(esc).join(', ')}${names.hidden ? say(` and ${names.hidden} more`, ` și încă ${names.hidden}`) : ''}` : '';
+  const one = code(`jarvis ${esc((rest[0] ?? labelOf(all.at(-1).key.split('/')[0])).toLowerCase())}`);
+  if (hidden === 1) return [...parts, say(`And one more${about}: ${one}.`, `Și încă ceva${about}: ${one}.`)].join('\n\n');
+  return [...parts, say(`And ${hidden} more${about}. Ask about one of them, such as ${one}.`, `Și încă ${hidden}${about}. Întreabă despre unul din ele, de exemplu ${one}.`)].join('\n\n');
 }

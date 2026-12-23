@@ -41,8 +41,9 @@ for (const [n, set] of SETS.entries()) {
     const names = new Set(kb.heads().map((e) => toPlain(kb.node(e.key).label)));
     for (const { message, finds, unknown = false } of set.questions) {
       const lines = (await say(`jarvis ${message}`, 'guest')).split('\n');
-      const found = lines.map((l) => l.replace(/ (- (ANULAT|CANCELLED)|\((a trecut|past)\))$/, '')).filter((l) => names.has(l));
-      assert.deepEqual({ message, finds: found, unknown: /^(Nu am (?:nimic|niciun nume) salvat|Nothing is saved|Nu am găsit nimic|I found nothing)/.test(lines[0]) }, { message, finds, unknown });
+      const found = lines.map((l) => l.replace(/ (- (ANULAT|CANCELLED|NECONFIRMAT|NOT CONFIRMED)|\((a trecut|past)\))$/, '')).filter((l) => names.has(l));
+      const isUnknown = /^(?:Nu am nimic salvat|Nothing is saved|Nu am înțeles|I did not understand|The [^.]+ (?:is|are) not saved\.|[^.]+ nu (?:e salvat[ăa]?|sunt salvate)\.)/.test(lines[0]);
+      assert.deepEqual({ message, finds: found, unknown: isUnknown }, { message, finds, unknown });
     }
   });
 }

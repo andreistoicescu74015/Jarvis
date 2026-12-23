@@ -78,7 +78,7 @@ test('roles: an admin keeps the role with a new number, and a number does not br
   assert.doesNotMatch(await say(PN, { remoteJid: PN, remoteJidAlt: '7777@lid' }, 'jarvis whoami'), /admin/);
   // The admin goes on with the same account and another number.
   assert.match(await say(LID, inGroup(LID, NEW), 'jarvis whoami'), /\(admin\)/);
-  assert.match(await boss('jarvis admin'), /^Owner and admins \(2\)\n.+\n- \+40700000005, admin since .+, has saved nothing yet$/); // and is shown with it
+  assert.match(await boss('jarvis admin'), /^Owner and admins \(2\)\n.+\n- \+40700000005, admin since .+, has saved nothing yet\n[^-]/); // and is shown with it
   // The owner can give the role to the new person on the old number, and take it from either.
   assert.match(await say('boss@s.whatsapp.net', {}, 'jarvis admin remove +40700000005'), /no longer an admin/);
   assert.doesNotMatch(await say(LID, inGroup(LID, NEW), 'jarvis whoami'), /admin/);
@@ -126,7 +126,7 @@ test('roles: an admin who was added by number and with a mention is listed once 
     const { store, boss, isAdmin } = bot();
     for (const id of ids) assert.match(await boss(`jarvis admin add ${id}`), /is now an admin/);
     assert.equal(await isAdmin(lid, PN), true);
-    assert.match(await boss('jarvis admin'), /^Owner and admins \(2\)\n.+\n- \+40700000001, admin since .+, has saved nothing yet$/);
+    assert.match(await boss('jarvis admin'), /^Owner and admins \(2\)\n.+\n- \+40700000001, admin since .+, has saved nothing yet\n[^-]/);
     assert.match(await boss(`jarvis admin remove ${ids[0]}`), /is no longer an admin/);
     assert.equal(await isAdmin(lid, PN), false);
     store.close();
@@ -137,9 +137,9 @@ test('roles: who is known by both ids has written, also before they got the role
   const { store, boss, isAdmin } = bot();
   assert.equal(await isAdmin(LID, PN), false);
   await boss(`jarvis admin add ${PN}`);
-  assert.match(await boss('jarvis admin'), /\n- \+40700000001, .+, has saved nothing yet$/);
+  assert.match(await boss('jarvis admin'), /\n- \+40700000001, .+, has saved nothing yet\n/);
   await boss('jarvis admin add 7777@lid');
-  assert.match(await boss('jarvis admin'), /\n- 7777 7777@lid, admin since .+, has not written to me since$/);
+  assert.match(await boss('jarvis admin'), /\n- 7777 7777@lid, admin since .+, has not written to me since\n/);
   store.close();
 });
 
@@ -149,7 +149,7 @@ test('roles: what an admin saved is theirs after the number changed, whichever i
     await boss(`jarvis admin add ${PN}`);
     for (const text of ['jarvis save\nadd atlas\ntext: x', 'jarvis yes']) await say(sender, key, text, { level: 'private', chatId: sender });
     await say(LID, inGroup(LID, NEW), 'jarvis ping');
-    assert.match(await boss('jarvis admin'), /\n- \+40700000005, admin since .+, last saved on .+$/);
+    assert.match(await boss('jarvis admin'), /\n- \+40700000005, admin since .+, last saved on .+\n/);
     assert.match(await boss('jarvis status'), /\n\+40700000005, 1 save\n/);
     store.close();
   }

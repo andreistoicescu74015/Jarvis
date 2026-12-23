@@ -168,12 +168,16 @@ export function formatDate(date) {
  */
 export function parseSlot(text, { today }) {
   const written = String(text ?? '').trim();
+  if (TWO_DATES.test(written)) return fail('bad-time'); // or the second one would be read as an hour
   const audience = /\(([^()]*)\)$/.exec(written);
   const time = readTime(clean(audience ? written.slice(0, audience.index) : written), today);
   if (!time.ok || !audience) return time;
   const read = parseGroups(audience[1]);
   return read.ok ? { ok: true, slot: { ...time.slot, groups: read.groups } } : read;
 }
+
+/** "12.01, 14.01": two days of one month, and not 14:01 on the first. */
+const TWO_DATES = /^\d{1,2}\.(\d{1,2})(?:\.\d{2,4})?\s*(?:[,;&+]|(?:and|[sșş]i)\s)\s*\d{1,2}\.\1(?![\d:])/iu;
 
 /** Read a cleaned time without its audience. */
 function readTime(text, today) {
@@ -207,7 +211,13 @@ function readTime(text, today) {
 }
 
 // What people can get wrong in a time, with the way it is written.
+const HOUR_OF_12 = /\b(\d{1,2})(?:[:.](\d{2}))? ?([ap])\.?m\b\.?/gi; // "8am", "2:30 pm"
 const CORRECTIONS = [
+  [HOUR_OF_12, (_, h, min = '00', half) => `${(Number(h) % 12) + (half.toLowerCase() === 'p' ? 12 : 0)}:${min}`],
+  [/^(lun|mar[tț]|miercur|viner)ea\b/i, (_, day) => `în fiecare ${day}i`], // "lunea" is every Monday
+  [/^joia\b/i, 'în fiecare joi'],
+  [/^((?:mon|tues|wednes|thurs|fri|satur|sun)day)s\b/i, 'every $1'],
+  [/^(?:[iî]ntre|between|de pe|from) (\d{1,2}) (?:[sșş]i|and|p[aâ]n[aă] (?:pe|la)|to) (?=\d)/i, '$1-'],
   [/^(\d{1,2}[:.]\d{2}(?: ?- ?\d{1,2}[:.]\d{2})?),? (.+?)( ?\(.+)?$/, '$2 $1$3'], // the hours before the day
   [/ (\d{1,2})(?= ?\(|$)/, ' $1:00'], // an hour without its minutes
   [/^(?:on|by|until|pe|p[aâ]n[aă] (?:la|pe)) /i, ''], // a word before the day
@@ -241,7 +251,32 @@ export function likelySlot(text, { today }) {
     const [, month, day] = addDays(today, days).split('-');
     dated = `${weekday ? `${word} ` : ''}${day}.${month} ${rest}`.trim();
   }
-  return [written, dated, ...CORRECTIONS.map(([from, to]) => dated.replace(from, to))].find((t) => parseSlot(t, { today }).ok);
+  const all = CORRECTIONS.reduce((t, [from, to]) => t.replace(from, to), dated);
+  return [written, dated, ...CORRECTIONS.map(([from, to]) => dated.replace(from, to)), all].find((t) => parseSlot(t, { today }).ok);
+}
+
+/**
+ * Two or more days written on one line, each the way it goes on a line of its own: "22.01, 25.01 10:00", "every tue and
+ * thu 14:00". undefined when it is something else.
+ *
+ * @param {string} text
+ * @param {{ today: string }} opts
+ * @returns {string[] | undefined}
+ */
+export function severalDays(text, { today }) {
+  const audience = /\s*\([^()]*\)$/.exec(text.trim())?.[0] ?? '';
+  const parts = text.trim().slice(0, text.trim().length - audience.length).split(/\s*(?:[,;&+]|\s(?:and|[sșş]i)\s)\s*/iu).filter(Boolean);
+  if (parts.length < 2 || parts.length > 7) return undefined;
+  const last = parts.at(-1);
+  const hours = / (?:\d{1,2}(?:[:.]\d{2})? ?- ?\d{1,2}(?:[:.]\d{2})?|\d{1,2}[:.]\d{2})$/.exec(last)?.[0] ?? '';
+  const month = /\d (\p{L}+)$/u.exec(last.slice(0, last.length - hours.length))?.[1];
+  const names = parts.map((part) => /^(?:(?:every|[iî]n fiecare) )?(\p{L}+)(?= |$)/iu.exec(part)?.[1]).map((name) => name && WEEKDAYS.has(fold(name)) && name);
+  if (names.some(Boolean) && (!names.every(Boolean) || parts.slice(0, -1).some((part) => /\d/.test(part)))) return undefined; // "friday, 22.01" is one day
+  const days = parts.map((part, n) => {
+    if (names[n]) return `${/^(?:mon|tue|wed|thu|fri|sat|sun)/i.test(names[n]) ? 'every' : 'în fiecare'} ${names[n]}${hours}`;
+    return n === parts.length - 1 ? part : `${part}${/^\d{1,2}$/.test(part) && month ? ` ${month}` : ''}${hours}`;
+  });
+  return days.every((day) => parseSlot(day, { today }).ok) ? days.map((day) => `${day}${audience}`) : undefined;
 }
 
 /**
