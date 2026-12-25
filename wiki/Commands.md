@@ -2,7 +2,7 @@ A command is a message such as `jarvis list`. To ask something you need none: [w
 
 `jarvis help` shows how to ask. In a private chat it also shows an admin the commands. `jarvis help save` explains one of them. `jarvis ajutor` and `jarvis ajutor save` do the same in Romanian.
 
-The commands have English names, and three of them also a Romanian one: `ajutor`, `da` and `nu`. A word such as `list` is a command only when the words after it fit. `jarvis list of deadlines` is a question. For other words that Jarvis knows, such as `jarvis show everything`, it does nothing and names the command. But `jarvis menu` shows the help at once, and `jarvis cancel` drops a change that waits for your `yes`.
+The commands have English names, and three of them also a Romanian one: `ajutor`, `da` and `nu`. A word such as `list` is a command only when the words after it fit. `jarvis list of deadlines` is a question. When an admin uses other words for a command, such as `jarvis show everything`, Jarvis does nothing and names the command. But `jarvis menu` shows the help at once, and `jarvis cancel` drops a change that waits for your `yes`.
 
 ## Who can do what
 
@@ -14,7 +14,7 @@ The commands have English names, and three of them also a Romanian one: `ajutor`
 
 The roles are the same in every chat. An admin of a WhatsApp group is not an admin of Jarvis.
 
-The first message of a new admin ties the role to their WhatsApp account: they keep it with a new phone number, and the next holder of the old number does not get it. Until then the role goes with the number, so ask a new admin to write to Jarvis once. The owner is known by the number itself, so set the new one [in the settings](Running-Jarvis#the-owner) before you give up the old one.
+The first message of a new admin ties the role to their WhatsApp account: they keep it with a new phone number, and the next holder of the old number does not get it. Until then the role of somebody added by number goes with the number, so ask a new admin to write to Jarvis once. The owner is known by the number itself, so set the new one [in the settings](Running-Jarvis#the-owner) before you give up the old one.
 
 ## For everybody
 
@@ -45,14 +45,14 @@ The first message of a new admin ties the role to their WhatsApp account: they k
 | --- | --- |
 | `jarvis status` | In a private chat, starts with [what needs attention](#what-the-owner-sees) and what the others have saved. |
 | `jarvis status changes` | In a private chat, shows what the others changed in the last 14 days, with the old and the new values. |
-| `jarvis admin add +40 712 345 678` | Makes somebody an admin. Jarvis does not tell them, so ask them to send it `jarvis help` in a private chat: when the number was right, the answer shows what an admin can do. |
+| `jarvis admin add +40 712 345 678` | Makes somebody an admin. Jarvis does not tell them, so ask them to send it `jarvis help` in a private chat: when the number was right, the answer shows what an admin can do. When it does not although the number is right, WhatsApp hides the number from the bot: remove the number with `jarvis admin remove`, then add them with a mention, in a group. |
 | `jarvis admin remove +40 712 345 678` | Takes the role away. |
 | `jarvis restart` | Restarts the bot. |
 | `jarvis shutdown now` | Stops the bot until somebody [starts it again](Running-Jarvis#the-container-has-stopped). On a server set up by the [installer](Deploying), a restart of the server starts it too. |
 | `jarvis logout now` | Unlinks the bot from WhatsApp and restarts it. It answers nobody until somebody scans the new QR code in the log. |
 | `jarvis reset all` | Deletes everything that is saved, then restarts. The link to WhatsApp (the session), the roles, and the ids and phone numbers of people stay. What was saved before the last [daily copy](Running-Jarvis#daily-copies) can be [brought back](Running-Jarvis#go-back-to-the-copy-of-a-day) for 14 days. |
 
-In place of a number you can mention the person. Do so for somebody with a WhatsApp username, because WhatsApp can hide their number from the bot. Name one person in a message, and write a number with its country code.
+In place of a number you can mention the person. Do so for somebody with a WhatsApp username, because WhatsApp can hide their number from the bot. Name one person in a message, and write a number with its country code. Until an admin has written to Jarvis with the number they have now, it may not know that a number and a mention are the same person, so remove them the way you added them, in both ways if you used both, and check with `jarvis admin` in a private chat.
 
 ## What the owner sees
 

@@ -6,6 +6,7 @@ import { createStore } from '../src/store/index.js';
 import { buildWeeks } from '../src/kb/calendar.js';
 import { createEditor } from '../src/kb/edit.js';
 import { answer } from '../src/kb/answer.js';
+import { isUsual, means } from '../src/kb/asked.js';
 import { toPlain } from '../src/core/format.js';
 
 const TODAY = '2026-12-19'; // a Saturday, before a break of two weeks
@@ -420,6 +421,9 @@ test('questions: an unknown subject is said to be unknown before its kind is lis
     'cand e examenul chimie': '! algebra/examen, fizica/examen',
     'cand e examenul programat': 'algebra/examen, fizica/examen',
     'cand e examenul algebra': 'algebra/examen',
+    // The group of the one who asks is no subject.
+    'cand e examenul grupei mele?': 'algebra/examen, fizica/examen',
+    'cand are examen grupa mea?': 'algebra/examen, fizica/examen',
   });
   assert.match(ask('cand e examenul la chimie'), /^Nu am nimic salvat despre "chimie"\. Ce știu despre examen:/);
   assert.equal(ask('when is the review'), 'Nothing is saved about review.');
@@ -638,6 +642,16 @@ test('questions: the usual names of a school and an office are known in both lan
   check(setup({ text: 'add volleyball/training\nwhen: every tue 18:00' }).keys, { 'cand e antrenamentul?': 'volleyball/training' });
 });
 
+// The meanings of the words are kept up to 20,000 of them, and then forgotten. This shows that forgetting them changes no
+// answer. It does not show that they are forgotten: that was seen on the heap, 4 MB after 300,000 words instead of 43 MB.
+test('questions: what a word means is the same after very many other words', () => {
+  const read = () => ['vacanta', 'holiday', 'atlas', 'sedinta', 'colna'].map((word) => [isUsual(word), means(word, 'holiday'), means(word, 'meeting')]);
+  const before = read();
+  for (let n = 0; n <= 20_000; n++) isUsual(`word${n}`);
+  assert.deepEqual(read(), before);
+  assert.deepEqual(before, [[true, true, false], [true, true, false], [false, false, false], [true, false, true], [false, false, false]]);
+});
+
 test('questions: a word with a typing mistake is read as the one that was meant', () => {
   check(setup({ text: OFFICE }).keys, {
     'cand e exmaenul la chimei': 'chimie/examen',
@@ -671,6 +685,12 @@ test('questions: a day by its number, and every week on a day', () => {
   });
 });
 
+test('questions: a weekday with an s after it is that weekday, also after "every"', () => {
+  const { keys, ask } = setup();
+  check(keys, { 'what do we have every fridays?': 'programare/laborator', 'ce avem jois?': 'holiday' });
+  for (const [typed, meant] of [['what do we have every fridays?', 'what do we have every friday?'], ['algebra each tuesdays', 'algebra each tuesday'], ['ce avem jois?', 'ce avem joi?'], ['ce e lunis', 'ce e luni'], ['algebra on tues', 'algebra on tuesday']]) assert.equal(ask(typed), ask(meant), typed);
+});
+
 test('questions: "until Friday" and "by Friday" are all the days up to that one', () => {
   const { keys, ask } = setup();
   check(keys, {
@@ -684,6 +704,43 @@ test('questions: "until Friday" and "by Friday" are all the days up to that one'
   assert.equal(ask('what is due by tomorrow?'), 'Nothing is saved about deadlines for 19-20 December.');
   assert.equal(ask('what was due by yesterday?'), 'Nothing is saved about deadlines for 18 December.');
   check(keys, { 'ce e de luni pana vineri?': '!' }, '2026-12-22'); // not before that Monday
+});
+
+test('questions: "joia asta" beside a question without a time is no week', () => {
+  assert.doesNotMatch(setup().ask('l-am avut săptămâna trecută și joia asta. Ce urmează?'), /undefined/);
+});
+
+const JANUARY = `add orion/workshop
+when: 21.01 10:00
+
+add algebra/exam
+when: 25.01 09:00
+
+add fizica/exam
+when: 28.01 12:00
+
+add chimie/exam
+when: 11.02 10:00
+certainty: tentative`;
+
+test('questions: a number after a weekday can be an hour, so it is no day of the month', () => {
+  const { keys } = setup({ weeks: false, text: JANUARY });
+  check(keys, {
+    'workshopul e joi 4 după prânz?': 'orion/workshop', // on Thursday, 21 January
+    'workshopul e joi 11 fără un sfert?': 'orion/workshop',
+    'is the workshop thursday 11 until 1?': 'orion/workshop',
+    'is the workshop thursday 11 after lunch?': 'orion/workshop',
+    'is the workshop thursday 11 for 2 hours?': 'orion/workshop',
+    'workshopul e joi 11\u201313?': 'orion/workshop', // some phones put this dash in
+    'workshopul e joi sau vineri 29?': 'orion/workshop',
+    'is the workshop thursday or friday 29th?': 'orion/workshop',
+    'workshopul e mâine sau luni 25?': 'orion/workshop',
+    // A number that is surely a date counts before the weekday.
+    's-a mutat workshopul de vineri 10 pe 21?': 'orion/workshop',
+    'was the friday 10 workshop moved to the 21st?': 'orion/workshop',
+    'workshopul e vineri 10 sau pe 21?': 'orion/workshop',
+    'examenul la fizica de luni 9 e pe 28?': 'fizica/exam',
+  }, '2027-01-20');
 });
 
 const FIRM = `add delta/lansare

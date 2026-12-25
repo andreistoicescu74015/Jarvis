@@ -79,7 +79,10 @@ export function createAdmins({ owner: fixed = '', locked = false, match = sameUs
   const owner = () => (locked ? '' : stored.get('id') || '');
   const isOwner = (id) => !!id && !!owner() && match(owner(), id);
 
-  /** Whether an admin entry is this person. The first message of an admin ties the entry to their account. */
+  /**
+   * Whether an admin entry is this person. The first message of an admin ties the entry to their account, and so does a
+   * second `admin add` with a number whose account is known.
+   */
   function isEntry({ key, value }, id) {
     const account = accountOf(id);
     if (value.account) return value.account === account;
@@ -113,12 +116,18 @@ export function createAdmins({ owner: fixed = '', locked = false, match = sameUs
       .filter((a) => !isOwner(a.id)),
   ];
 
-  /** Add an admin. @returns {boolean} false when `id` is empty or already an admin. */
-  function add(id, by) {
+  /**
+   * Add an admin. `named` is the id that was given when it is not `id`: a mention names the account, and `id` is then
+   * the last known number of it, which can have a new holder by now.
+   *
+   * @returns {boolean} false when `id` is empty or already an admin.
+   */
+  function add(id, by, named = id) {
     if (!id || isAdmin(id)) return false;
     const before = kv.get(id); // of an admin who had this number and keeps the role with another one
     if (before) kv.set(before.account, before);
-    kv.set(id, { by, at: now() });
+    const account = named !== id && accountOf(named);
+    kv.set(id, { by, at: now(), ...(account && account !== id && { account }) }); // an account next to its own id would only say that they have written
     return true;
   }
 

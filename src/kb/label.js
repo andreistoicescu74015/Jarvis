@@ -185,14 +185,14 @@ easter | paste`);
 export const USUAL_NAMES = new Set([...KINDS, ...OTHER_WORDS].flatMap(({ en, ro }) => [...en, ...ro]));
 
 // Keys have no diacritics; these are the usual words that need them back.
-const SPELLED = {
+const SPELLED = new Map(Object.entries({
   sedinta: 'ședință', intalnire: 'întâlnire', inscriere: 'înscriere', plata: 'plată', factura: 'factură', pregatire: 'pregătire', informatii: 'informații',
   adeverinta: 'adeverință', bursa: 'bursă', tema: 'temă', vacanta: 'vacanță', conferinta: 'conferință', vizita: 'vizită', parola: 'parolă',
   tabara: 'tabără', inspectie: 'inspecție',
-};
+}));
 
 /** A key segment as it is read: 'sedinta-noua' is 'ședință noua'. */
-export const spelled = (segment) => segment.split('-').map((w) => SPELLED[w] ?? w).join(' ');
+export const spelled = (segment) => segment.split('-').map((w) => SPELLED.get(w) ?? w).join(' ');
 
 /**
  * What a reader sees for a key: the subject, then what it is about, as in "Atlas: ședință săptămânală". It is
@@ -224,3 +224,6 @@ const EVERYDAY = new Set(
  * @returns {boolean}
  */
 export const isEverydayWord = (form) => EVERYDAY.has(fold(form));
+
+/** A label the way a question finds it: in small letters, and in capitals each name that is also an everyday word. */
+export const inQuestion = (label) => label.split(': ').map((name) => (isEverydayWord(name) ? fold(name).toUpperCase() : name.toLowerCase())).join(' ');

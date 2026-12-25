@@ -51,7 +51,7 @@ function extractText(content) {
 }
 
 /** The contextInfo carried by whichever content node has it (extended text or media). */
-function contextInfoOf(content) {
+export function contextInfoOf(content) {
   return (
     content.extendedTextMessage?.contextInfo ??
     content.imageMessage?.contextInfo ??

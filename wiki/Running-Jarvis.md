@@ -108,7 +108,7 @@ Run these in the folder `Jarvis`. On a server set up by the installer, [`npm run
 
 - `docker compose ps -a` shows the [state](#the-bot-does-not-answer) of the bot.
 - `docker compose logs -f` follows the log, until you press Ctrl+C.
-- `git pull` and then `docker compose up -d --build` update Jarvis.
+- `git pull` and then `docker compose up -d --build` update Jarvis. [Make a backup](#backup-and-restore) first, so that you can [go back](#go-back-to-an-earlier-version).
 - `docker compose stop` stops the bot, `docker compose up -d` starts it, and `docker compose restart` does both.
 - `docker compose down` stops the bot and removes the container. The data stays.
 
@@ -169,6 +169,7 @@ When nobody gets an answer, look at the state of the bot: on a server with `npm 
 When only some answers are missing:
 
 - A reply that could not be sent leaves a line with `wa: send failed` or `wa: a reply was not sent` in the log.
+- When Jarvis answers that something went wrong, the log has a line with `a message could not be answered`, or with the name of the command and `failed`. The reason is in the same line.
 - In a group where only admins can send messages, make the bot an admin of the group. In a chat with Restricted chat turned on it gets no messages, because WhatsApp keeps them from linked devices.
 
 ### Senders do not see that their message was read
@@ -227,7 +228,20 @@ docker compose up -d
 
 `restore.sh` replaces everything in the volume, after it has copied what was there to `backups/`. This includes the daily copies: those newer than the archive are then only in the archive that `restore.sh` has just made. It reads the whole archive first, so a damaged one, or one that is not a backup of Jarvis, leaves the volume as it was. The admins are again those of the day of the archive, so look at `jarvis admin` afterwards.
 
-To move the bot to another machine, restore the archive there. Do not start both copies: the second one takes over the session and the first one stops.
+To move the bot to another machine, get the code there, copy the file `.env` to its folder, because the settings are not in the archive, and restore the archive. Do not start both copies: the second one takes over the session and the first one stops.
+
+### Go back to an earlier version
+
+An older version may not start on the data of a newer one, so the data goes back too, and what was saved since is lost. `git reflog` lists the versions that the folder `Jarvis` has had, the newest first. Write the one you want in place of `<commit>`, and the backup you made before the update in place of `<file>`:
+
+```sh
+docker compose stop
+scripts/restore.sh backups/<file>
+git checkout <commit>
+docker compose up -d --build
+```
+
+Before the next update, run `git checkout main`.
 
 ### Daily copies
 

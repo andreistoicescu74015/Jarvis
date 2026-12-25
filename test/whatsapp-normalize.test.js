@@ -87,7 +87,7 @@ test('toUserJid: accepts an id or an international number, refuses anything that
   assert.equal(toUserJid(' 5678@lid '), '5678@lid');
   assert.equal(toUserJid('+40 712 345 678'), '40712345678@s.whatsapp.net');
   assert.equal(toUserJid('0040712345678'), '40712345678@s.whatsapp.net');
-  for (const junk of ['', undefined, '@Ana', 'Ana', '0712345678', '+40', '1'.repeat(16), '111-222@g.us']) {
+  for (const junk of ['', undefined, '@Ana', 'Ana', '0712345678', '+40', '1'.repeat(16), '111-222@g.us', '+40712345678@s.whatsapp.net', '0712345678@s.whatsapp.net', '40 712 345 678@s.whatsapp.net', 'x@lid', '@lid', '40700000001@@s.whatsapp.net', '111000111000111@lid@lid']) {
     assert.equal(toUserJid(junk), '', String(junk));
   }
 });

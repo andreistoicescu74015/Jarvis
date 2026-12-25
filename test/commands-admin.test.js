@@ -125,6 +125,17 @@ test('admin: a person who cannot be resolved is refused, not stored', async () =
   store.close();
 });
 
+test('admin: the reply says what to do when WhatsApp hides the number, only after a number was typed', async () => {
+  const { store, say } = setup({ owner: 'boss', resolveUser: toUserJid });
+  const inGroup = (mentioned) => ({ level: 'group', chatId: 'g@g.us', mentionedJid: [mentioned] });
+  assert.match(await say('boss', 'jarvis admin add +40 712 345 678'), /can do\. If it does not although the number is right, WhatsApp hides the number from me: remove the number with jarvis admin remove, then add them with a mention, in a group\.$/);
+  for (const [who, over] of [['5678@lid'], ['@77', inGroup('77@lid')], ['@40733333333', inGroup('40733333333@s.whatsapp.net')]]) assert.match(await say('boss', `jarvis admin add ${who}`, over), /what an admin can do\.$/, who);
+  await say('boss', 'jarvis ajutor');
+  assert.match(await say('boss', 'jarvis admin add +40 722 222 222'), /un admin\. Dacă nu vede, deși numărul e bun, WhatsApp îmi ascunde numărul: scoate numărul cu jarvis admin remove, apoi adaugă persoana cu o mențiune, într-un grup\.$/);
+  assert.match(await say('boss', 'jarvis admin add 6789@lid'), /ce poate face un admin\.$/);
+  store.close();
+});
+
 test('admin: a sentence that starts with the word is not the command', async () => {
   const { store, say } = setup({ owner: 'boss' });
   assert.match(await say('boss', 'jarvis admin promote ana'), /cuvintele de după jarvis admin\. jarvis ajutor admin arată cum se folosește/);

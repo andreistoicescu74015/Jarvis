@@ -35,7 +35,7 @@ body:
     id: version
     attributes:
       label: Commit or image version
-      description: The version that `jarvis status` shows, such as `1.0.0 (8c32227)`. If it shows no commit, add what `git rev-parse --short HEAD` prints.
+      description: The version that `jarvis status` shows to an admin, such as `1.0.0 (8c32227)`. If it shows no commit, add what `git rev-parse --short HEAD` prints. If you are no admin, write `unknown`.
     validations:
       required: true
   - type: textarea

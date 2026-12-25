@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { DRAFT_SCHEMA, draftToSource, instructions, isStatement, unclearTargets } from '../src/kb/draft.js';
+import { DRAFT_SCHEMA, draftToSource, instructions, isLikeStatement, isStatement, unclearTargets } from '../src/kb/draft.js';
 import { buildWeeks } from '../src/kb/calendar.js';
 import { createEditor } from '../src/kb/edit.js';
-import { parseStatements } from '../src/kb/syntax.js';
+import { parseStatements, VERBS } from '../src/kb/syntax.js';
 import { createStore } from '../src/store/index.js';
 
 const today = '2026-12-18';
@@ -103,7 +103,7 @@ test('draft: a new detail stands beside what the entry has, unless it replaces i
 test('draft: an old text that may not be true any more is asked about', () => {
   const garage = { lineage: 1, key: 'garage', kind: 'rule', text: 'The garage closes at 22:00. Teams of three share a place.' };
   const questions = (fields, lang) => draftToSource({ changes: [change({ verb: 'update', target: '#1', ...fields })], questions: [] }, { today, entries: [garage], lang }).questions;
-  for (const fields of [{ text: 'Open until 23:00 now.' }, { text: 'Up to four people can share.' }, { text: 'Nobody needs a key any more.', replaces: true }]) assert.deepEqual(questions(fields), ['Is the old text of #1 still true? It stays before the new one.'], fields.text);
+  for (const fields of [{ text: 'Open until 23:00 now.' }, { text: 'Open until 23:00 until the end of the month.' }, { text: 'Up to four people can share.' }, { text: 'Nobody needs a key any more.', replaces: true }]) assert.deepEqual(questions(fields), ['Is the old text of #1 still true? It stays before the new one.'], fields.text);
   for (const fields of [{ text: 'Keep the gate shut.' }, { text: 'Closed from 4 to 8 January.' }, { text: 'The garage closes at 23:00.', replaces: true }, { points: 5, replaces: true }]) assert.deepEqual(questions(fields), [], fields.text);
   assert.deepEqual(questions({ text: 'Open until 23:00 now.' }, 'ro'), ['Textul vechi de la #1 mai e valabil? Rămâne înaintea celui nou.']);
   const lift = { lineage: 1, key: 'lift', kind: 'info', text: 'Out of order.' };
@@ -275,6 +275,12 @@ test('draft: a value that is none, or that would read as something else, refuses
   }
 });
 
+test('draft: a name with a comma in it would be read back as two, so the draft is refused', () => {
+  const alias = (name) => read([change({ verb: 'alias', target: 'atlas', to: [name] })]);
+  assert.equal(alias('Sala mare').source, 'alias atlas\nto: Sala mare');
+  assert.equal(alias('Sala mare, etaj 2'), undefined);
+});
+
 // Whatever the model writes, one change is at most one statement with the verb it names: a value cannot add another.
 test('draft: no text in a draft can become a statement of its own', async () => {
   const nasty = fc.array(fc.constantFrom('add x/y', 'retire #1', 'text: a', 'to: b', '\n', '\n\n', '\r', '\u2028', ' ', 'a', '"', '= https://example.org', ',', '#1', '*when*: tbd'), { maxLength: 6 }).map((p) => p.join(''));
@@ -366,6 +372,19 @@ test('unclearTargets: asks when the message could mean another entry, and only t
     ['the meeting of the board', 'add board/meeting\ntext: x'],
     ['the meeting moves', `move #9\n${when}`],
   ]) assert.deepEqual(ask(text, source), [], text);
+});
+
+test('unclearTargets: an entry is over when its numbered week has passed', () => {
+  const calendar = { weeks: buildWeeks('2026-10-05', 14, []), breaks: [] }; // today is in week 11
+  const names = ['fizica', 'chimie'].map((key) => ({ form: key, key, exact: false }));
+  const ask = (when) => {
+    const entries = [{ lineage: 1, key: 'fizica/examen', when }, { lineage: 2, key: 'chimie/examen', when: [{ type: 'at', date: '2027-01-20' }] }];
+    return unclearTargets('the exam moves to 21 January', 'move #2\nwhen: 21.01.2027', { today, entries, names, calendar, labelOf: (key) => key });
+  };
+  const week = (weekFrom, weekTo = weekFrom) => ({ type: 'week', weekFrom, weekTo });
+  const ASKED = ['There is also fizica/examen (#1). Did you mean chimie/examen (#2)?'];
+  for (const when of [[week(10)], [week(9), week(10)], [week(10), { type: 'at', date: '2026-12-17' }]]) assert.deepEqual(ask(when), [], JSON.stringify(when));
+  for (const when of [[week(11)], [week(10, 11)], [week(30)], [week(10), week(30)]]) assert.deepEqual(ask(when), ASKED, JSON.stringify(when)); // week 30 has no dates
 });
 
 test('unclearTargets: one of several times that a change leaves out is asked about', () => {
@@ -531,6 +550,43 @@ test('unclearTargets: the subject alone, the day and the words of a message say 
   ]) assert.deepEqual(ask(text, source), asked ? [asked] : [], text);
 });
 
+test('unclearTargets: two days in a change are not read as all the days between them, nor the end of the month as its days', () => {
+  const at = (date) => [{ type: 'at', date }];
+  const entries = [
+    { lineage: 1, key: 'atlas/meeting', kind: 'event', when: [{ type: 'weekly', weekday: 1, start: '10:00' }] },
+    { lineage: 2, key: 'nova/meeting', kind: 'event', when: [{ type: 'weekly', weekday: 3, start: '10:00' }] },
+    { lineage: 3, key: 'orion/review', kind: 'event', when: at('2027-01-20') },
+    { lineage: 4, key: 'nova/review', kind: 'event', when: at('2027-01-21') },
+    { lineage: 5, key: 'atlas/report', kind: 'deadline', when: at('2026-12-23') },
+    { lineage: 6, key: 'nova/report', kind: 'deadline', when: at('2027-02-10') },
+    { lineage: 7, key: 'volei', kind: 'event', when: at('2027-01-08') },
+    { lineage: 8, key: 'atlas/trip', kind: 'event', when: at('2026-12-20') },
+    { lineage: 9, key: 'nova/trip', kind: 'event', when: at('2026-12-26') },
+  ];
+  const names = ['atlas', 'nova', 'orion', 'volei'].map((key) => ({ form: key, key, exact: false }));
+  const ask = (text, source) => unclearTargets(text, source, { today, entries, names, calendar: { weeks: [], breaks: [] }, labelOf: (key) => key });
+  const lost = (day) => `Is the date right? Your message names ${day} January 2027.`;
+  const REPORT = 'There is also nova/report (#6). Did you mean atlas/report (#5)?';
+  for (const [text, source, asked] of [
+    ['Voleiul e pe 12.01 si 14.01', 'move #7\nwhen: 14.01', lost(12)],
+    ['Volei is on 12.01 and 14.01', 'move #7\nwhen: 14.01', lost(12)],
+    ['Voleiul e pe 12.01 si 14.01', 'move #7\nwhen: 12.01\nwhen: 14.01'],
+    ['Voleiul e pe 11 sau pe 13 ianuarie', 'move #7\nwhen: 11.01', lost(13)],
+    ['Voleiul e pe 14 - 16', 'move #7\nwhen: 16.01', lost(14)],
+    ['Atlas meeting is on Friday 8 after dinner', 'move #1\nwhen: 25.12 20:00'], // the 8 is an hour
+    ['The report moves to the end of the month', 'move #5\nwhen: 31.12', REPORT],
+    ['Raportul se mută la sfârșitul lunii', 'move #5\nwhen: 31.12', REPORT],
+    // The meeting on Wednesday and the review on the 21st are only between the two days.
+    ['The meeting moves from Monday to Thursday', 'move #1\nwhen: every thu 10:00'],
+    ['Ședința se mută de luni până joi', 'move #1\nwhen: every thu 10:00'],
+    ['The review moves from 20.01 to 22.01', 'move #3\nwhen: 22.01'],
+    ['The trip this weekend moves to next weekend', 'move #8\nwhen: 26.12'],
+    // The words of the message are still there for the name.
+    ['End of the month: work from home', 'add end of month\ntext: Work from home.'],
+    ['Restul lunii: se lucrează de acasă', 'add restul lunii\ntext: Se lucrează de acasă.'],
+  ]) assert.deepEqual(ask(text, source), asked ? [asked] : [], text);
+});
+
 test('unclearTargets: the questions are in the language of the reader', () => {
   const entries = [
     { lineage: 1, key: 'atlas/meeting', kind: 'event', when: [{ type: 'weekly', weekday: 1, start: '10:00' }, { type: 'weekly', weekday: 3, start: '10:00' }] },
@@ -590,4 +646,15 @@ test('isStatement: tells the fixed form from a sentence', () => {
     assert.equal(isStatement(text, kb), true, text);
   }
   assert.equal(isStatement('cancel the school trip', kb), false);
+});
+
+// The verbs and the fields stand once more in the patterns of draft.js. One that is missing there would send the form to
+// the language model.
+test('isStatement: knows every verb and every field of the form', () => {
+  for (const verb of VERBS.keys()) assert.equal(isStatement(`${verb} atlas`), true, verb);
+  // The name has two words and no slash, because under a name with a slash any line with a colon counts as a field.
+  for (const field of new Set([...VERBS.values()].flatMap(({ takes }) => takes))) {
+    assert.equal(isStatement(`add new office\n${field}: x`), true, field);
+    assert.equal(isLikeStatement(`${field}: x`), true, field);
+  }
 });

@@ -58,7 +58,11 @@ export const WORDS = {
     allOn: (whose) => `Nothing${whose || ' that is saved'} is marked as cancelled.`,
     notes: 'Read the notes too: they can say that one day is left out.',
     homework: `${code('jarvis what deadlines are there?')} shows the deadlines.`,
-    some: (shown, all, days) => `These are ${shown} of ${all}. To see the others, ${days === undefined ? 'say more exactly what you need' : `ask about ${days && `fewer days, such as ${code(`jarvis what is on ${days}?`)}, or about `}one thing`}.`,
+    some: (shown, all, days, { shown: names, hidden }) => `These are ${shown} of ${all}. ${
+      days !== undefined ? `To see the others, ask about ${days && `fewer days, such as ${code(`jarvis what is on ${days}?`)}, or about `}one thing`
+      : names.length === 1 ? `The other is ${names[0]}. Ask about it too`
+      : `The others: ${names.join(', ')}${hidden ? ` and ${hidden} more` : ''}. Ask about one of them`
+    }.`,
     unknown: `I did not understand that, or nothing is saved about it. ${code('jarvis help')} shows what I know about.`,
     empty: 'Nothing is saved yet.',
     welcome: 'Anytime.',
@@ -113,7 +117,11 @@ export const WORDS = {
     allOn: (whose) => `Nimic${whose || ' din ce e salvat'} nu e trecut ca anulat.`,
     notes: 'Citește și notele: pot spune că într-o anumită zi nu se ține.',
     homework: `${code('jarvis ce termene sunt?')} arată termenele.`,
-    some: (shown, all, days) => `Acestea sunt ${shown} din ${all}. Ca să vezi restul, ${days === undefined ? 'spune mai exact ce cauți' : `întreabă despre ${days && `mai puține zile, de exemplu ${code(`jarvis ce avem ${days}?`)}, sau despre `}un singur lucru`}.`,
+    some: (shown, all, days, { shown: names, hidden }) => `Acestea sunt ${shown} din ${all}. ${
+      days !== undefined ? `Ca să vezi restul, întreabă despre ${days && `mai puține zile, de exemplu ${code(`jarvis ce avem ${days}?`)}, sau despre `}un singur lucru`
+      : names.length === 1 ? `Mai este ${names[0]}. Întreabă și despre asta`
+      : `Celelalte: ${names.join(', ')}${hidden ? ` și încă ${hidden}` : ''}. Întreabă despre unul din ele`
+    }.`,
     unknown: `Nu am înțeles sau nu e nimic salvat despre asta. ${code('jarvis ajutor')} arată despre ce știu.`,
     empty: 'Încă nu e nimic salvat.',
     welcome: 'Oricând.',

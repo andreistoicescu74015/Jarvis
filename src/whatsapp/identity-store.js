@@ -5,7 +5,8 @@ import { sameUser } from '../core/scope.js';
  * WhatsApp knows a person by two ids: the phone number, and the LID, which names the account. A message
  * carries one or both, and an admin is usually added by number, so the pairs are kept to recognize the same
  * person by either. WhatsApp's servers write the ids on a message, not its sender, so the newest pair is the
- * right one: a number that changed hands has the LID of its new owner.
+ * right one: a number that changed hands has the LID of its new owner. When a message has only the LID, the
+ * adapter gives the pair that Baileys remembers.
  *
  * @param {import('../store/index.js').Store} store
  */

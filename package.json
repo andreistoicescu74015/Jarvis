@@ -12,7 +12,8 @@
     "server": "node scripts/server.js",
     "cli": "node --disable-warning=ExperimentalWarning src/cli.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
-    "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-lines=85 test/*.test.js",
+    "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=95 test/*.test.js",
+    "test:later": "node --disable-warning=ExperimentalWarning --import ./test/later.js --test test/*.test.js",
     "lint": "biome check --error-on-warnings .",
     "lint:fix": "biome check --write ."
   },

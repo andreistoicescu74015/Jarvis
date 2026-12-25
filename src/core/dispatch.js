@@ -8,15 +8,15 @@ import { nameFrom } from './registry.js';
 import { dayOf } from '../kb/calendar.js';
 import { answer, namesOf } from '../kb/answer.js';
 import { nameAsked } from '../kb/asked.js';
-import { DRAFT_SCHEMA, draftToSource, instructions, isStatement, promptOf, unclearTargets, withoutFields, wordsIn } from '../kb/draft.js';
+import { DRAFT_SCHEMA, draftToSource, instructions, isStatement, promptOf, statementsOf, unclearTargets, withoutFields, wordsIn } from '../kb/draft.js';
 import { createEditor } from '../kb/edit.js';
 import { fold } from '../kb/fold.js';
 import { introText, namesIn } from '../kb/intro.js';
 import { labeller, waitingText } from '../kb/present.js';
 import { doubtText, onlyAdminsText, remarkOn } from '../kb/remarks.js';
 import { newsText } from '../kb/report.js';
-import { isAgreement, isAsking, isRefusal, requestIn } from '../kb/requests.js';
-import { isConsent, isQuestionWord, languageIn, sayIn, smallTalkIn, spokenIn, WORDS } from '../kb/words.js';
+import { isAgreement, isAsking, isRefusal, requestIn, withoutLanguage } from '../kb/requests.js';
+import { isConsent, isQuestionWord, isSure, languageIn, sayIn, smallTalkIn, spokenIn, WORDS } from '../kb/words.js';
 
 /**
  * The capabilities a command receives.
@@ -35,7 +35,7 @@ import { isConsent, isQuestionWord, languageIn, sayIn, smallTalkIn, spokenIn, WO
  * @property {import('./registry.js').Command[]} commands  Registered commands, for `help`.
  * @property {(token: string) => string} resolveUser       Canonicalize a typed person id (mention/number) for storage/match.
  * @property {(id: string) => boolean} isSelf              True if the id is the bot itself (its trigger name or own id forms).
- * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean, at?: number, used?: boolean }[], add: (id: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
+ * @property {{ hasOwner: () => boolean, isOwner: (id: string) => boolean, list: () => { id: string, owner: boolean, at?: number, used?: boolean }[], add: (id: string, named?: string) => boolean, remove: (id: string) => boolean, claim: () => boolean }} admins  Who the owner and the admins are (the `admin` command).
  * @property {{ kb: object, editor: { propose: (text: string, opts?: { isDrafted?: boolean, said?: Said[] }) => object, proposeCalendar: (calendar: object, source: string) => object, ask: (said: Said[], expires?: number) => void, confirm: () => object, drop: () => { source?: string, isDrafted?: boolean, said?: Said[] } | undefined, waiting: () => object | undefined, undo: () => object }, cal: () => { weeks: object[], today: string, lang: string }, labelOf: (key: string) => string, draft?: (said: Said[]) => Promise<{ source?: string, questions?: string[], unreachable?: boolean }> }} [kb] The knowledge base and its editor, bound to this person and chat (when a store is configured). `draft` turns plain language into statements, when a language model is configured.
  * @property {boolean} [isAnswer]                          For `save`: these words answer a question about a change, or correct the change that was shown.
  * @property {{ shutdown?: () => void, restart?: () => void, logout?: () => void, wipe?: () => void }} [lifecycle] Process lifecycle controls (injected per platform).
@@ -44,10 +44,16 @@ import { isConsent, isQuestionWord, languageIn, sayIn, smallTalkIn, spokenIn, WO
 
 /** @typedef {{ text: string, shown?: string }} Said  One message of an admin about a change, and what Jarvis answered to it. */
 
+/** The words that show a language when they stand where a command does. A plain object would also have "constructor". */
+const NAMED = new Map([['da', 'ro'], ['nu', 'ro'], ['ajutor', 'ro'], ['help', 'en']]);
+
+/** Said when a message could not be answered. Always in both languages, because the language itself can be what failed. */
+const FAILED = 'Ceva nu a mers, așa că nu pot răspunde. Motivul e în jurnalul de pe server.\nSomething went wrong, so I cannot answer. The log on the server has the reason.';
+
 /**
  * Build the message handler that parses `jarvis <command>`, enforces the command's `scope`, then
  * dispatches. It answers in every chat a message reaches it from, and every chat works on the same data.
- * A command's error is caught, so one bad command never crashes the bot. Returns a `handle(msg)` for
+ * An error is caught, logged and said, so one bad message never crashes the bot. Returns a `handle(msg)` for
  * `createApp`.
  *
  * @param {import('./registry.js').Registry} registry
@@ -83,10 +89,21 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     return {};
   }
 
+  /** Log an error with the place in the code where it began. What the person wrote is not logged. */
+  const logError = (what, err, level) => log.error(what, { error: err?.message ?? String(err), stack: err?.stack, level });
+
   async function handle(msg) {
     const parsed = parse(msg.text);
     if (!parsed) return undefined; // not for the bot
+    try {
+      return await answerTo(msg, parsed);
+    } catch (err) {
+      logError('a message could not be answered', err, msg.level ?? 'private');
+      return FAILED; // silence would look like a bot that is down
+    }
+  }
 
+  async function answerTo(msg, parsed) {
     const { command, args, rest, text: question } = parsed;
     const level = msg.level ?? 'private';
     const sender = msg.sender ?? '';
@@ -116,12 +133,12 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
 
     // A sentence is answered in its own language. A command and the fixed form show none, and neither does "atlas":
     // they get the one this person wrote in last.
-    const words = isCommand ? (known.name === 'save' ? rest : '') : question;
+    const words = isCommand ? (known.name === 'save' ? statementsOf(rest) : '') : question;
     const isFixed = isStatement(words, kb);
     const isSentence = !isFixed && !(isCommand && !words);
     const after = /^(\w+)\W*$/.exec(fold(rest))?.[1]; // the word after the command, when there is only one
     const asksHelp = !!known && known.name !== 'help' && !!after && nameFrom(after) === 'help'; // "undo help"
-    const named = { da: 'ro', nu: 'ro', ajutor: 'ro', help: 'en' }[asksHelp ? after : typed];
+    const named = NAMED.get(asksHelp ? after : typed);
     // The names of the commands and of the fields are English for everybody.
     const sentence = isSentence ? withoutFields(known?.name === typed ? rest : question) : '';
     const own = ((isCommand || asksHelp) && named) || spokenIn(sentence) || named || spokenIn(greetingIn(msg.text));
@@ -171,7 +188,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
           hasOwner: () => admins.hasOwner(),
           isOwner: (id) => admins.isOwner(id),
           list: () => admins.list(),
-          add: (id) => admins.add(id, sender),
+          add: (id, named) => admins.add(id, sender, named),
           remove: (id) => admins.remove(id),
           // Stored in the same canonical form `admin add` uses (a LID resolved toward the phone form
           // when known); matching bridges the two id spaces either way.
@@ -206,11 +223,11 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
         return await cmd.run(ctx);
       } catch (err) {
         // The reason stays in the log, because it could leak internals. That it failed is said, because
-        // silence after `yes` reads as saved.
-        log.error(`command "${command}" failed`, { error: err?.message ?? String(err), level });
+        // silence after `yes` reads as saved. The error can also come after the save, so an admin is told where to look.
+        logError(`command "${cmd.name}" failed`, err, level);
         return say(
-          'Something went wrong with that, and nothing was changed. The log on the server has the reason.',
-          'Ceva nu a mers și nu am schimbat nimic. Motivul e în jurnalul de pe server.',
+          `Something went wrong with that.${isAdmin ? ` ${code('jarvis list')} shows what is saved now.` : ''} The log on the server has the reason.`,
+          `Ceva nu a mers.${isAdmin ? ` ${code('jarvis list')} arată ce e salvat acum.` : ''} Motivul e în jurnalul de pe server.`,
         );
       }
     }
@@ -221,7 +238,8 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
 
     if (waiting && !question.includes('?')) {
       const isReply = ['yes', 'no'].includes(known?.name);
-      if (waits && !isCommand && isRefusal(question)) return runOne(registry.get('no'), { args: [], rest: '' });
+      // "Cancel" and "wrong" can be the answer to a question, so only words that give up drop one.
+      if (!isCommand && isRefusal(question) && (waits || /\b(?:never ?mind|forget|renunt|las)/.test(fold(question)))) return runOne(registry.get('no'), { args: [], rest: '' });
       if (isAnswerTo(waiting, isReply)) {
         const reply = await runOne(registry.get('save'), { rest: question, isAnswer: true });
         if (reply) return reply; // or it was no answer after all
@@ -235,7 +253,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     if (meant && isAdmin) {
       if (!isAllowed(meant)) return runOne(meant); // says who can
       const it = code(`jarvis ${meant.name}`);
-      return say(`The command for that is ${it}. ${code(`jarvis help ${meant.name}`)} explains it.`, `Comanda pentru asta e ${it}. ${code(`jarvis ajutor ${meant.name}`)} o explică.`);
+      return both(`The command for that is ${it}. ${code(`jarvis help ${meant.name}`)} explains it.`, `Comanda pentru asta e ${it}. ${code(`jarvis ajutor ${meant.name}`)} o explică.`);
     }
     if (isCommand) return runOne(known);
 
@@ -250,7 +268,9 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
 
     /** Whether the message goes on from what waits: it corrects the change, or answers the question about one. */
     function isAnswerTo({ steps, isDrafted }, isReply) {
-      const isAlone = isConsent(rest) || (known?.name === 'no' && isRefusal(rest)); // "no, thanks", "nu, e greșit"
+      const isNo = known?.name === 'no';
+      const isSettled = isNo && fold(rest).split(/\W+/).some(isSure); // "no, it is confirmed" says what is wrong
+      const isAlone = (isConsent(rest) && !isSettled) || (isNo && isRefusal(rest)); // "no, thanks", "nu, e greșit"
       if (steps) return isDrafted && (isReply ? !isAlone : !isCommand && request === 'change' && !isTyped && !isAgreement(question));
       if (isReply) return known.name === 'yes' || !!rest;
       const isThanks = ['thanks', 'bye'].includes(smallTalkIn(question)) && !isAgreement(question);
@@ -259,8 +279,10 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
 
     // Not a command: a question for the knowledge base.
     const remark = request === 'news' ? newsText(kb, cal(), about.kb.labelOf) : request && remarkOn(request, { question, level, isAdmin, isOwner, say, both });
-    const isAnswered = !!remark && (['language', 'news', 'add'].includes(request) || isTyped);
-    const reply = kb && !isAnswered ? answer(question, kb, { today: today(), lang, isAside: !!remark }) : undefined;
+    // "Can I write in English?" is only about Jarvis, and "can I write the report in English?" about the report too.
+    const asked = request === 'language' ? withoutLanguage(question) : question;
+    const isAnswered = !!remark && (['news', 'add'].includes(request) || isTyped || (request === 'language' && !!smallTalkIn(asked)));
+    const reply = kb && !isAnswered ? answer(asked, kb, { today: today(), lang, isAside: !!remark }) : undefined;
     // An admin who asks something first, or answers "ok", would take their change as saved.
     const pending = waits ? waitingText(waiting, { labelOf: about.kb.labelOf, lang }) : '';
     if (waits && isAgreement(question)) return pending;
@@ -270,8 +292,10 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
     async function nothingFound() {
       if (known?.name === 'help') return runOne({ ...known, run: (ctx) => known.run({ ...ctx, args: [] }) }); // "help me", "ajutor te rog"
       if (known && isAllowed(known)) {
-        if (!waits && ['yes', 'no'].includes(known.name) && isConsent(rest)) return runOne(known); // "da, e bine", and nothing waits
-        return say(
+        // "No, at 10:00" after the 15 minutes, "da, e bine" when nothing waits: the command says so. While a question waits,
+        // only words that agree stand for it. `yes` goes without its words, because it would only ask to leave them out.
+        if (!waits && ['yes', 'no'].includes(known.name) && (!waiting || isConsent(rest))) return runOne(known, known.name === 'yes' ? { args: [], rest: '' } : {});
+        return both(
           `I did nothing, because I do not understand the words after ${code(`jarvis ${typed}`)}. ${code(`jarvis help ${known.name}`)} explains it.`,
           `Nu am făcut nimic, pentru că nu înțeleg cuvintele de după ${code(`jarvis ${typed}`)}. ${code(`jarvis ajutor ${known.name}`)} arată cum se folosește.`,
         );
@@ -280,7 +304,7 @@ export function createDispatcher(registry, { owner = '', locked = false, store, 
       // A near-miss of a real command, when it is the only word: suggest the correction and never run it, because
       // a mistyped `logout` must not fire. A question word is no typo: "unde" (where) is one letter from `undo`.
       const guess = rest || isQuestionWord(typed) ? null : closest(command, registry.all().filter(isAllowed).map((c) => c.name));
-      if (guess) return say(`Did you mean ${code(`jarvis ${guess}`)}? Then send that.`, `Ai vrut să scrii ${code(`jarvis ${guess}`)}? Atunci trimite asta.`);
+      if (guess) return both(`Did you mean ${code(`jarvis ${guess}`)}? Then send that.`, `Ai vrut să scrii ${code(`jarvis ${guess}`)}? Atunci trimite asta.`);
 
       const w = WORDS[lang];
       const kind = smallTalkIn(question);

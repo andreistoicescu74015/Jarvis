@@ -62,16 +62,48 @@ test('answers: words that the model makes nothing of are a question like any oth
   assert.equal(prompts[2], 'the meeting is in Room 2\n[Your answer: Which meeting?]\nthe Atlas one');
 });
 
-test('answers: "no" alone drops the question', async (t) => {
-  const { say, prompts } = await setup(t, asks('Which meeting?'));
+test('answers: when the model does not answer, the question still waits', async (t) => {
+  const { say, prompts } = await setup(t, asks('Which meeting?'), undefined, undefined, VISIT);
   await say('save the meeting is in Room 2');
-  assert.equal(await say('no'), 'Dropped. Nothing was saved.');
-  assert.match(await say('yes'), /^You have nothing to confirm here\./);
-  assert.equal(prompts.length, 1);
+  for (const text of ['the Atlas one', 'save the Atlas one']) assert.match(await say(text), /^GitHub Copilot, [^\n]+ does not answer now, so nothing was saved\. Try again later, /);
+  assert.match(await say('the Atlas one'), /^New: Customer visit\n/);
+  assert.equal(prompts[3], 'the meeting is in Room 2\n[Your answer: Which meeting?]\nthe Atlas one');
+});
+
+test('answers: one with "save" before it gets a reply also when the model makes nothing of it, and the question still waits', async (t) => {
+  for (const [text, said] of [['save the Atlas one', /^I found no change in your message, so nothing was saved\. /], ['save cea de la Atlas', /^Nu am găsit nicio schimbare în mesajul tău, așa că nu am salvat nimic\. /]]) {
+    await t.test(text, async (t) => {
+      const { say } = await setup(t, asks('Which meeting?'), asks(), VISIT);
+      await say('save the meeting is in Room 2');
+      assert.match(await say(text), said);
+      assert.match(await say('atlas'), /^(?:New|Nou): Customer visit\n/);
+    });
+  }
+});
+
+test('answers: "no" alone drops the question, and so do words that give up', async (t) => {
+  for (const text of ['no', 'never mind', 'forget it', 'renunță', 'las-o']) {
+    await t.test(text, async (t) => {
+      const { say, prompts } = await setup(t, asks('Which meeting?'));
+      await say('save the meeting is in Room 2');
+      assert.match(await say(text), /^(?:Dropped\. Nothing was saved\.|Am renunțat\. Nu am salvat nimic\.)$/);
+      assert.match(await say('yes'), /^(?:You have nothing to confirm here|Nu ai nimic de confirmat aici)\./);
+      assert.equal(prompts.length, 1);
+    });
+  }
+  // These can be the answer, or begin a message about something else.
+  for (const text of ['cancel', 'anulează', 'nu, anulează', 'e greșit', 'never mind the room']) {
+    await t.test(text, async (t) => {
+      const { say, prompts } = await setup(t, asks('Is it moved or cancelled?'), VISIT);
+      await say('save the meeting is not in Room 2');
+      await say(text);
+      assert.equal(prompts.length, 2);
+    });
+  }
 });
 
 test('corrections: what is wrong can be said after no, after yes, or alone', async (t) => {
-  for (const text of ['no, in Room 3', 'nu, în Room 3', 'yes, but in Room 3', 'move it to Room 3', 'it is wrong, it is in Room 3', 'save no, in Room 3']) {
+  for (const text of ['no, in Room 3', 'nu, în Room 3', 'yes, but in Room 3', 'move it to Room 3', 'it is wrong, it is in Room 3', 'save no, in Room 3', 'no, it is confirmed', 'nu, e sigur']) {
     await t.test(text, async (t) => {
       const { store, say, prompts, systems } = await setup(t, VISIT, FIXED);
       assert.match(await say('save a customer visit in Room 2'), /\n\nNothing is saved yet\. Send jarvis yes to save it \(within 15 minutes\), or jarvis no and what is wrong\.$/);
@@ -148,12 +180,48 @@ test('corrections: a question while a change waits is answered, and the change i
 
 test('corrections: one that is not understood, or not read, drops the change and gives its lines', async (t) => {
   const LINES = 'To correct it, change what is wrong in these lines and send them:\njarvis save\nadd Customer visit\ntext: In Room 2.';
-  for (const [draft, said] of [[asks(), 'I did not understand what to correct, so I dropped the change. Nothing was saved.'], [undefined, 'GitHub Copilot, which reads plain words for me, does not answer now, so nothing was saved. Try again later, or write it in the fixed form: jarvis help form shows it.']]) {
+  for (const [draft, said] of [[asks(), 'I did not understand what to correct, so I dropped the change. Nothing was saved.'], [undefined, 'GitHub Copilot, which reads plain words for me, does not answer now, so I dropped the change. Nothing was saved.']]) {
     await t.test(said, async (t) => {
       const { say } = await setup(t, VISIT, draft);
       await say('save a customer visit in Room 2');
       assert.equal((await say('no, that one')).replace(' To correct', '\nTo correct'), `${said}\n${LINES}`);
       assert.match(await say('yes'), /^You have nothing to confirm here\./);
+    });
+  }
+});
+
+test('corrections: one that comes when no change waits any more is told so, and not that it is not understood', async (t) => {
+  for (const { first, no, yes, down, dropped, expired, none } of [
+    {
+      first: 'save a customer visit in Room 2', no: 'no, at 10:00', yes: 'yes, but at 10:00',
+      down: 'GitHub Copilot, which reads plain words for me, does not answer now, so I dropped the change. Nothing was saved.\nTo correct it, change what is wrong in these lines and send them:\njarvis save\nadd Customer visit\ntext: In Room 2.',
+      dropped: 'Dropped. Nothing was saved. To correct it, change what is wrong in these lines and send them:\njarvis save\nadd Customer visit\ntext: In Room 2.',
+      expired: 'The 15 minutes have passed, so nothing was saved. Send the change again.',
+      none: /^You have nothing to confirm here\. A change waits for 15 minutes, /,
+    },
+    {
+      first: 'save vizita clientului în sala 2', no: 'nu, la 10:00', yes: 'da, dar la 10:00',
+      down: 'GitHub Copilot, care citește pentru mine cuvintele obișnuite, nu răspunde acum, așa că am renunțat la schimbare. Nu am salvat nimic.\nCa să corectezi, schimbă ce e greșit în rândurile acestea și trimite-le:\njarvis save\nadd Customer visit\ntext: In Room 2.',
+      dropped: 'Am renunțat. Nu am salvat nimic. Ca să corectezi, schimbă ce e greșit în rândurile acestea și trimite-le:\njarvis save\nadd Customer visit\ntext: In Room 2.',
+      expired: 'Au trecut cele 15 minute, așa că nu am salvat nimic. Trimite schimbarea din nou.',
+      none: /^Nu ai nimic de confirmat aici\. O schimbare așteaptă 15 minute, /,
+    },
+  ]) {
+    await t.test(no, async (t) => {
+      const { store, say, prompts } = await setup(t, VISIT, undefined, VISIT, VISIT);
+      const wait = (minutes) => t.mock.timers.setTime(Date.now() + minutes * 60_000);
+      await say(first);
+      assert.equal(await say(no), down);
+      assert.match(await say(no), none); // sent again, as after any failure
+      await say(first);
+      wait(16);
+      assert.equal(await say(no), dropped);
+      assert.match(await say(no), none);
+      assert.match(await say(yes), none);
+      await say(first);
+      wait(16);
+      assert.equal(await say(yes), expired);
+      assert.deepEqual([prompts.length, store.kb.heads().length], [4, 0]);
     });
   }
 });
@@ -175,14 +243,18 @@ test('answers: after 15 minutes, or in another chat, there is nothing to answer'
   assert.equal(prompts.length, 1);
 });
 
-test('answers: words that are no answer do not make the question wait for longer', async (t) => {
-  const { say, prompts } = await setup(t, asks('Which meeting?'), asks());
-  await say('save the meeting is in Room 2');
-  t.mock.timers.setTime(new Date('2026-12-22T12:14').getTime());
-  await say('canteen');
-  t.mock.timers.setTime(new Date('2026-12-22T12:16').getTime());
-  assert.equal(await say('the Atlas one'), 'Nothing is saved yet.');
-  assert.equal(prompts.length, 2);
+test('answers: words that are no answer, or that nobody read, do not make the question wait for longer', async (t) => {
+  for (const draft of [asks(), undefined]) {
+    await t.test(draft ? 'no answer' : 'not read', async (t) => {
+      const { say, prompts } = await setup(t, asks('Which meeting?'), draft);
+      await say('save the meeting is in Room 2');
+      t.mock.timers.setTime(new Date('2026-12-22T12:14').getTime());
+      await say('canteen');
+      t.mock.timers.setTime(new Date('2026-12-22T12:16').getTime());
+      assert.equal(await say('the Atlas one'), 'Nothing is saved yet.');
+      assert.equal(prompts.length, 2);
+    });
+  }
 });
 
 test('corrections: what an entry says already goes to nobody, also when the change is shown with it', async (t) => {

@@ -3,8 +3,8 @@ export default {
   name: 'restart',
   summary: ['Restart me.', 'Repornește-mă.'],
   details: [
-    'I stop and start again, which takes a few seconds. Nothing is lost. If I was started without Docker, I only stop.',
-    'Mă opresc și pornesc din nou, în câteva secunde. Nu se pierde nimic. Dacă am fost pornit fără Docker, doar mă opresc.',
+    'I stop and start again, which takes a few seconds. What is saved stays, but a change that waits for a yes has to be sent again. If I was started without Docker, I only stop.',
+    'Mă opresc și pornesc din nou, în câteva secunde. Ce e salvat rămâne, dar o schimbare care așteaptă un da trebuie trimisă din nou. Dacă am fost pornit fără Docker, doar mă opresc.',
   ],
   scope: { owner: true },
   requires: ['lifecycle.restart'],

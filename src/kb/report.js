@@ -2,7 +2,7 @@ import { b, code, esc, i, page } from '../core/format.js';
 import { ahead, current } from './answer.js';
 import { dayOf } from './calendar.js';
 import { movedBy } from './edit.js';
-import { labelFor } from './label.js';
+import { inQuestion, labelFor } from './label.js';
 import { CHANGES, changeText, gistText, countRo, dayText, excerpt, fieldText, moreText } from './present.js';
 import { sayIn, WORDS } from './words.js';
 
@@ -163,7 +163,7 @@ export function newsText(kb, cal, labelOf) {
   const rest = [...new Set(all.slice(shown.length).map((e) => e.key.split('/')[0]).filter((key) => !seen.has(key)))].map(labelOf);
   const names = page(rest, { limit: REST });
   const about = rest.length ? `, ${say('about', 'despre')} ${names.shown.map(esc).join(', ')}${names.hidden ? say(` and ${names.hidden} more`, ` și încă ${names.hidden}`) : ''}` : '';
-  const one = code(`jarvis ${esc((rest[0] ?? labelOf(all.at(-1).key.split('/')[0])).toLowerCase())}`);
+  const one = code(`jarvis ${esc(inQuestion(rest[0] ?? labelOf(all.at(-1).key.split('/')[0])))}`);
   if (hidden === 1) return [...parts, say(`And one more${about}: ${one}.`, `Și încă ceva${about}: ${one}.`)].join('\n\n');
   return [...parts, say(`And ${hidden} more${about}. Ask about one of them, such as ${one}.`, `Și încă ${hidden}${about}. Întreabă despre unul din ele, de exemplu ${one}.`)].join('\n\n');
 }

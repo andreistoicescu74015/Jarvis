@@ -29,7 +29,7 @@ Nothing is saved until you answer `jarvis yes`, in the same chat and within 15 m
 
 ## Names and numbers
 
-A name has a subject and, after a slash, the thing: `Atlas/invoice`. The subject alone is a name too, such as `Parking`. Write it with its capitals and diacritics the first time, because the answers show it that way. After that `atlas/invoice` means the same, and so does `Atlas: invoice`, the way the answers write it.
+A name has a subject and, after a slash, the thing: `Atlas/invoice`. The subject alone is a name too, such as `Parking`. Write it with its capitals and diacritics the first time, because the answers show it that way. After that `atlas/invoice` means the same, and so does `Atlas: invoice`, the way the answers write it. The first spelling stays, also when you take the entry out and add it again: only `jarvis undo` takes it back, together with everything saved after it.
 
 For something that is saved already, you can write its number instead, such as `#12`, but not with `alias` and `link`. `jarvis list atlas` shows the numbers, with the names in small letters, without diacritics and with a dash for every space, such as `atlas/report-2`. You can write a name that way too. You need the number when two entries have the same name.
 

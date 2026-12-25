@@ -149,6 +149,45 @@ test('likelySlot: the words of a sentence are read as the form has them', () => 
   })) assert.equal(likelySlot(text, { today: TODAY }), want, text);
 });
 
+test('likelySlot: "2-4pm" is two hours of the afternoon, because the am or pm of the end is also that of the start', () => {
+  for (const [hours, want] of Object.entries({
+    '2-4pm': '14:00-16:00', '2 - 4 PM': '14:00-16:00', '2-4 p.m.': '14:00-16:00', '2:30-4 pm': '14:30-16:00', '2.30-4.15 pm': '14:30-16:15', '2:30-2:45pm': '14:30-14:45', '8-10pm': '20:00-22:00', '9-11am': '09:00-11:00',
+    'from 2 to 4 pm': 'from 14:00-16:00', '2 to 4 pm': '14:00-16:00', 'de la 2 la 4 pm': 'de la 14:00-16:00', 'de la 2 până la 4 pm': 'de la 14:00-16:00',
+    // The start is in the other half of the day when it would come after the end.
+    '10-2pm': '10:00-14:00', '9-5pm': '09:00-17:00', '7-7pm': '07:00-19:00', '11-12pm': '11:00-12:00', '12-1pm': '12:00-13:00', '12-2pm': '12:00-14:00', '12-1am': '00:00-01:00',
+    // Both hours say it, or the start has a form in which it needs nothing.
+    '2pm-4pm': '14:00-16:00', '10am-2pm': '10:00-14:00', '14-4pm': '14-16:00', '14:00-4pm': '14:00-16:00', '0:30-2am': '0:30-2:00',
+  })) {
+    assert.equal(likelySlot(`20.11 ${hours}`, { today: TODAY }), `20.11 ${want}`, hours);
+    const pad = (hour) => (hour.includes(':') ? hour : `${hour}:00`).padStart(5, '0');
+    const [start, end] = want.replace(/^\D+/, '').split('-').map(pad);
+    assert.deepEqual(slot(`20.11 ${want}`), at('2026-11-20', { start, end }), hours);
+  }
+  for (const [text, want] of Object.entries({ 'every fri 2-4pm (101)': 'every fri 14:00-16:00 (101)', '3-5 feb 2-4pm': '3-5 feb 14:00-16:00', '2-4pm 22.01': '22.01 14:00-16:00', 'mon 2-4pm': 'mon 16.11 14:00-16:00' })) assert.equal(likelySlot(text, { today: TODAY }), want, text);
+  // From ten in the evening to midnight goes over two days, and one half alone can be a slip.
+  for (const hours of ['10-12am', '11-1am', '10pm-12am', '2pm-4', 'between 2 and 4 pm']) assert.equal(likelySlot(`20.11 ${hours}`, { today: TODAY }), undefined, hours);
+});
+
+test('likelySlot: the month of a date is no hour of a range, so "20.01 la 2pm" is one hour', () => {
+  for (const [text, want] of Object.entries({
+    'miercuri la 2pm pentru 101': 'miercuri 11.11 la 14:00 (101)', 'pe 20.01 la 2pm': '20.01 la 14:00', '20.01 la 2pm': '20.01 la 14:00', 'marti la 9am pentru grupa 101': 'marti 17.11 la 9:00 (grupa 101)',
+    'joi la 2pm (101 102)': 'joi 12.11 la 14:00 (101, 102)', 'vineri 5.02 la 2pm 101': 'vineri 5.02 la 14:00 (101)', '20.01 to 2pm': undefined,
+    // Not from two minutes after midnight, every Friday or on the next one.
+    'vinerea 12.02 la 10 am': undefined, 'vineri 12.02-10 am': undefined,
+    // Between two hours the same words are a range.
+    '20.01 2-4pm': '20.01 14:00-16:00', 'pe 20.01 2:30-4pm': '20.01 14:30-16:00', '20.01 de la 2 la 4pm': '20.01 de la 14:00-16:00', 'miercuri 10-2pm pentru 101': 'miercuri 11.11 10:00-14:00 (101)', 'vineri 5.02 de la 2:30 la 4pm': 'vineri 5.02 de la 14:30-16:00',
+  })) {
+    assert.equal(likelySlot(text, { today: TODAY }), want, text);
+    if (want) slot(want);
+  }
+});
+
+// "Joi 7 la 2pm" is mostly Thursday the 7th at 2 pm. A suggestion with the hours 7 and 14 would be copied and saved.
+test('likelySlot: "la" joins two hours only after "de la"', () => {
+  for (const text of ['joi 7 la 2pm', 'vineri 8 la 6pm', 'luni 3 la 2pm', 'joi 4 la 10 am', '20.01 2 la 4pm']) assert.equal(likelySlot(text, { today: TODAY }), undefined, text);
+  assert.equal(likelySlot('joi de la 7 la 2pm', { today: TODAY }), 'joi 12.11 de la 07:00-14:00');
+});
+
 test('severalDays: more than one day on a line, each as it goes on a line of its own', () => {
   for (const [text, want] of Object.entries({
     '22.01, 25.01 10:00': ['22.01 10:00', '25.01 10:00'],

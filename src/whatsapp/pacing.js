@@ -13,12 +13,13 @@
  * The global minimum-spacing limiter. `nextWaitMs` returns how long to wait before the next
  * send so sends stay at least `minIntervalMs` apart. It
  * reserves the slot forward (so concurrent callers get staggered times), which is what keeps a
- * burst across different chats spaced.
+ * burst across different chats spaced. The clock is not the one of the day: that one can be set back, and
+ * the next reply would wait for as long as the step.
  *
  * @param {{ minIntervalMs?: number, now?: () => number }} [opts]
  * @returns {{ nextWaitMs: () => number }}
  */
-export function createRateLimiter({ minIntervalMs = 800, now = () => Date.now() } = {}) {
+export function createRateLimiter({ minIntervalMs = 800, now = () => performance.now() } = {}) {
   // Clamp to a non-negative integer, so that the spacing makes sense for any value.
   const interval = Math.max(0, Math.floor(Number(minIntervalMs) || 0));
   let last = -Infinity; // scheduled time of the previous send

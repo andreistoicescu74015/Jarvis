@@ -264,6 +264,17 @@ test('news: each entry once, as it is now and by the day it was saved, without w
   assert.match(news('ro'), /\n\nȘi încă 2, despre Atlas\. Întreabă despre unul din ele, de exemplu jarvis atlas\.$/);
 });
 
+test('news: the question about what is left out has a name that is also an everyday word in capitals', (t) => {
+  const { kb, save } = setup(t);
+  const last = (lang) => toPlain(newsText(kb, { ...kb.calendar(), today: TODAY, lang }, labeller(kb))).split('\n').at(-1);
+  save('add IT/helpdesk\ntext: Room 3.');
+  save(Array.from({ length: 10 }, (_, n) => `add nova/plan-${n + 1}\ntext: x`).join('\n\n'));
+  assert.equal(last('en'), 'And one more, about IT: jarvis IT.');
+  assert.equal(last('ro'), 'Și încă ceva, despre IT: jarvis IT.');
+  save(Array.from({ length: 10 }, (_, n) => `add IT/plan-${n + 1}\ntext: x`).join('\n\n'));
+  assert.equal(last('en'), 'And 11 more, about Nova. Ask about one of them, such as jarvis nova.');
+});
+
 test('news: what is due, what is not certain, the value before and the note stand beside each other', (t) => {
   const { kb, save } = setup(t);
   const news = (lang) => toPlain(newsText(kb, { ...kb.calendar(), today: TODAY, lang }, labeller(kb))).split('\n').slice(1);

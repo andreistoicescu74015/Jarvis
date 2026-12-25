@@ -1,15 +1,16 @@
 import { b, bullet, code, esc, mono } from '../core/format.js';
 import { PAGES } from '../core/pages.js';
-import { isLikeStatement, isStatement } from '../kb/draft.js';
+import { isLikeStatement, isStatement, statementsOf } from '../kb/draft.js';
 import { doubtsText, droppedText, previewText, toCorrect } from '../kb/present.js';
 import { problemsText } from '../kb/problems.js';
 
 /**
  * Plain words: the statements they became go the same way as typed ones. With `isAnswer` they answer the question that
- * Jarvis asked about a change, or correct the change that was shown. undefined: they are no such answer.
+ * Jarvis asked about a change, or correct the change that was shown. undefined: they are no such answer, and nobody
+ * typed `save` before them.
  */
-async function fromPlainWords(ctx, text) {
-  const { say, lang, isAnswer } = ctx;
+async function fromPlainWords(ctx, text, isAnswer) {
+  const { say, lang } = ctx;
   const { editor, cal, labelOf, draft } = ctx.kb;
   const isWaiting = !!editor.waiting()?.steps && !isAnswer;
   const before = editor.drop(); // `yes` after this message must not save an older change
@@ -19,12 +20,20 @@ async function fromPlainWords(ctx, text) {
   const keep = (shown) => editor.ask([...said.slice(0, -1), { text, shown }]);
   const nothing = [replaces && droppedText(lang)].filter(Boolean);
   const old = isAnswer && before?.source ? toCorrect(before.source, lang) : '';
+  // When nothing came of the words, also because nobody read them, the question still waits, and not for longer.
+  if (isAnswer && !old && before?.said && !source && !questions.length) editor.ask(before.said, before.expires);
+  if (unreachable && old) {
+    return `${say(
+      'GitHub Copilot, which reads plain words for me, does not answer now, so I dropped the change. Nothing was saved.',
+      'GitHub Copilot, care citește pentru mine cuvintele obișnuite, nu răspunde acum, așa că am renunțat la schimbare. Nu am salvat nimic.',
+    )}\n${old}`;
+  }
   if (unreachable) {
     const gone = say(
       `GitHub Copilot, which reads plain words for me, does not answer now, so nothing was saved. Try again later, or write it in the fixed form: ${code('jarvis help form')} shows it.`,
       `GitHub Copilot, care citește pentru mine cuvintele obișnuite, nu răspunde acum, așa că nu am salvat nimic. Încearcă mai târziu sau scrie în forma fixă: ${code('jarvis ajutor form')} o arată.`,
     );
-    return [gone, ...nothing, old].filter(Boolean).join('\n');
+    return [gone, ...nothing].join('\n');
   }
   if (!source && questions.length) {
     keep(questions.join(' '));
@@ -37,11 +46,8 @@ async function fromPlainWords(ctx, text) {
       ),
     ].join('\n');
   }
-  if (!source && isAnswer) {
-    if (old) return `${say('I did not understand what to correct, so I dropped the change. Nothing was saved.', 'Nu am înțeles ce să corectez, așa că am renunțat la schimbare. Nu am salvat nimic.')} ${old}`;
-    if (before?.said) editor.ask(before.said, before.expires); // the question still waits, and not for longer
-    return undefined;
-  }
+  if (!source && old) return `${say('I did not understand what to correct, so I dropped the change. Nothing was saved.', 'Nu am înțeles ce să corectez, așa că am renunțat la schimbare. Nu am salvat nimic.')} ${old}`;
+  if (!source && ctx.isAnswer) return undefined;
   if (!source) {
     return [say(
       `I found no change in your message, so nothing was saved. Try other words, or write it in the fixed form: ${code('jarvis help form')} shows it.`,
@@ -87,10 +93,7 @@ export default {
   run: (ctx) => {
     const { say } = ctx;
     const { editor, cal, labelOf } = ctx.kb;
-    // A change that was shown to be corrected comes back inside its block, which starts with the command, or with the
-    // block around it. What is copied from the history has the invisible characters that `esc` put there.
-    const rest = ctx.rest.replaceAll('\u200b', '');
-    const text = (/```([\s\S]+?)```/.exec(rest)?.[1] ?? rest).replace(/^\s*jarvis\s+save\b/i, '').replace(/```\s*$/, '').trim();
+    const text = statementsOf(ctx.rest);
     const nothing = say('Nothing was saved.', 'Nu am salvat nimic.');
     if (!text) {
       return `${say(
@@ -104,7 +107,7 @@ export default {
       // after a change corrects it.
       const { said, steps } = editor.waiting() ?? {};
       const isAnswer = ctx.isAnswer || (!!said && (steps ? /^(?:no|nu|yes|da)\b/i.test(text) : text.split(/\s+/).length <= 4));
-      return fromPlainWords({ ...ctx, isAnswer }, text);
+      return fromPlainWords(ctx, text, isAnswer);
     }
     // Without a model it can also be a statement with a slip in it. An ordinary sentence would only get a list of errors.
     const off = ctx.isOwner

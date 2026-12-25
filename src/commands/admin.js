@@ -86,10 +86,18 @@ export default {
       return ctx.admins.remove(person) ? say(`${who} is no longer an admin.`, `${who} nu mai e admin.`) : say(`${who} is not an admin.`, `${who} nu e admin.`);
     }
     if (ctx.isSelf(person)) return say('I cannot be my own admin.', 'Nu pot fi propriul meu admin.');
-    if (!ctx.admins.add(person)) return say(`${who} is an admin already.`, `${who} e deja admin.`);
+    // The id of an account is passed on, because its number can have a new holder. A typed number is not: Jarvis may know it
+    // from an earlier holder.
+    const typed = ctx.mentions?.[0] ?? ctx.args[1];
+    const isAccount = typed.endsWith('@lid');
+    if (!ctx.admins.add(person, isAccount ? typed : person)) return say(`${who} is an admin already.`, `${who} e deja admin.`);
+    const ifHidden = ctx.mentions?.length || isAccount ? '' : say(
+      ` If it does not although the number is right, WhatsApp hides the number from me: remove the number with ${code('jarvis admin remove')}, then add them with a mention, in a group.`,
+      ` Dacă nu vede, deși numărul e bun, WhatsApp îmi ascunde numărul: scoate numărul cu ${code('jarvis admin remove')}, apoi adaugă persoana cu o mențiune, într-un grup.`,
+    );
     return say(
-      `${who} is now an admin. I never write first, so ask them to send me ${code('jarvis help')} in a private chat: when the number is right, it shows what an admin can do.`,
-      `${who} e acum admin. Eu nu scriu niciodată primul, așa că roagă persoana să îmi trimită ${code('jarvis ajutor')} în privat: dacă numărul e bun, vede acolo ce poate face un admin.`,
+      `${who} is now an admin. I never write first, so ask them to send me ${code('jarvis help')} in a private chat: when the number is right, it shows what an admin can do.${ifHidden}`,
+      `${who} e acum admin. Eu nu scriu niciodată primul, așa că roagă persoana să îmi trimită ${code('jarvis ajutor')} în privat: dacă numărul e bun, vede acolo ce poate face un admin.${ifHidden}`,
     );
   },
 };

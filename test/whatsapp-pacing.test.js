@@ -12,6 +12,14 @@ test('pacing: spaces consecutive sends by at least minIntervalMs', () => {
   assert.equal(limiter.nextWaitMs(), 0); // no wait needed
 });
 
+test('pacing: a clock that is set back does not hold the next reply', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 10_000_000 });
+  const limiter = createRateLimiter();
+  limiter.nextWaitMs();
+  t.mock.timers.setTime(5_000_000);
+  assert.ok(limiter.nextWaitMs() <= 800);
+});
+
 test('typingDelayMs: proportional to length, capped, and 0 for empty/garbage', () => {
   assert.equal(typingDelayMs(0, { perCharMs: 50, maxMs: 6000 }), 0);
   assert.equal(typingDelayMs(10, { perCharMs: 50, maxMs: 6000 }), 500); // 10 * 50

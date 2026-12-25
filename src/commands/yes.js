@@ -1,4 +1,5 @@
 import { code } from '../core/format.js';
+import { inQuestion } from '../kb/label.js';
 import { savedText } from '../kb/present.js';
 import { problemsText } from '../kb/problems.js';
 import { isConsent } from '../kb/words.js';
@@ -37,7 +38,7 @@ export default {
     const told = level === 'private' ? steps.filter((s) => TOLD.includes(s.verb)) : [];
     if (told.length) {
       // One question that shows all of it.
-      const ask = told.length > 1 || told.some(isSettled) ? say(code('jarvis what is new?'), code('jarvis ce e nou?')) : code(`jarvis ${labelOf(told[0].key).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()}`);
+      const ask = told.length > 1 || told.some(isSettled) ? say(code('jarvis what is new?'), code('jarvis ce e nou?')) : code(`jarvis ${inQuestion(labelOf(told[0].key)).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()}`);
       out.push(say(`I write to nobody about it. If a group has to know, ask me there: ${ask}.`, `Nu scriu nimănui despre asta. Dacă un grup trebuie să știe, întreabă-mă acolo: ${ask}.`));
     }
     out.push(say(`${code('jarvis undo')} takes back the last save, whoever made it.`, `${code('jarvis undo')} retrage ultima salvare, indiferent cine a făcut-o.`));
