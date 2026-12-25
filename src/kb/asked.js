@@ -35,7 +35,10 @@ const meanings = new Map(); // by name; every word of a question is compared wit
 
 /** The words that mean the same as `name`, itself included: the usual names have one in each language. */
 function meaningsOf(name) {
-  if (!meanings.has(name)) meanings.set(name, [name, ...(SAME.find((names) => names.some((n) => sameWord(name, n))) ?? [])]);
+  if (!meanings.has(name)) {
+    if (meanings.size >= 20_000) meanings.clear(); // the words of the questions are kept too, and would fill the memory in time
+    meanings.set(name, [name, ...(SAME.find((names) => names.some((n) => sameWord(name, n))) ?? [])]);
+  }
   return meanings.get(name);
 }
 
@@ -276,8 +279,9 @@ function readTime(take, today) {
   if ((m = take(new RegExp(`\\b(?:next (${DAY})|(${DAY}|${Object.keys(ARTICLED).join('|')}) (?:viito(?:r|are)|urmato(?:r|are)|care vine))\\b`)))) return on(addDays(today, ((ARTICLED[m[2]] ?? WEEKDAYS.get(m[1] ?? m[2])) - weekdayOf(today) + 6) % 7 + 1));
   if ((m = weekday())) {
     const isEvery = /\b(?:every|each|fiecare) $/.test(take.text.slice(0, m.index));
-    const every = ARTICLED[m[0]] ?? (isEvery ? WEEKDAYS.get(m[0]) : m[0].endsWith('days') ? WEEKDAYS.get(m[0].slice(0, -1)) : undefined);
-    return { ...on(addDays(today, ((every ?? WEEKDAYS.get(m[0])) - weekdayOf(today) + 7) % 7)), ...(every && { weekday: every }) };
+    const day = WEEKDAYS.get(m[0]) ?? WEEKDAYS.get(m[0].replace(/s$/, '')); // "tues" is a name of its own, and "every fridays" a slip
+    const every = ARTICLED[m[0]] ?? (isEvery || m[0].endsWith('days') ? day : undefined);
+    return { ...on(addDays(today, ((every ?? day) - weekdayOf(today) + 7) % 7)), ...(every && { weekday: every }) };
   }
   // "mai" is also "more" and "may" a verb, so only the other months can stand on their own.
   return (m = take(new RegExp(`\\b(${LONG_MONTH})\\b`))) ? named(m[1]) : undefined;

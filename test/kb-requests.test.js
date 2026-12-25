@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAgreement, isRefusal, requestIn } from '../src/kb/requests.js';
+import { isAgreement, isRefusal, requestIn, withoutLanguage } from '../src/kb/requests.js';
 
 const all = (kind, isAdmin, texts) => {
   for (const text of texts) assert.equal(requestIn(text, isAdmin), kind, text);
@@ -27,6 +27,12 @@ test('requestIn: to hear about a change when it comes', () => {
 test('requestIn: to tell others', () => {
   all('tell', true, [
     'tell the group', 'tell everybody about the exam', 'remind everybody about the physics exam', 'do you tell the group about it?', 'did the group get a message?', 'will they be notified?',
+    'cine anunta grupul?', 'who will tell the students?', // "who" and "cine" ask what the answer says: Jarvis tells nobody
+    // Jarvis itself is asked, in a question that begins with a preposition.
+    'la ce oră anunți grupa?', 'at what time do you tell the group?', 'pentru ce le scrii celorlalți?', 'pe ce dată trimiți mesaj grupului?',
+    'la ce ora vei anunta grupa?', 'la ce ora poti anunta colegii?', 'la ce ora ai anuntat grupa?', 'at what time are you going to tell the group?',
+    'la ce oră puteți anunța grupa?', 'la ce oră veți anunța grupa?', 'la ce oră ați anunțat grupa?', 'la ce oră anunțați grupa?', 'at what time were you going to tell the group?',
+    'la ce oră ne anunți pe grup?', 'la ce oră ne puteți anunța pe grup?',
     'please let everyone know', 'anunță grupul', 'spune-le tuturor de examen', 'scrie pe grup că s-a mutat', 'amintește-le tuturor', 'poți să trimiți pe grup?', 'i-ai anunțat pe toți?',
   ]);
 });
@@ -35,6 +41,14 @@ test('requestIn: whether it speaks a language', () => {
   all('language', false, [
     'do you speak English?', 'do you understand Romanian?', 'can you answer in English?', 'in English, please', 'english please', 'vorbești română?', 'știi engleză?', 'poți să-mi răspunzi în engleză?', 'spune-mi în română te rog',
   ]);
+});
+
+test('withoutLanguage: what a question about a language names besides it, as it was typed', () => {
+  const left = (text) => withoutLanguage(text).split(/\s+/).filter(Boolean).join(' ');
+  for (const [text, rest] of [
+    ['pot să scriu eseul în engleză?', 'pot să eseul în ?'], ['Eseul se scrie în Română?', 'Eseul se în ?'], ['eseul se scrie in romana', 'eseul se in'], ['Ra\u0306spunde i\u0302n româneşte', 'i\u0302n'],
+    ['can I write the IT report in English?', 'can I the IT report in ?'], ['the writer says Englishman', 'the writer says Englishman'],
+  ]) assert.equal(left(text), rest, text);
 });
 
 test('requestIn: a change without the word save, from anybody', () => {
@@ -93,6 +107,8 @@ test('requestIn: a question is none of them', () => {
     'noul birou', 'schimbarea sălii', 'unde se schimbă buletinele?', 'mutarea', 'ce notă am la proiect?', 'nota la fizică', 'note de curs', 'unde se anunță rezultatele?', 'amintiri', 'și când e?',
     'cine e profesorul de chimie?', 'who teaches physics?', 'who is responsible for the budget?', 'send me the link', 'let me know when the exam is', 'contact for the visa', 'deadlines', 'atlas', '',
     'when does the group get the results?', 'when are they told the results?', 'tell me about the group project', 'unde se anunță rezultatele grupului?', 'spune-mi programul tuturor grupelor', 'scrie la fizică pentru grupul 101?',
+    'in ce sala da examenul grupa mea?', 'la ce ora da examenul grupa mea?', 'pana cand trimite raportul echipa?', 'pe ce data scrie testul grupa mea?', 'at what time do the students hear the results?', 'la ce oră sunt anunțați studenții?', 'la ce oră anunță profa grupa?', 'when do they tell the students?', 'ce îmi spui despre echipă?', 'când îmi trimiți lista grupei?', 'la ce oră ne spui rezultatele grupei?', 'la ce oră vor fi anunțați colegii?',
+    'cand trimiti raportul la colegi la chimie?', 'what can you tell everyone about the orion workshop?', // "you" can be anybody
     'ce zi are grupa 101 laborator?', 'do students get a certificate?', 'what do the students write at the exam?', 'did the students pass?', 'everybody in Room 2?',
     'when is the English course?', 'când e cursul de engleză?', 'engleză', 'which exam is in English?', 'e examenul în engleză?', 'english exam',
   ];

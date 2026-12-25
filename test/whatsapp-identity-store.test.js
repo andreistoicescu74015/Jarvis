@@ -121,6 +121,34 @@ test('roles: an admin can be removed by the account, or by the number they were 
   }
 });
 
+test('roles: who is added by the account, with a mention or a typed id, gets the role, and not the next holder of their number', async () => {
+  const inPrivate = { level: 'private', chatId: 'boss@s.whatsapp.net' };
+  const mention = { mentionedJid: [LID] };
+  for (const [who, how] of [['@1001', mention], [LID, inPrivate]]) for (const nextWritesFirst of [true, false]) {
+    const { store, say, boss, isAdmin } = bot();
+    assert.equal(await isAdmin(LID, PN), false); // from here on the pair is known
+    assert.match(await say('boss@s.whatsapp.net', {}, `jarvis admin add ${who}`, how), /is now an admin/);
+    // The number has gone to somebody else, before a message of the admin with the new one.
+    if (nextWritesFirst) assert.equal(await isAdmin('7777@lid', PN), false);
+    assert.equal(await isAdmin(LID, NEW), true);
+    assert.equal(await isAdmin('7777@lid', PN), false);
+    assert.match(await boss('jarvis admin'), /^Owner and admins \(2\)\n.+\n- \+40700000005, admin since .+, has saved nothing yet\n[^-]/);
+    assert.match(await boss('jarvis admin remove +40700000005'), /is no longer an admin/);
+    assert.equal(await isAdmin(LID, NEW), false);
+    store.close();
+  }
+});
+
+test('roles: who is added by a pasted id with a device has not written by that', async () => {
+  const { store, boss, isAdmin } = bot();
+  assert.match(await boss('jarvis admin add 1001:7@lid'), /is now an admin/);
+  assert.deepEqual(store.scoped('admins').list().map(({ key, value }) => [key, value.account]), [[LID, undefined]]);
+  assert.match(await boss('jarvis admin'), /\n- 1001 1001@lid, admin since .+, has not written to me since\n/);
+  assert.equal(await isAdmin(LID, PN), true);
+  assert.match(await boss('jarvis admin'), /\n- \+40700000001, admin since .+, has saved nothing yet\n/);
+  store.close();
+});
+
 test('roles: an admin who was added by number and with a mention is listed once after the first message, as somebody who wrote', async () => {
   for (const [lid] of PAIRS) for (const ids of [[lid, PN], [PN, lid]]) {
     const { store, boss, isAdmin } = bot();

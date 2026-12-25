@@ -1,5 +1,5 @@
 // The README and the pages of the wiki, against the code: the conversations in them, the messages they give as examples,
-// and their links.
+// their links, the commands and the settings they list, and the lines of the log they quote.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -14,6 +14,8 @@ import { SETS, whole } from './fixtures/plain-words.js';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const WIKI = readdirSync(new URL('../wiki', import.meta.url)).map((name) => `wiki/${name}`);
 const PAGES = ['README.md', ...WIKI];
+/** The program files in a folder and in the folders in it. */
+const under = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).filter((name) => name.endsWith('.js')).map((name) => `${dir}/${name.replaceAll('\\', '/')}`);
 
 // Who writes in the conversations and the examples of a page: somebody in a group, unless it says otherwise.
 const PRIVATE = { 'wiki/How-it-works.md': 'ana', 'wiki/Recording-information.md': 'ana', 'wiki/Fixed-form.md': 'ana', 'wiki/Commands.md': 'boss', 'wiki/Running-Jarvis.md': 'boss', 'wiki/Deploying.md': 'boss' };
@@ -112,16 +114,41 @@ test('README.md: the lines for the terminal end with the answer', async (t) => {
   assert.match(replies.at(-1), /^Atlas: meeting\n/);
 });
 
-test('pages: every link inside the wiki leads to a page and a heading that exist', () => {
+test('pages: every link to the wiki and to SECURITY.md leads to a page and a heading that exist', () => {
   const slug = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replaceAll(' ', '-');
-  const headings = new Map(WIKI.map((page) => [page.slice(5, -3), [...read(page).matchAll(/^#+ (.+)$/gm)].map((m) => slug(m[1]))]));
-  const OURS = 'https://github.com/andreistoicescu74015/Jarvis/wiki';
-  const files = [...PAGES, 'SECURITY.md', 'CONTRIBUTING.md', ...['src/commands', 'src/kb', 'src/core'].flatMap((dir) => readdirSync(new URL(`../${dir}`, import.meta.url)).map((name) => `${dir}/${name}`))];
+  const headings = new Map([...WIKI, 'SECURITY.md'].map((page) => [page.replace(/^wiki\/(.+)\.md$/, '$1'), [...read(page).matchAll(/^#+ (.+)$/gm)].map((m) => slug(m[1]))]));
+  const OURS = 'https://github.com/andreistoicescu74015/Jarvis';
+  const files = [...PAGES, 'SECURITY.md', 'CONTRIBUTING.md', '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/config.yml', ...under('src')];
   const broken = files.flatMap((file) => {
     const text = read(file);
-    const links = [...text.matchAll(new RegExp(`${OURS}/([\\w-]+)(?:#([\\w-]+))?`, 'g'))].map((m) => [m[1], m[2]]);
+    const links = [...text.matchAll(new RegExp(`${OURS}/(?:wiki|blob/main)/([\\w-]+(?:\\.md)?)(?:#([\\w-]+))?`, 'g')), ...text.matchAll(/\]\((SECURITY\.md)(?:#([\w-]+))?\)/g)].map((m) => [m[1], m[2]]);
     if (file.startsWith('wiki/')) links.push(...[...text.matchAll(/\]\((?!https?:)([\w-]*)(?:#([\w-]+))?\)/g)].map((m) => [m[1] || file.slice(5, -3), m[2]]));
     return links.filter(([page, heading]) => !headings.has(page) || (heading && !headings.get(page).includes(heading))).map((link) => `${file}: ${link.filter(Boolean).join('#')}`);
   });
   assert.deepEqual(broken, []);
+});
+
+/** The first two cells of each row in the tables of a text, without the heads. */
+const rowsIn = (text) => [...text.matchAll(/^\| (?!-)(.+?) \| (.+?) \|(?!.*\n\| -)/gm)].map((m) => [m[1], m[2]]);
+
+test('pages: every command and every setting has a row', () => {
+  const named = rowsIn(read('wiki/Commands.md')).flatMap(([cell]) => [...cell.matchAll(/`jarvis (\w+)/g)].map((m) => m[1]));
+  assert.deepEqual(commands.map((c) => c.name).filter((name) => !named.includes(name)), []);
+
+  const settings = rowsIn(read('wiki/Running-Jarvis.md')).filter(([cell]) => /^`[A-Z_]+`$/.test(cell)).map((row) => row.join(' ').replaceAll('`', ''));
+  const defaults = [...read('.env.example').matchAll(/^([A-Z_]+)=(.*)$/gm)].map(([, name, value]) => `${name} ${value || 'empty'}`);
+  assert.deepEqual(settings.sort(), defaults.sort());
+});
+
+test('pages: the lines of the log and of update.sh that the pages quote are there', () => {
+  const code = under('src').map(read).join('\n').replace(/^\s*(?:\/?\*|\/\/).*$/gm, ''); // a comment can have the same words
+  const quoted = WIKI.flatMap((page) => [...read(page).matchAll(/\blog (?:says|has a line with) `([^`]+)`|`((?:wa|copilot): [^`]+)`/g)].map((m) => m[1] ?? m[2]));
+  assert.ok(quoted.length > 5);
+  assert.deepEqual(quoted.filter((line) => !code.includes(line)), []);
+
+  // What stands at the three dots and after the comma comes from Docker.
+  const script = read('deploy/update.sh').replace(/\$\(commit [^)]+\)/g, '1a2b3c4');
+  const states = rowsIn(read('wiki/Deploying.md').split('### What the state means\n')[1].split('\n## ')[0]).flatMap(([cell]) => cell.replaceAll('`', '').split(/ ?\.\.\. ?|, (?:healthy|starting|unhealthy)/)).filter(Boolean);
+  assert.ok(states.length > 8);
+  assert.deepEqual(states.filter((line) => !script.includes(line)), []);
 });

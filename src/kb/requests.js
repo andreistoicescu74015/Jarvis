@@ -36,13 +36,29 @@ const TELL = new RegExp(
 );
 /** "When are they told the results?" is about the results. */
 const ABOUT = /^(?:(?:si|and|dar|but) )?(?:cand|unde|ce|care|cat\w*|when|where|what|which)\b/;
+/** "La ce oră dă examenul grupa mea?" is such a question too, but only when it is not Jarvis itself that is asked. */
+const ABOUT_WHAT = /^(?:(?:si|and|dar|but) )?(?:de )?(?:la|pana|in|din|pe|pentru|cu|at|until|by|for|from|on) (?:cand|unde|ce|care|cat\w*|when|where|what|which)\b/;
+/**
+ * "La ce oră anunți grupa?", "at what time do you tell the group?": Jarvis itself is asked, and not when "îmi spui", which is
+ * only for the one who asks. "Ne anunți" is for all of them when it is on the group. In "sunt anunțați" nobody is asked.
+ */
+const YOU_TELL = /(?<!\b(?:imi|mi|ma|ne(?!.* pe grup\b)) )\b(?:anunti|(?<!\b(?:sunt|sunteti|fost|fi) (?:\w+ )?)anuntati|spui|scrii|trimiti|transmiti|amintesti|(?:dai|pui) (?:un )?(?:mesaj|anunt)|(?:vei|veti|poti|puteti|ai|ati) (?:anunta\w*|spune|scrie|trimite|transmi\w*)|(?:(?:do|did|will|would|can|could) you|(?:are|were) you going to) (?:\w+ )?(?:tell|notify|inform|announce|alert|warn|remind|message|send|post|forward|share|pass|write|let))\b/;
 
 const TONGUE = '(?:english|engleza|engleste|romanian|romana|romaneste)';
+const SPEAK = '(?:speak|understand|vorbes\\w*|vorbiti|intelegi)';
+const PUT = '(?:answer|reply|write|say|translate|raspun\\w*|scri\\w*|spune\\w*|spui|traduc\\w*|tradu)';
 /** "Do you speak English?", "in English, please", "poți să răspunzi în română?". */
 const LANGUAGE = new RegExp(
-  `\\b(?:speak|understand|vorbes\\w*|vorbiti|intelegi) (?:(?:si|in|limba|any|also) )*${TONGUE}\\b|\\bstii (?:(?:si|limba) )*${TONGUE}\\W*$|\\b(?:what|which|ce|cate) (?:languages?|limbi?)\\b.{0,12}\\b(?:speak|know|understand|answer|vorbes\\w*|stii|intelegi|raspunzi)\\b|` +
-    `^(?!(?:(?:si|and) )?(?:ce|cand|unde|care|what|when|where|which)\\b).*\\b(?:answer|reply|write|say|translate|raspun\\w*|scri\\w*|spune\\w*|spui|traduc\\w*|tradu)\\b.{0,12}\\b(?:in|to) ${TONGUE}\\b|^(?:in ${TONGUE}|${TONGUE},? (?:please|pls|te rog))\\b.{0,8}$`,
+  `\\b${SPEAK} (?:(?:si|in|limba|any|also) )*${TONGUE}\\b|\\bstii (?:(?:si|limba) )*${TONGUE}\\W*$|\\b(?:what|which|ce|cate) (?:languages?|limbi?)\\b.{0,12}\\b(?:speak|know|understand|answer|vorbes\\w*|stii|intelegi|raspunzi)\\b|` +
+    `^(?!(?:(?:si|and) )?(?:ce|cand|unde|care|what|when|where|which)\\b).*\\b${PUT}\\b.{0,12}\\b(?:in|to) ${TONGUE}\\b|^(?:in ${TONGUE}|${TONGUE},? (?:please|pls|te rog))\\b.{0,8}$`,
 );
+
+const OF_LANGUAGE = new RegExp(`^(?:${TONGUE}|${SPEAK}|${PUT}|languages?|limb[ai])$`);
+/**
+ * Such a question without the words that make it one. "Can I write the report in English?" is also about the report, and
+ * not about the course named English, or about each text that has "write" in it. The other words stay as they were typed.
+ */
+export const withoutLanguage = (text) => text.replace(/[\p{L}\p{M}]+/gu, (word) => (OF_LANGUAGE.test(fold(word)) ? '' : word));
 
 /** "Mută examenul", "New: ...": a change told to Jarvis. */
 const ORDER = /^(?:(?:noua?|new)\s*[:,]|(?:adaug[ai]|noteaza|salveaza|muta|schimba|modifica|actualizeaza|corecteaza|anuleaza|sterge|scoate|add|save|change|update|correct|move|reschedule|cancel|delete|remove)\b)/;
@@ -86,7 +102,7 @@ export function requestIn(text, isAdmin, { isTyped = false } = {}) {
   const isQuestion = said.includes('?');
   if (ROLE.test(said)) return 'role';
   if (isTyped) return 'change';
-  if (TELL.test(said) && !ABOUT.test(said)) return 'tell';
+  if (TELL.test(said) && !ABOUT.test(said) && (!ABOUT_WHAT.test(said) || YOU_TELL.test(said))) return 'tell';
   if (WATCH.test(said)) return 'watch';
   if (REMINDER.test(said)) return 'reminder';
   if (LANGUAGE.test(said)) return 'language';

@@ -1,5 +1,6 @@
 import { code, esc } from '../core/format.js';
 import { fold } from './fold.js';
+import { sayIn } from './words.js';
 
 /** @typedef {(en: string, ro: string) => string} Say */
 
@@ -58,7 +59,8 @@ export function remarkOn(request, { question, level, isAdmin, isOwner, say, both
         `In a group, everybody sees what you ask. To ask alone, open my private chat from the list of members of the group, and start with ${start} there too: only you see that chat, and whoever has my phone. I read only the messages that start with my name, and I do not store questions.`,
         `În grup, toți văd ce mă întrebi. Ca să nu vadă alții, deschide chatul meu privat din lista de membri a grupului și începe și acolo cu ${start}: chatul acela îl vezi doar tu și cine are telefonul meu. Citesc doar mesajele care încep cu numele meu și nu păstrez întrebările.`,
       );
-    case 'change': return isAdmin ? changeText(question, say) : onlyAdminsText(both);
+    // Each language whole, because the text is put together from parts.
+    case 'change': return isAdmin ? both(changeText(question, sayIn('en')), changeText(question, sayIn('ro'))) : onlyAdminsText(both);
     case 'add':
     case 'how': return isAdmin ? say(`${code('jarvis help save')} shows how to save something or change it.`, `${code('jarvis ajutor save')} arată cum salvezi ceva sau cum schimbi ce e salvat.`) : onlyAdminsText(both);
     case 'role': return isOwner

@@ -103,7 +103,7 @@ When your message can mean two things, or does not say when something takes plac
 - Under "I need to know this first" (in Romanian "Am nevoie să știu întâi") there is no change yet. Answer the question, with `jarvis` in front.
 - Under "Check this first" (in Romanian "Verifică întâi") it also shows the change. If that is right, send `jarvis yes`. If not, say what is wrong after `jarvis no`.
 
-You have 15 minutes to answer, in the same chat.
+You have 15 minutes to answer, in the same chat. When Jarvis restarts in between, for example for an update, send the change again.
 
 How often it goes wrong, with invented messages sent twice each: at least once for 4 of 69 messages like those in the table, and for 20 of 108 written in a hurry, with typing mistakes or with both languages mixed.
 

@@ -1,5 +1,6 @@
 import { code } from '../core/format.js';
 import { toCorrect } from '../kb/present.js';
+import { problemsText } from '../kb/problems.js';
 
 /**
  * Drop the change Jarvis has just shown to this person, in this chat, and help with writing it again.
@@ -17,9 +18,10 @@ export default {
   requires: ['kb'],
   // "No, the workshop": while a change waits, it is an answer to it.
   takes: (args, { waits }) => !args.length || (waits && !args.at(-1).endsWith('?')),
-  run: ({ args, lang, say, kb: { editor } }) => {
+  run: ({ args, lang, say, kb: { editor, cal } }) => {
     const dropped = editor.drop();
-    if (!dropped) return say('You have nothing to confirm here.', 'Nu ai nimic de confirmat aici.');
+    // Whoever says what is wrong takes the change as waiting, so they are told how long one waits.
+    if (!dropped) return args.length ? problemsText([{ code: 'nothing-pending' }], cal()) : say('You have nothing to confirm here.', 'Nu ai nimic de confirmat aici.');
     const out = say('Dropped. Nothing was saved.', 'Am renunțat. Nu am salvat nimic.');
     if (dropped.isDrafted) return `${out} ${toCorrect(dropped.source, lang)}`;
     // What is wrong cannot be read from lines of the fixed form: their author has them.

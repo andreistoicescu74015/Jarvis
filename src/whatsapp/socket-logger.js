@@ -32,6 +32,12 @@ const HARMLESS_ERROR = [
  */
 export function socketLogger(log = nullLogger, level = 'warn') {
   const text = (o, m) => masked(typeof o === 'string' ? o : m); // some warnings have the phone number of a person in them
+  // Why it happened. Only the first line of the error: the fields beside it can hold a whole message of a person.
+  const reason = (o) => {
+    const err = o?.err ?? o?.error ?? o?.trace;
+    const [error] = masked(err?.message ?? err).split('\n');
+    return error ? { error } : undefined;
+  };
   const self = {
     level,
     trace() {},
@@ -40,14 +46,14 @@ export function socketLogger(log = nullLogger, level = 'warn') {
     warn: (o, m) => {
       const msg = text(o, m);
       if (harmlessWarn(o, msg)) log.debug(`wa: ${msg}`);
-      else log.warn(`wa: ${msg}`);
+      else log.warn(`wa: ${msg}`, reason(o));
     },
     error: (o, m) => {
       const msg = text(o, m);
       if (HARMLESS_ERROR.some((re) => re.test(msg))) log.debug(`wa: ${msg}`);
-      else log.error(`wa: ${msg}`);
+      else log.error(`wa: ${msg}`, reason(o));
     },
-    fatal: (o, m) => log.error(`wa: ${text(o, m)}`),
+    fatal: (o, m) => log.error(`wa: ${text(o, m)}`, reason(o)),
     child: () => self,
   };
   return self;

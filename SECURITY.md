@@ -50,7 +50,8 @@ Jarvis is an unofficial WhatsApp client built on Baileys. It runs as a linked de
 account and connects to WhatsApp's servers.
 
 With `COPILOT_GITHUB_TOKEN` set, it also connects to GitHub Copilot, when an admin writes a change in plain
-words after `jarvis save`. It then sends:
+words after `jarvis save`. A change in the fixed form goes there only when a mistake makes it look like plain
+words. Each time it sends:
 
 - the text of that message
 - of at most 200 entries (when there are more, the oldest that are over are left out first): the number of the entry
@@ -83,7 +84,7 @@ By default Jarvis keeps its state in the `data/` directory, which is the `jarvis
 Docker:
 
 - `wa-auth.db` is the WhatsApp session: the keys of the linked device, and the phone numbers and ids of people in
-  the chats and groups of the account, also of some who never wrote to Jarvis. It holds no messages. Whoever
+  the chats, groups and contacts of the account, also of some who never wrote to Jarvis. It holds no messages. Whoever
   copies it can connect as the bot's number, receive its messages and send messages as it, until the linked
   device is removed in WhatsApp on the phone.
 - `jarvis.db` holds the information with its earlier versions; for each change its text, who saved it, in which

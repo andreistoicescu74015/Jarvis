@@ -166,6 +166,21 @@ test('dispatch: the fixed form from somebody new is answered in the language of 
   assert.match(await say('jarvis save\nadd atlas/meeting\nwhen: 14.01.2027\ntext: Bring a pen.', 'boss'), /^Nou: Atlas: meeting\nCând: /);
 });
 
+test('dispatch: the fixed form shows no language in the block it was copied with either', async (t) => {
+  const FORM = 'add atlas/ședință\nwhen: 12.01.2027 10:00\ntext: Aduceți planul de anul trecut.';
+  for (const text of [`save\n${FORM}`, `save jarvis save\n${FORM}`, `save \`\`\`jarvis save\n${FORM}\`\`\``, `save\n\`\`\`\n${FORM}\n\`\`\``, `save\n\u200b${FORM}`]) {
+    await t.test(JSON.stringify(text.slice(0, 24)), async (t) => {
+      const store = createStore();
+      t.after(() => store.close());
+      const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store });
+      const say = async (text) => toPlain(await handle({ text: `jarvis ${text}`, sender: 'boss', level: 'private', chatId: 'boss' }));
+      await say('help');
+      assert.match(await say(text), /^New: Atlas: ședință\n[\s\S]+\n\nNothing is saved yet\. Send jarvis yes to save it /);
+      assert.match(await say('list'), /^Nothing is saved yet\./);
+    });
+  }
+});
+
 test('dispatch: "help" or "ajutor" after a command is the help on it, in that language', async (t) => {
   const store = createStore();
   t.after(() => store.close());
@@ -219,6 +234,23 @@ test('dispatch: what Jarvis cannot do is said in both languages to somebody whos
   assert.match(await say('jarvis spune-le tuturor de cursul de engleză', 'boss'), /^Nu scriu nimănui din proprie inițiativă\..*\n\nEngleză: curs\n/);
 });
 
+test('dispatch: in which language something is written is looked up, after what is said about the languages of Jarvis', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-22T12:00') });
+  const store = createStore();
+  t.after(() => store.close());
+  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store });
+  const say = async (text, sender = 'tom') => toPlain((await handle({ text: `jarvis ${text}`, sender, level: 'group', chatId: 'g' })) ?? '');
+  await say('save\nadd istorie/eseu\ntext: Eseul poate fi scris în română sau în engleză, cel mult 3 pagini.\n\nadd orion/report\ntext: Write the report in English.\n\nadd English/course\nwhen: every wed 16:00-18:00\n\nadd office/hours\ntext: Speak with Ana, or ask a question here. Nu vorbești cu altcineva.', 'boss');
+  await say('yes', 'boss');
+  const RO = 'Răspund în română sau în engleză, după cum îmi scrii. Ce au salvat adminii mei rămâne cum au scris ei.';
+  const EN = 'I answer in English or in Romanian, the language you write in. What my admins saved stays as they wrote it.';
+  for (const text of ['pot sa scriu eseul in engleza?', 'eseul se scrie in engleza?', 'pot să scriu eseul în engleză?', 'eseul se scrie în română?']) assert.equal(await say(text), `${RO}\n\nIstorie: eseu\nEseul poate fi scris în română sau în engleză, cel mult 3 pagini.\nactualizat pe 22 decembrie`, text);
+  assert.equal(await say('can I write the report in English?'), `${EN}\n\nOrion: report\nWrite the report in English.\nupdated on 22 December`);
+  // The course and the texts have these words too, and are no answer to a question about Jarvis alone.
+  for (const text of ['can I write in English?', 'can you answer in English?', 'please reply in English', 'do you speak English?', 'can I ask a question and write in English?']) assert.equal(await say(text), EN, text);
+  for (const text of ['pot să scriu în engleză?', 'răspunde în română', 'poți traduce în engleză?', 'vorbești engleză?']) assert.equal(await say(text), RO, text);
+});
+
 test('dispatch: a question made only of names gets the language its writer used before', async (t) => {
   const store = createStore();
   t.after(() => store.close());
@@ -239,7 +271,7 @@ test('dispatch: a yes with other words after it, when no change waits', async (t
   const say = async (text, sender = 'boss') => toPlain((await handle({ text, sender, level: 'group', chatId: 'g' })) ?? '');
   assert.match(await say('jarvis nu, mersi'), /nu ai nimic de confirmat aici/i);
   assert.match(await say('jarvis yes, thanks'), /nothing to confirm here/i);
-  assert.match(await say('jarvis da, mută cina'), /după jarvis da\. jarvis ajutor yes arată/);
+  assert.match(await say('jarvis da, mută cina'), /^Nu ai nimic de confirmat aici\. O schimbare așteaptă 15 minute, /);
   for (const text of ['jarvis nu, mersi', 'jarvis no, thanks']) assert.match(await say(text, 'guest'), /^(?:Oricând|Anytime)/, text);
 });
 
@@ -260,7 +292,8 @@ test('dispatch: each person is answered in the language they wrote in last', asy
   store.close();
 });
 
-test('dispatch: a reminder is refused in words, before the answer', async () => {
+test('dispatch: a reminder is refused in words, before the answer', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-22T12:00') });
   const store = createStore();
   const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store });
   const say = async (text) => toPlain(await handle({ text: `jarvis ${text}`, sender: 'boss', level: 'private', chatId: 'boss' }));
@@ -322,7 +355,7 @@ test('dispatch: "no" with anything after it drops the change that waits, and nev
   assert.equal(await say('nu, la algebră'), 'Am renunțat. Nu am salvat nimic. Ca să corectezi, copiază mesajul tău, schimbă ce e greșit și trimite-l din nou.');
   assert.match(await say('da'), /^Nu ai nimic|^You have nothing/);
   assert.equal(store.kb.heads().length, 0);
-  assert.match(await say('nu, la algebră'), /^Nu am făcut nimic, /);
+  assert.match(await say('nu, la algebră'), /^Nu ai nimic de confirmat aici\. O schimbare așteaptă 15 minute, /);
   store.close();
 });
 
@@ -350,8 +383,30 @@ test('dispatch: a very long message does not keep the bot busy', async (t) => {
 test('dispatch: a mistyped command is suggested (corrected line), never auto-run', async () => {
   const sent = await run('jarvis pingg');
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].text, 'Ai vrut să scrii jarvis ping? Atunci trimite asta.');
+  assert.equal(sent[0].text, 'Ai vrut să scrii jarvis ping? Atunci trimite asta.\nDid you mean jarvis ping? Then send that.');
   assert.doesNotMatch(sent[0].text, /pong/); // a suggestion, not an execution
+});
+
+test('dispatch: a slip in a command is answered in both languages to an admin whose language is not known, and in one after that', async (t) => {
+  for (const [text, ro, en] of [
+    ['lisst', 'Ai vrut să scrii jarvis list? Atunci trimite asta.', 'Did you mean jarvis list? Then send that.'],
+    ['undo it', 'Nu am făcut nimic, pentru că nu înțeleg cuvintele de după jarvis undo. jarvis ajutor undo arată cum se folosește.', 'I did nothing, because I do not understand the words after jarvis undo. jarvis help undo explains it.'],
+    ['delete zeta', 'Nu am schimbat nimic. Ca să salvezi o schimbare, scrie save după numele meu: jarvis save delete zeta.', 'I changed nothing. To save a change, write save after my name: jarvis save delete zeta.'],
+    ['cancel', 'Nu am schimbat nimic. Scrie după jarvis save ce e nou sau ce s-a schimbat. jarvis ajutor save îți dă exemple.', 'I changed nothing. Write after jarvis save what is new or what has changed. jarvis help save shows examples.'],
+    ['stop', 'Comanda pentru asta e jarvis shutdown. jarvis ajutor shutdown o explică.', 'The command for that is jarvis shutdown. jarvis help shutdown explains it.'],
+  ]) {
+    await t.test(text, async (t) => {
+      const store = createStore();
+      t.after(() => store.close());
+      const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store });
+      const say = async (text) => toPlain(await handle({ text: `jarvis ${text}`, sender: 'boss', level: 'private', chatId: 'boss' }));
+      assert.equal(await say(text), `${ro}\n${en}`);
+      await say('help');
+      assert.equal(await say(text), en);
+      await say('ajutor');
+      assert.equal(await say(text), ro);
+    });
+  }
 });
 
 test('dispatch: a non-prefixed message is ignored', async () => {
@@ -363,6 +418,35 @@ test('dispatch: a private chat needs the name too', async () => {
   const write = (text) => handle({ text, sender: 'u', level: 'private', chatId: 'u' });
   assert.equal(await write('ping'), undefined);
   assert.equal(await write('@jarvis ping'), 'pong');
+});
+
+test('dispatch: a word that every object in JavaScript has is a word like any other', async (t) => {
+  const store = createStore();
+  t.after(() => store.close());
+  const errors = [];
+  const log = { debug() {}, info() {}, warn() {}, error: (_, fields) => errors.push(fields.error) };
+  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store, log });
+  const say = async (text, sender = 'boss') => toPlain((await handle({ text, sender, level: 'private', chatId: sender })) ?? '');
+  await say('jarvis save\nadd constructor/sedinta\ntext: x\n\nadd atlas/plan\ntext: x');
+  await say('jarvis yes');
+  for (const word of ['constructor', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    assert.match(await say(`jarvis ${word}`, word), word === 'constructor' ? /^Constructor: ședință\n/ : /^Nu am înțeles [^\n]+\nI did not understand /, word);
+    // The language of a message is remembered for the next ones, so a wrong one would spoil those too.
+    assert.match(await say('jarvis atlas', word), /^Atlas: plan\n/, word);
+    await say(`jarvis ${word} help`, word);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('dispatch: "every mondays" in a change in plain words is read, and is every Monday', async (t) => {
+  const store = createStore();
+  t.after(() => store.close());
+  const when = [{ type: 'weekly', date: null, date_to: null, week_from: null, week_to: null, weekday: 1, start: '18:00', end: null, groups: [] }];
+  const ask = async () => ({ changes: [{ verb: 'add', target: 'yoga', kind: null, when, where: null, groups: [], certainty: null, until: null, points: null, text: null, note: null, urls: [], replaces: false, to: [] }], questions: [] });
+  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store, ask });
+  const say = async (text) => toPlain(await handle({ text, sender: 'boss', level: 'private', chatId: 'boss' }));
+  assert.match(await say('jarvis save New: yoga every mondays at 18:00'), /^New: Yoga\nWhen: every Monday, 18:00\n/);
+  assert.match(await say('jarvis yes'), /^Saved\. I added Yoga: every Monday, 18:00\./);
 });
 
 test('dispatch: a command that fails says so, and the reason stays in the log', async () => {
@@ -381,11 +465,65 @@ test('dispatch: a command that fails says so, and the reason stays in the log', 
   await adapter.receive({ text: 'jarvis boom' });
 
   assert.equal(adapter.sent.length, 1);
-  assert.match(adapter.sent[0].text, /^Something went wrong with that, and nothing was changed/);
-  assert.doesNotMatch(adapter.sent[0].text, /kaboom/);
+  assert.equal(adapter.sent[0].text, 'Something went wrong with that. The log on the server has the reason.');
   assert.equal(errors.length, 1);
   assert.match(errors[0].msg, /command "boom" failed/);
   assert.equal(errors[0].fields.error, 'kaboom');
+  assert.match(errors[0].fields.stack, /^Error: kaboom\n +at .*dispatch\.test\.js:\d+/);
+});
+
+test('dispatch: the log names the command that failed, and not what was typed for it', async (t) => {
+  const store = createStore();
+  t.after(() => store.close());
+  const errors = [];
+  const log = { debug() {}, info() {}, warn() {}, error: (msg) => errors.push(msg) };
+  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store, log });
+  const say = (text) => handle({ text, sender: 'boss', level: 'private', chatId: 'boss' });
+  await say('jarvis save\nadd atlas/meeting\nwhen: 15.01 10:00');
+  store.kb.batch = () => { throw new Error('disk'); };
+  await say('jarvis da');
+  assert.deepEqual(errors, ['command "yes" failed']);
+});
+
+test('dispatch: a question that fails gets an answer too, and the log does not have the question', async (t) => {
+  const store = createStore();
+  t.after(() => store.close());
+  store.kb.heads = () => { throw new Error('disk'); };
+  const errors = [];
+  const log = { debug() {}, info() {}, warn() {}, error: (msg, fields) => errors.push({ msg, fields }) };
+  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store, log });
+  // In both languages, because the language of the person can be what failed.
+  const SAID = 'Ceva nu a mers, așa că nu pot răspunde. Motivul e în jurnalul de pe server.\nSomething went wrong, so I cannot answer. The log on the server has the reason.';
+  for (const text of ['jarvis when is the zeta?', 'jarvis']) {
+    errors.length = 0;
+    assert.equal(await handle({ text, sender: 'guest', level: 'group', chatId: 'g' }), SAID, text);
+    assert.equal(errors.length, 1, text);
+    assert.equal(errors[0].fields.error, 'disk');
+    assert.match(errors[0].fields.stack, /^Error: disk\n +at /);
+    assert.doesNotMatch(JSON.stringify(errors), /zeta/);
+  }
+  assert.equal(await handle({ text: 'when is the zeta?', sender: 'guest', level: 'group', chatId: 'g' }), undefined); // not for the bot
+});
+
+test('dispatch: an error after the save does not say that nothing was changed', async (t) => {
+  const store = createStore();
+  t.after(() => store.close());
+  const { batch, calendar } = store.kb;
+  let isWritten = false;
+  store.kb.batch = (...args) => { const done = batch(...args); isWritten = true; return done; };
+  store.kb.calendar = () => { if (isWritten) throw new Error('disk'); return calendar(); };
+  const handle = createDispatcher(createRegistry(commands), { owner: 'boss', store });
+  const say = async (text) => toPlain(await handle({ text, sender: 'boss', level: 'private', chatId: 'boss' }));
+  for (const [help, yes, said] of [
+    ['help', 'yes', 'Something went wrong with that. jarvis list shows what is saved now. The log on the server has the reason.'],
+    ['ajutor', 'da', 'Ceva nu a mers. jarvis list arată ce e salvat acum. Motivul e în jurnalul de pe server.'],
+  ]) {
+    isWritten = false;
+    await say(`jarvis ${help}`);
+    await say(`jarvis save\nadd atlas/${help}\nwhen: 15.01 10:00`);
+    assert.equal(await say(`jarvis ${yes}`), said);
+  }
+  assert.equal(store.kb.heads().length, 2);
 });
 
 test('registry: rejects duplicate command names', () => {

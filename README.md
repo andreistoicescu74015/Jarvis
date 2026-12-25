@@ -27,7 +27,7 @@ Jarvis: Atlas: ședință
 - One Jarvis can be in several groups, and gives the same answers in all of them. Everybody who can write to it can
   ask about all that is saved, so it is no place for secrets.
 - It is free and runs on your own computer or server. It keeps there what the admins save, and
-  [the phone numbers of people](SECURITY.md#what-is-stored-and-how) in its chats and groups, also of some who never
+  [the phone numbers of people](SECURITY.md#what-is-stored-and-how) in its chats, groups and contacts, also of some who never
   wrote to it. GitHub Copilot gets [parts of what is saved](SECURITY.md#what-leaves-the-server) only if you connect it.
 
 If your group already has a Jarvis, read [how to ask it](https://github.com/andreistoicescu74015/Jarvis/wiki/Using-Jarvis)

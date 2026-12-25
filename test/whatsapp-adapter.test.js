@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createWhatsAppAdapter } from '../src/whatsapp/adapter.js';
 import { createHandled } from '../src/whatsapp/handled.js';
+import { createRateLimiter } from '../src/whatsapp/pacing.js';
 import { createStore } from '../src/store/index.js';
 
 function fakeAuthState() {
@@ -147,6 +148,20 @@ test('adapter: a message that is delivered again is handled once, also after a r
   store.close();
 });
 
+test('adapter: messages are answered also when the disk is full and nothing about them can be saved', async () => {
+  const makeSocket = fakeSocketFactory();
+  const received = [];
+  const full = () => { throw new Error('database or disk is full'); };
+  const a = createWhatsAppAdapter(opts({ makeSocket, handled: { first: full }, learn: full }));
+  a.start({ onMessage: async (m) => { received.push(m.sender); } });
+  const [s] = makeSocket.sockets;
+  s.signalRepository = { lidMapping: { getPNForLID: async () => '40700000001@s.whatsapp.net' } };
+  const from = (participant) => ({ key: { remoteJid: 'G@g.us', participant, id: participant }, message: { conversation: 'jarvis ping' } });
+  s.ev.emit('messages.upsert', { type: 'notify', messages: [from('1@lid'), from('2@s.whatsapp.net')] });
+  await settle();
+  assert.deepEqual(received.sort(), ['1@lid', '2@s.whatsapp.net']);
+});
+
 test('adapter: send renders content and brackets it with presence updates', async () => {
   const makeSocket = fakeSocketFactory();
   const a = createWhatsAppAdapter(opts({ makeSocket }));
@@ -169,6 +184,21 @@ test('adapter: a reply that cannot go out is logged or dropped, never thrown', a
   await a.stop();
   await a.send('9@s.whatsapp.net', 'hi');
   assert.equal(errors.length, 1);
+});
+
+test('adapter: a reply goes out, and counts as sent, when the sign that the bot is typing fails', async () => {
+  for (const failing of ['composing', 'paused']) {
+    const makeSocket = fakeSocketFactory();
+    const problems = [];
+    const log = { debug() {}, info() {}, warn: (m) => problems.push(m), error: (m) => problems.push(m) };
+    const a = createWhatsAppAdapter(opts({ makeSocket, log }));
+    a.start({ onMessage: async () => {} });
+    const [s] = makeSocket.sockets;
+    s.sendPresenceUpdate = async (state) => { if (state === failing) throw new Error('Connection Closed'); };
+    await a.send('9@s.whatsapp.net', 'saved');
+    assert.equal(s.sent.length, 1, failing);
+    assert.deepEqual(problems, [], failing);
+  }
 });
 
 test('adapter: 515 restartRequired recreates the socket; 401 loggedOut wipes and stops', async () => {
@@ -344,7 +374,7 @@ test('adapter: read-before-reply marks only addressed, non-self messages seen', 
 
 test('adapter: on connect, names an unnamed account then goes online (so receipts activate)', async () => {
   const makeSocket = fakeSocketFactory();
-  createWhatsAppAdapter(opts({ makeSocket, humanize: { profileName: 'Jarvis' } })).start({ onMessage: async () => {} });
+  createWhatsAppAdapter(opts({ makeSocket })).start({ onMessage: async () => {} });
   const sock = makeSocket.sockets[0];
   sock.ev.emit('connection.update', { connection: 'open' });
   await tick();
@@ -352,9 +382,19 @@ test('adapter: on connect, names an unnamed account then goes online (so receipt
   assert.ok(sock.presence.some((p) => p.state === 'available')); // then broadcast online
 });
 
+test('adapter: with an empty profile name the account stays unnamed, and still goes online', async () => {
+  const makeSocket = fakeSocketFactory();
+  createWhatsAppAdapter(opts({ makeSocket, profileName: '' })).start({ onMessage: async () => {} });
+  const sock = makeSocket.sockets[0];
+  sock.ev.emit('connection.update', { connection: 'open' });
+  await tick();
+  assert.equal(sock.named, undefined);
+  assert.ok(sock.presence.some((p) => p.state === 'available'));
+});
+
 test('adapter: leaves an existing profile name untouched, still goes online', async () => {
   const makeSocket = fakeSocketFactory();
-  createWhatsAppAdapter(opts({ makeSocket, humanize: { profileName: 'Jarvis' } })).start({ onMessage: async () => {} });
+  createWhatsAppAdapter(opts({ makeSocket })).start({ onMessage: async () => {} });
   const sock = makeSocket.sockets[0];
   sock.user.name = 'Existing';
   sock.ev.emit('connection.update', { connection: 'open' });
@@ -365,7 +405,7 @@ test('adapter: leaves an existing profile name untouched, still goes online', as
 
 test('adapter: a failing profile-name update still goes online (app-state not synced after pairing)', async () => {
   const makeSocket = fakeSocketFactory();
-  createWhatsAppAdapter(opts({ makeSocket, humanize: { profileName: 'Jarvis' } })).start({ onMessage: async () => {} });
+  createWhatsAppAdapter(opts({ makeSocket })).start({ onMessage: async () => {} });
   const sock = makeSocket.sockets[0];
   sock.updateProfileName = async () => { throw new Error('App state key not present!'); };
   sock.ev.emit('connection.update', { connection: 'open' });
@@ -377,7 +417,7 @@ test('adapter: a failing profile-name update still goes online (app-state not sy
 test('adapter: the expected fresh-pairing profile-name failure stays out of the warn log', async () => {
   const makeSocket = fakeSocketFactory();
   const { log, warns } = captureLog();
-  createWhatsAppAdapter(opts({ makeSocket, log, humanize: { profileName: 'Jarvis' } })).start({ onMessage: async () => {} });
+  createWhatsAppAdapter(opts({ makeSocket, log })).start({ onMessage: async () => {} });
   const sock = makeSocket.sockets[0];
   sock.updateProfileName = async () => { throw new Error('App state key not present!'); };
   sock.ev.emit('connection.update', { connection: 'open' });
@@ -454,8 +494,12 @@ test('adapter: only a text is quoted, and a reply disappears when its question d
   const key = { remoteJid: 'G@g.us', id: 'ABC' };
   await a.send('G@g.us', 'x', { replyTo: 'not a message' });
   await a.send('G@g.us', 'x', { replyTo: { key, message: { imageMessage: { caption: 'jarvis ping', viewOnce: true } } } });
-  await a.send('9@s.whatsapp.net', 'x', { replyTo: { key, message: { extendedTextMessage: { text: 'jarvis ping', contextInfo: { expiration: 86_400 } } } } });
-  assert.deepEqual(makeSocket.sockets[0].sentOptions, [{ quoted: undefined, ephemeralExpiration: undefined }, { quoted: undefined, ephemeralExpiration: undefined }, { quoted: undefined, ephemeralExpiration: 86_400 }]);
+  const contextInfo = { expiration: 86_400 };
+  await a.send('9@s.whatsapp.net', 'x', { replyTo: { key, message: { extendedTextMessage: { text: 'jarvis ping', contextInfo } } } });
+  await a.send('G@g.us', 'x', { replyTo: { key, message: { imageMessage: { caption: 'jarvis ping', contextInfo } } } });
+  const wrapped = { key, message: { ephemeralMessage: { message: { extendedTextMessage: { text: 'jarvis ping', contextInfo } } } } };
+  await a.send('G@g.us', 'x', { replyTo: wrapped });
+  assert.deepEqual(makeSocket.sockets[0].sentOptions, [{ quoted: undefined, ephemeralExpiration: undefined }, { quoted: undefined, ephemeralExpiration: undefined }, { quoted: undefined, ephemeralExpiration: 86_400 }, { quoted: undefined, ephemeralExpiration: 86_400 }, { quoted: wrapped, ephemeralExpiration: 86_400 }]);
 });
 
 test('adapter: one person cannot use up the answers of everybody else', async () => {
@@ -512,6 +556,167 @@ test('adapter: a reply that meets a reconnect goes out on the new connection', a
   giveUp();
   await lost;
   assert.match(warns.at(-1), /a reply was not sent/);
+});
+
+test('adapter: a reply whose turn ends while the connection is down takes a new one on the next connection', async () => {
+  // Else all the replies that waited for the connection would leave at the same moment.
+  const makeSocket = fakeSocketFactory();
+  const { warns, log } = captureLog();
+  let turns = 0;
+  const held = [];
+  const release = () => { for (const go of held.splice(0)) go(); };
+  const a = createWhatsAppAdapter(opts({
+    makeSocket,
+    log,
+    rateLimiter: { nextWaitMs: () => { turns += 1; return 800; } },
+    sleep: (ms) => ([800, 60_000].includes(ms) ? new Promise((r) => { held.push(r); }) : Promise.resolve()),
+  }));
+  a.start({ onMessage: async () => {} });
+  const update = async (u) => { makeSocket.sockets.at(-1).ev.emit('connection.update', u); await settle(); };
+  const sent = () => makeSocket.sockets.map((s) => s.sent.length);
+  const sending = a.send('9@s.whatsapp.net', 'saved');
+  await settle();
+  await update({ connection: 'close', lastDisconnect: { error: { output: { statusCode: 428 } } } });
+  release();
+  await settle();
+  await update({ connection: 'open' });
+  assert.equal(turns, 2);
+  assert.deepEqual(sent(), [0, 0]);
+  release();
+  await sending;
+  assert.deepEqual(sent(), [0, 1]);
+
+  const lost = a.send('9@s.whatsapp.net', 'saved');
+  await settle();
+  await a.stop(); // during its turn
+  release();
+  await lost;
+  assert.deepEqual(sent(), [0, 1]);
+  assert.match(warns.at(-1), /a reply was not sent/);
+});
+
+test('adapter: two replies that are ready together leave one after the other', async () => {
+  const waits = [];
+  const a = createWhatsAppAdapter(opts({ rateLimiter: createRateLimiter({ now: () => 0 }), sleep: async (ms) => { waits.push(ms); } }));
+  a.start({ onMessage: async () => {} });
+  await Promise.all([a.send('1@s.whatsapp.net', 'x'), a.send('2@s.whatsapp.net', 'x')]);
+  assert.equal(waits.filter((ms) => ms === 800).length, 1);
+});
+
+test('adapter: a stop waits until every message that has arrived is answered, for a limited time', async () => {
+  const makeSocket = fakeSocketFactory();
+  let giveUp;
+  const answer = {}; // chat -> answers its message
+  const a = createWhatsAppAdapter(opts({ makeSocket, sleep: (ms) => (ms === 8000 ? new Promise((r) => { giveUp = r; }) : Promise.resolve()) }));
+  a.start({ onMessage: (m) => new Promise((done) => { answer[m.chatId] = () => done(a.send(m.chatId, 'saved')); }) });
+  const ask = async (chatId) => {
+    makeSocket.sockets.at(-1).ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: chatId, id: chatId }, message: { conversation: 'jarvis yes' } }] });
+    await settle();
+  };
+  const [s] = makeSocket.sockets;
+  await ask('1@s.whatsapp.net');
+  a.stop();
+  await ask('2@s.whatsapp.net'); // WhatsApp counts it as delivered, and does not send it again
+  answer['1@s.whatsapp.net']();
+  await settle();
+  assert.equal(s.ended, false);
+  answer['2@s.whatsapp.net']();
+  await settle();
+  assert.equal(s.ended, true);
+  assert.deepEqual(s.sent.map((m) => m.jid), ['1@s.whatsapp.net', '2@s.whatsapp.net']);
+
+  a.start();
+  await ask('3@s.whatsapp.net');
+  a.stop(); // this one is never answered
+  await settle();
+  assert.equal(makeSocket.sockets[1].ended, false);
+  giveUp();
+  await settle();
+  assert.equal(makeSocket.sockets[1].ended, true);
+});
+
+test('adapter: a stop saves the session while it waits, but not after an unlink', async () => {
+  const makeSocket = fakeSocketFactory();
+  let saved = 0;
+  const authState = { ...fakeAuthState(), saveCreds: () => { saved += 1; } };
+  const a = createWhatsAppAdapter(opts({ makeSocket, authState, sleep: (ms) => (ms === 8000 ? new Promise(() => {}) : Promise.resolve()) }));
+  a.start({ onMessage: () => new Promise(() => {}) });
+  const { ev } = makeSocket.sockets[0];
+  ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: '1@s.whatsapp.net' }, message: { conversation: 'jarvis yes' } }] });
+  a.stop();
+  ev.emit('creds.update', {});
+  assert.equal(saved, 1);
+  ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 401 } } } });
+  ev.emit('creds.update', {});
+  assert.equal(authState.cleared, 1);
+  assert.equal(saved, 1); // or the wiped session would be back
+});
+
+test('adapter: the session is saved when it changes, and a logout deletes it also when WhatsApp did not get it', async () => {
+  for (const fails of [false, true]) {
+    const makeSocket = fakeSocketFactory();
+    const warns = [];
+    const log = { debug() {}, info() {}, warn: (m, fields) => warns.push([m, fields]), error() {} };
+    let saved = 0;
+    const authState = { ...fakeAuthState(), saveCreds: () => { saved += 1; } };
+    const a = createWhatsAppAdapter(opts({ makeSocket, authState, log }));
+    a.start({ onMessage: async () => {} });
+    const [s] = makeSocket.sockets;
+    let unlinked = 0;
+    s.logout = async () => { unlinked += 1; if (fails) throw new Error('Connection Closed'); };
+    s.ev.emit('creds.update', {});
+    assert.equal(saved, 1);
+    await a.logout();
+    s.ev.emit('creds.update', {});
+    assert.deepEqual({ unlinked, cleared: authState.cleared, saved }, { unlinked: 1, cleared: 1, saved: 1 });
+    // The owner has to know, because every copy of the session works until the device is removed on the phone.
+    assert.deepEqual(warns, fails ? [['wa: WhatsApp did not get the logout - remove the bot from Linked devices on its phone', { error: 'Connection Closed' }]] : []);
+  }
+});
+
+test('adapter: a stop during the wait before a reconnect makes no new connection', async () => {
+  const makeSocket = fakeSocketFactory();
+  let endWait;
+  const a = createWhatsAppAdapter(opts({ makeSocket, sleep: () => new Promise((r) => { endWait = r; }) }));
+  a.start({ onMessage: async () => {} });
+  makeSocket.sockets[0].ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 428 } } } });
+  await a.stop();
+  endWait();
+  await settle();
+  assert.equal(makeSocket.sockets.length, 1);
+});
+
+test('adapter: the log names people and chats by their last three digits only', async () => {
+  const makeSocket = fakeSocketFactory();
+  const lines = [];
+  const note = (m, fields) => { lines.push(JSON.stringify([m, fields])); };
+  const a = createWhatsAppAdapter(opts({ makeSocket, now: () => 1_000_000, log: { debug: note, info: note, warn: note, error: note } }));
+  a.start({ onMessage: async () => {} });
+  const [s] = makeSocket.sockets;
+  const person = '40700000123@s.whatsapp.net';
+  s.ev.emit('messages.upsert', { type: 'notify', messages: Array.from({ length: 11 }, (_, n) => ({ key: { remoteJid: person, id: String(n) }, message: { conversation: 'jarvis ping' } })) });
+  await settle();
+  s.sendMessage = async () => { throw new Error('offline'); };
+  await a.send(person, 'x');
+  await a.stop();
+  await a.send(person, 'x');
+  assert.equal(lines.length, 3);
+  for (const [n, what] of ['too many messages', 'send failed', 'a reply was not sent'].entries()) {
+    assert.ok(lines[n].includes(what) && lines[n].includes('"...123@s.whatsapp.net"'), lines[n]);
+  }
+  assert.ok(!lines.join().includes('40700000123'));
+});
+
+test('adapter: a failure while a message is answered is logged with the place in the code', async () => {
+  const makeSocket = fakeSocketFactory();
+  const errors = [];
+  const log = { debug() {}, info() {}, warn() {}, error: (m, fields) => errors.push([m, fields]) };
+  const a = createWhatsAppAdapter(opts({ makeSocket, log }));
+  a.start({ onMessage: async () => { throw new TypeError('no key'); } });
+  makeSocket.sockets[0].ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: '9@s.whatsapp.net' }, message: { conversation: 'jarvis ping' } }] });
+  await settle();
+  assert.deepEqual(errors.map(([m, fields]) => [m, fields.error]), [['wa: failed to handle an inbound message', 'no key']]);
+  assert.match(errors[0][1].stack, /^TypeError: no key\n +at .*whatsapp-adapter\.test\.js/);
 });
 
 test('adapter: the members of a group are asked for once, until they change', async () => {

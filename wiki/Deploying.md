@@ -83,12 +83,12 @@ Run these on your computer, in the folder `Jarvis`. The ones marked with * ask f
 | `npm run server stop` *, `npm run server start` * | Stops the bot, and starts it again. A stopped bot is not updated. It starts by itself when the server or Docker restarts. |
 | `npm run server backup` * | Copies the data to `backups/` on your computer. The bot stops for a few seconds. |
 | `npm run server restore <file>` * | Replaces the data on the server with a backup. What it replaces is first copied to `/opt/jarvis/backups`. |
-| `npm run server install` * | Updates the scripts in `/opt/jarvis`. It keeps the settings and the data. |
+| `npm run server install` * | Updates the scripts in `/opt/jarvis`. It keeps the settings and the data, and starts the bot if it was stopped. |
 | `npm run server connect` | Opens a shell on the server, for commands that run there. `exit` closes it. |
 
 Make a backup now and then, and before you change something by hand. It holds the WhatsApp session, which links the bot to its account, so keep it private. The [daily copies](Running-Jarvis#daily-copies) that the bot makes of its database stay on the server and do not replace it.
 
-The bot updates itself, but Ubuntu and Docker are yours to update. Ubuntu installs its security updates by itself; for the rest, run `sudo apt update && sudo apt upgrade` on the server from time to time, and `sudo reboot` when the server says `System restart required` at login. The bot starts again by itself.
+The bot updates itself, but the scripts in `/opt/jarvis`, Ubuntu and Docker are yours to update. For the scripts, run `npm run server install` from time to time, because nothing tells you when they have changed. Ubuntu installs its security updates by itself; for the rest, run `sudo apt update && sudo apt upgrade` on the server from time to time, and `sudo reboot` when the server says `System restart required` at login. The bot starts again by itself.
 
 ### Get told when it is down
 
@@ -109,10 +109,11 @@ The server opens that address every five minutes while the bot is connected to W
 | `running 1a2b3c4, unhealthy` | Not connected. It waits for a QR code to be scanned, or WhatsApp or the internet is not reachable. Look at the log. |
 | `jarvis is stopped` | Somebody stopped it, or it lost its session. See [The container has stopped](Running-Jarvis#the-container-has-stopped). |
 | `updated and healthy` | A new version was installed and is connected. |
+| `updated; not checked` | A new version was installed, but the old one was not connected, so the server could not tell whether the new one works. The next line that starts with `running` says how the bot is. |
 | `the new image is ... going back` | A new version did not connect. The old one runs again, and that version is not tried twice. |
 | `the newer 1a2b3c4 did not work` | The same, at each later check, until there is a newer version. To try it once more, run `sudo rm /opt/jarvis/.rejected` on the server. |
 | `the data could not be copied` | The disk is probably full. The bot runs on the old version. Free some space, then remove `.rejected` as above. |
-| `could not look for a newer image` | GitHub gave no answer, for example because the server has no internet, or `JARVIS_IMAGE` names a version that does not exist. The state of the bot is in the same line. |
+| `could not look for a newer image` | GitHub gave no answer, for example because the server has no internet, or `JARVIS_IMAGE` names a version that has no image. The state of the bot is in the same line. |
 
 ## When something goes wrong
 
@@ -121,7 +122,7 @@ The server opens that address every five minutes while the bot is connected to W
 ### Go back to an earlier version
 
 1. Make a backup with `npm run server backup`.
-2. Find the full commit of the version you want in [the list of commits](https://github.com/andreistoicescu74015/Jarvis/commits/main). The copy button next to a commit gives it.
+2. Find the full commit of the version you want in [the list of commits](https://github.com/andreistoicescu74015/Jarvis/commits/main). Choose one with a green check mark, because a commit whose checks failed or were cut short has no image. The copy button next to a commit gives it.
 3. Run `npm run server set JARVIS_IMAGE` and enter `ghcr.io/andreistoicescu74015/jarvis:sha-<commit>`.
 4. Run `npm run server update`, which installs it.
 

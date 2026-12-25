@@ -7,15 +7,16 @@ pull request merges only when CI passes.
 
 | Folder | What it does |
 | --- | --- |
-| `src/core/` | What every message goes through: is it for the bot, who sent it, which command or question it is. |
+| `src/core/` | What every message goes through, in `dispatch.js`: is it for the bot, who sent it, which command or question it is. It also asks the language model about plain words. |
 | `src/commands/` | One file for each command. A command never imports another. |
-| `src/kb/` | The information: the fixed form (`syntax.js`, `when.js`), changes (`edit.js`), plain words (`draft.js`), and questions (`asked.js` reads one, `answer.js` answers it). |
+| `src/kb/` | The information: the fixed form (`syntax.js`, `when.js`), changes (`edit.js`), plain words (`draft.js`, which also tells the fixed form from a sentence), and questions (`asked.js` reads one, `answer.js` answers it). The texts are in `draft.js` (the questions about a change in plain words), `present.js` (previews and entries), `problems.js` (what is wrong with a change), `remarks.js` (what Jarvis does not do), `report.js` (what changed lately), `intro.js` and `words.js`. |
 | `src/store/` | The database and its daily copies. All SQL is here. |
 | `src/whatsapp/` | The connection to WhatsApp, and who is who on it. Nothing else imports Baileys. |
 | `src/ai/` | The calls to GitHub Copilot. |
 | `deploy/`, `scripts/` | What runs on a server, and `npm run server`. |
 
-`src/whatsapp-main.js` puts it together for WhatsApp, and `src/cli.js` for the terminal. A new command is a file in
+`src/whatsapp-main.js` puts it together for WhatsApp, and `src/cli.js`, with `src/cli/`, for the terminal. Docker runs
+`src/health-check.js` to see whether the bot is connected. A new command is a file in
 `src/commands/`, an import and an entry in `src/commands/index.js`, its name in `test/commands-index.test.js`, which
 says who may run it, and a row in `wiki/Commands.md`.
 
@@ -66,14 +67,22 @@ Run these before you push:
     npm ci
     npm test
     npm run test:coverage
+    npm run test:later
     npm run lint
 
 `npm test` runs the suite with `node:test` against an in-memory database, so it needs no
-WhatsApp account and no network. `npm run test:coverage` runs the same suite and fails when line
-coverage is below 85%. `npm run lint` runs Biome.
+WhatsApp account and no network. `npm run test:coverage` runs the same suite and fails when it covers less than 95%
+of the lines or of the branches (the ways a condition can go). `npm run test:later` runs the suite with the clock
+400 days ahead, and fails when a test is right only until a date it names: set the clock in that test with
+`t.mock.timers`. `npm run lint` runs Biome.
+
+CI also checks the shell scripts with `shellcheck -e SC1091 deploy/*.sh scripts/*.sh`. On Windows the tests of these
+scripts are skipped, so a change in them is tested only in CI.
 
 Two tests guard the texts. `test/pages.test.js` sends Jarvis the messages of the README and the wiki, and fails when an
-answer is not the one on the page: copy the new answer there. `test/languages.test.js` holds the same conversation in
+answer is not the one on the page: copy the new answer there. It also fails when a link to the wiki or to `SECURITY.md`
+leads nowhere, when a command or a setting has no row in its table, and when the code no longer has a line of the log or
+of `deploy/update.sh` that a page quotes: correct the page. `test/languages.test.js` holds the same conversation in
 English and in Romanian, and fails when a text has no translation.
 
 `npm run cli` talks to the bot in the terminal. It does not read `.env`; only Docker Compose does.
@@ -82,7 +91,7 @@ English and in Romanian, and fails when a text has no translation.
 
 Every pull request into `main` runs the tests on Node 24 and Node 26, the linters, a build of the Docker image,
 CodeQL, the `pr-title` check, and a review that fails when the pull request adds a dependency with a known
-vulnerability. A red check blocks the merge.
+vulnerability of moderate severity or higher. A red check blocks the merge.
 
 After a merge, the tests, the linters, the build and CodeQL run again on `main`, and the image is published to the
 GitHub container registry. Servers that follow `main` install it within minutes and restart the bot, also when

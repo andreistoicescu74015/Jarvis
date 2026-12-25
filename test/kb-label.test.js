@@ -13,6 +13,8 @@ test('labelFor: the subject, then what it is about, as the admin wrote them', ()
     ['resurse-umane', 'Resurse Umane', 'Resurse Umane'],
     ['room', undefined, 'Room'],
     ['atlas/plan/draft', undefined, 'Atlas: plan: draft'],
+    ['constructor', undefined, 'Constructor'], // a word that every object in JavaScript has
+    ['atlas/constructor', undefined, 'Atlas: constructor'],
   ];
   for (const [key, typed, label] of cases) assert.equal(labelFor(key, { typed }), label, key);
   assert.equal(labelFor('atlas/plan', { parent: 'The Atlas project' }), 'The Atlas project: plan');

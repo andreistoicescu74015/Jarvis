@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 
@@ -36,11 +36,13 @@ function setup(t, programs, bin = 'bin') {
   for (const [name, lines] of Object.entries(programs)) writeFileSync(join(cwd, bin, name), `#!/bin/sh\n${lines}\n`, { mode: 0o755 });
   const read = (file) => readFileSync(join(cwd, file), 'utf8').trim();
   const write = (file, text) => writeFileSync(join(cwd, file), `${text}\n`);
+  const has = (file) => existsSync(join(cwd, file));
+  const list = (folder) => readdirSync(join(cwd, folder));
   for (const file of ['image/main', 'image/current', 'bot']) write(file, '1111111');
   write('data/jarvis.db', 'old');
   write('.env', '');
   const env = { ...process.env, PATH: join(cwd, bin) + delimiter + process.env.PATH, WAIT_S: '0' };
-  return { read, write, run: (shell, ...args) => spawnSync(shell, args, { cwd, env, encoding: 'utf8' }) };
+  return { read, write, has, list, run: (shell, ...args) => spawnSync(shell, args, { cwd, env, encoding: 'utf8' }) };
 }
 
 test('restore.sh: brings the data back, and replaces nothing when the present data cannot be copied', onServer, (t) => {
@@ -56,6 +58,53 @@ test('restore.sh: brings the data back, and replaces nothing when the present da
   assert.equal(status, 1);
   assert.match(stderr, /nothing was replaced/);
   assert.equal(read('data/jarvis.db'), 'new');
+});
+
+// The wait for a new version ends at the first look at a healthy one, so a test with WAIT_S=1 does not sleep. With the 0
+// of setup() there is no look at all, and every update that is checked goes back.
+test('update.sh: installs a newer version that connects, and keeps the one before it and a copy of the data', onServer, (t) => {
+  const { read, write, has, list, run } = setup(t, { docker: DOCKER, flock: '' });
+  const update = () => run('env', 'WAIT_S=1', 'bash', 'update.sh');
+  write('image/main', '3333333');
+  const { status, stdout } = update();
+  assert.deepEqual([status, stdout], [0, 'updating from 1111111 (healthy) to 3333333\nupdated and healthy\n']);
+  assert.deepEqual([read('bot'), read('image/previous'), has('.rejected'), list('backups').length], ['3333333', '1111111', false, 1]);
+  assert.equal(update().stdout, 'running 3333333, healthy; no newer image\n');
+});
+
+test('update.sh: does not go back when the old version was not connected either', onServer, (t) => {
+  const { read, write, has, run } = setup(t, { docker: DOCKER, flock: '' });
+  for (const file of ['image/current', 'bot']) write(file, '2222222');
+  write('image/main', '3333333');
+  const { status, stdout } = run('env', 'WAIT_S=1', 'bash', 'update.sh');
+  assert.deepEqual([status, stdout.trim().split('\n').at(-1)], [0, 'updated; not checked, because the old container was unhealthy']);
+  assert.deepEqual([read('bot'), has('.rejected')], ['3333333', false]);
+});
+
+test('update.sh: installs nothing when the data cannot be copied, and does not try that version again', onServer, (t) => {
+  const { read, write, run } = setup(t, { docker: DOCKER, flock: '' });
+  const update = () => run('env', 'WAIT_S=1', 'bash', 'update.sh');
+  write('image/main', '3333333');
+  write('full', '');
+  const { status, stderr } = update();
+  assert.equal(status, 1);
+  assert.match(stderr, /^the data could not be copied, so 3333333 is not installed$/m);
+  assert.deepEqual([read('bot'), read('image/current')], ['1111111', '1111111']);
+  assert.equal(update().stdout, 'running 1111111, healthy; the newer 3333333 did not work\n');
+});
+
+test('update.sh: a backup leaves the bot as it was, and one that was stopped runs again only after a start', onServer, (t) => {
+  const { read, has, list, run } = setup(t, { docker: DOCKER, flock: '' });
+  assert.equal(run('bash', 'update.sh', 'backup', 'out').status, 0);
+  assert.deepEqual([read('bot'), list('out').length], ['1111111', 1]);
+
+  run('bash', 'update.sh', 'stop');
+  assert.equal(run('bash', 'update.sh', 'backup', 'out2').status, 0);
+  assert.deepEqual([has('bot'), list('out2').length], [false, 1]);
+  assert.equal(run('bash', 'update.sh').stdout, 'jarvis is stopped\n');
+  assert.equal(has('bot'), false);
+  assert.equal(run('bash', 'update.sh', 'start').status, 0);
+  assert.equal(read('bot'), '1111111');
 });
 
 test('update.sh: goes back from a version that does not connect, also on a full disk, and says so last', onServer, (t) => {

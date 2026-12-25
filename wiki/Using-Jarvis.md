@@ -7,7 +7,7 @@ Start the message with `jarvis`. Then ask as you would ask a person, in English 
 | About | In English | In Romanian |
 | --- | --- | --- |
 | one thing | `jarvis when is the physics exam?` | `jarvis când e examenul la fizică?` |
-| all about one name | `jarvis what do you know about Orion?` | `jarvis ce știi despre Orion?` |
+| what is saved about one name | `jarvis what do you know about Orion?` | `jarvis ce știi despre Orion?` |
 | a day | `jarvis what is on tomorrow?` | `jarvis ce avem mâine?` |
 | a week | `jarvis what is on 11-17 January?` | `jarvis ce avem 11-17 ianuarie?` |
 | deadlines | `jarvis what deadlines are there?` | `jarvis ce termene sunt?` |

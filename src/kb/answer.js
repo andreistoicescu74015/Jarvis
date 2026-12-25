@@ -1,4 +1,4 @@
-import { b, bullet, esc, i } from '../core/format.js';
+import { b, bullet, esc, i, page } from '../core/format.js';
 import { clausesOf, isEverything, isNamed, isNameless, isUsual, means, readQuestion, sameWord } from './asked.js';
 import { addDays, dayOf, weekDates, weekdayOf, weekOf } from './calendar.js';
 import { fold } from './fold.js';
@@ -15,6 +15,7 @@ import { isAboutAsking, isSmallTalk, isSure, languageOf, WORDS } from './words.j
 
 const SHOWN = 5; // entries in one answer; more than that no longer reads as an answer
 const SHOWN_OF_A_DAY = 10; // but a day or a week is asked about to see all of it
+const NAMED = 10; // names of those that are left out
 const ASKED = 1000; // characters of a question that are read
 const ASKED_AT_ONCE = 4; // questions in one message
 
@@ -104,7 +105,7 @@ const forGroups = (entries, groups) =>
     .filter((e) => !e.when || e.when.length);
 
 /** Whether every dated time of an entry is behind us. */
-function isPast(entry, { weeks, today }) {
+export function isPast(entry, { weeks, today }) {
   const spans = (entry.when ?? []).map((s) => span(s, weeks));
   return spans.length > 0 && spans.every((s) => s && s.to < today);
 }
@@ -345,7 +346,10 @@ export function answer(question, kb, { today, lang, isAside = false }) {
     for (const e of news) shown.add(e.lineage);
     const all = parts.reduce((n, p) => n + (p?.found?.length ?? 0), 0);
     const days = time?.from ? fewer(time, cal) : limit === SHOWN_OF_A_DAY ? day : undefined;
-    return [intro, ...news.map((e) => entryText(e, cal, labelOf, { alone: all === 1, sure, time, inWeek })), found.length > limit && i(WORDS[cal.lang].some(limit, found.length, days))];
+    // Without days to choose from, only a name leads to one of the others, and whoever asks may not know what they are called.
+    const others = new Set(found.filter((e) => !shown.has(e.lineage)).map((e) => esc(labelOf(e.key))));
+    const isMore = found.length > limit && (days !== undefined || others.size > 0); // an answer before this one can have had the rest
+    return [intro, ...news.map((e) => entryText(e, cal, labelOf, { alone: all === 1, sure, time, inWeek })), isMore && i(WORDS[cal.lang].some(limit, found.length, days, page([...others], { limit: NAMED })))];
   });
   return out.filter(Boolean).join('\n\n') || undefined;
 }
@@ -404,7 +408,7 @@ function find(asked, entries, { kb, cal, labelOf, isAside }) {
   const isOnlyTold = asked.time?.to < today && TOLD.test(asked.text) && TO_COME.test(asked.text);
   // "Vinerea" is every Friday, and "vinerea asta" only the next one.
   const isThis = /\b(?:lunea|martea|miercurea|joia|vinerea) (?:asta|aceasta|viitoare|urmatoare|care vine)\b/.test(asked.text);
-  const given = isOnlyTold ? undefined : asked.time?.week ? { ...asked.time, ...weekDates(asked.time.week, weeks), ...(asked.time.weekTo && { to: weekDates(asked.time.weekTo, weeks)?.to }) } : isThis ? { ...asked.time, weekday: undefined } : asked.time;
+  const given = isOnlyTold ? undefined : asked.time?.week ? { ...asked.time, ...weekDates(asked.time.week, weeks), ...(asked.time.weekTo && asked.time.week <= weeks.length && { to: weekDates(Math.min(asked.time.weekTo, weeks.length), weeks).to }) } : isThis && asked.time ? { ...asked.time, weekday: undefined } : asked.time;
   const time = given?.upTo && given.to > today ? { from: today, to: given.to } : given;
   // "In which week is the exam" is about the exam.
   const rest = asked.text.replace(/\b(?:week|sapt(?:amana)?|today|azi|astazi|stie cineva|stiu)\b/g, '');
@@ -508,7 +512,7 @@ function find(asked, entries, { kb, cal, labelOf, isAside }) {
     if (found.length && kinds.length) {
       // "the safety training": a word that is in the name of some of them. "the chemistry exam": in none.
       const closer = mentioning(found, others, labelOf).filter((e) => others.some((o) => wordsOf(`${e.key} ${labelOf(e.key)}`).some((t) => means(o, t) || sameWord(t, o))));
-      const unknown = asked.others.find((o) => o.named && !PRICE.test(o.word));
+      const unknown = asked.others.find((o) => o.named && !PRICE.test(o.word) && !/^grup/.test(o.word)); // "examenul grupei mele" names no subject
       const saying = missing ? mentioning(found, wordsOf(missing.typed), labelOf) : []; // "the budget meeting": the text of one has the word
       if (closer.length || saying.length) found = closer.length ? closer : saying;
       else if (missing) intro = `${w.nothing} ${w.about} ${kindText(missing, cal.lang)}. ${w.known} ${kindNames}:`;

@@ -52,6 +52,25 @@ test('socketLogger: a phone number in the text is shortened', () => {
   assert.deepEqual([...lines.warn, ...lines.error], ['wa: Invalid entry for ...333@s.whatsapp.net (pair not resolved)', 'wa: no session for ...333@s.whatsapp.net']);
 });
 
+test('socketLogger: the reason of Baileys is logged, without phone numbers and without the message it is about', () => {
+  const entries = [];
+  const note = (m, fields) => entries.push([m, fields]);
+  const wa = socketLogger({ debug: note, info: note, warn: note, error: note });
+  const err = new Error('no session for 40733333333@s.whatsapp.net\nsecond line');
+  wa.error({ err, key: { remoteJid: '40733333333@s.whatsapp.net' } }, 'failed to decrypt message');
+  wa.warn({ error: err, node: '<message from="40733333333@s.whatsapp.net"/>' }, 'failed to handle devices notification');
+  wa.fatal({ err: 'disk is full' }, 'failed to save tctoken index'); // some callers pass only the text
+  wa.error({ trace: 'TypeError: x is undefined\n    at onMessage (file.js:1:1)' }, 'unexpected error in handling message');
+  wa.error({ node: '<message/>' }, 'no reason');
+  assert.deepEqual(entries, [
+    ['wa: failed to decrypt message', { error: 'no session for ...333@s.whatsapp.net' }],
+    ['wa: failed to handle devices notification', { error: 'no session for ...333@s.whatsapp.net' }],
+    ['wa: failed to save tctoken index', { error: 'disk is full' }],
+    ['wa: unexpected error in handling message', { error: 'TypeError: x is undefined' }],
+    ['wa: no reason', undefined],
+  ]);
+});
+
 test('socketLogger: accepts pino object-or-message call shapes and never throws', () => {
   const { log, lines } = capture();
   const wa = socketLogger(log);

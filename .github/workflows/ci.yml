@@ -35,6 +35,8 @@ jobs:
       - run: npm ci
       - name: Test with coverage
         run: npm run test:coverage
+      - name: Test as if it were 400 days later
+        run: npm run test:later
 
   lint:
     runs-on: ubuntu-latest

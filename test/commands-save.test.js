@@ -151,6 +151,22 @@ test('save: several changes are numbered, and told as a list that is cut', async
   assert.match(await say('jarvis yes'), /^Saved 6 changes:\n(?:- added S\d: info\n){5}and 1 more\n/);
 });
 
+test('save: of more than ten changes, those that only remove an entry have one line each', async (t) => {
+  const names = Array.from({ length: 11 }, (_, n) => `s${n + 1}/lab`);
+  const { say } = await saved(t, [names.map((name, n) => `add ${name}\nwhen: every fri ${n + 8}:00\nwhere: Room ${n + 1}\ntext: Bring a pen.`).join('\n\n'), 'add parking\ntext: Closed at 22:00.']);
+  const preview = async (count, more = '') => (await say(`jarvis save\n${Array.from({ length: count }, (_, n) => `retire #${n + 1}`).join('\n\n')}${more}`)).split('\n\n')[0].split('\n');
+  const ten = await preview(10);
+  assert.equal(ten.length, 50);
+  assert.deepEqual(ten.slice(0, 5), ['1. Remove from the answers: S1: lab (#1)', '   When: every Friday, 08:00', '   Where: Room 1', '   Text: Bring a pen.', '   No answer shows it any more.']);
+  const eleven = await preview(11);
+  assert.deepEqual([eleven.length, eleven[0], eleven[10]], [11, '1. Remove from the answers: S1: lab (#1): every Friday, 08:00, Room 1', '11. Remove from the answers: S11: lab (#11): every Friday, 18:00, Room 11']);
+  // What is only cancelled or changed is still shown in full.
+  assert.deepEqual((await preview(10, '\n\ncancel #12')).slice(9), ['10. Remove from the answers: S10: lab (#10): every Friday, 17:00, Room 10', '11. Cancel: Parking (#12)', '   Text: Closed at 22:00.', '   It stays in the answers, marked as cancelled.']);
+  await say('jarvis ajutor');
+  assert.equal((await preview(11))[0], '1. Scoatere din răspunsuri: S1: lab (#1): în fiecare vineri, ora 08:00, Room 1');
+  assert.match(await say('jarvis da'), /^Am salvat 11 schimbări:\n/);
+});
+
 test('save: only in a private chat is its author told that nobody hears of it, and only when somebody may have to', async (t) => {
   const { say } = await saved(t, ['add atlas/meeting\nwhen: every fri 10:00\n\nadd parking\ntext: Closed at 22:00.']);
   const group = { level: 'group', chatId: 'g@g.us' };
@@ -174,10 +190,17 @@ test('save: a group that sends the suggested question gets the entry, whatever i
   const { say } = await saved(t, []);
   for (const name of ['Fizică/Examen parțial 2', 'Atlas/raport 1.2', 'R&D/Q1 2027 review', 'Școala nr. 5/ședință cu părinții', 'IT/training', 'birou-nou/intalnire']) {
     await say(`jarvis save\nadd ${name}\ntext: Bring a pen.`);
-    const [, question] = /ask me there: (jarvis [\p{Ll}\p{N} ]+)\./u.exec(await say('jarvis yes'));
+    const [, question] = /ask me there: (jarvis [\p{L}\p{N} ]+)\./u.exec(await say('jarvis yes'));
     const answer = await say(question, 'guest', { level: 'group', chatId: 'g@g.us' });
     assert.match(answer, /^[^\n]+: [^\n]+\nBring a pen\./, `${name}: ${question}`);
     assert.equal(answer.split('\n').filter((line) => line === 'Bring a pen.').length, 1, question);
+    await say('jarvis undo');
+  }
+  // A name that is also an everyday word is found only in capitals.
+  for (const [name, question, title] of [['IT', 'jarvis IT', 'IT'], ['Mai', 'jarvis MAI', 'Mai'], ['Și/plan', 'jarvis SI plan', 'ȘI: plan'], ['atlas/IT', 'jarvis atlas IT', 'Atlas: IT'], ['IT support', 'jarvis it support', 'IT support']]) {
+    await say(`jarvis save\nadd ${name}\ntext: Bring a pen.`);
+    assert.equal(/ask me there: (.+)\.\n/.exec(await say('jarvis yes'))?.[1], question);
+    assert.ok((await say(question, 'guest', { level: 'group', chatId: 'g@g.us' })).startsWith(`${title}\nBring a pen.\n`), question);
     await say('jarvis undo');
   }
 });
@@ -254,13 +277,84 @@ test('save: a day that has passed, and something due that is no deadline, are po
   assert.equal(await last('add atlas/plan\nwhen: 14.01 23:59'), 'Asta nu apare la termene. Dacă e un termen, adaugă kind: deadline.');
 });
 
+test('save: a last day that hides an entry before it takes place, or that has passed, is pointed out', async (t) => {
+  const { say, save } = await saved(t, ['add atlas/visit\nwhen: 20.01\nuntil: 22.01', 'add atlas/course\nwhen: every fri 10:00', 'add atlas/lift\ntext: Out of order.', 'add atlas/old\nwhen: 1.12']);
+  await say('jarvis weeks 05.10.2026 14 21.12-03.01'); // week 13 begins on 11 January, week 14 on the 18th
+  await say('jarvis yes');
+  const remarks = async (text) => (await say(`jarvis save\n${text}`)).split('\n\n')[0].split('\n').filter((l) => /no answer shows|has passed|niciun răspuns|a trecut/i.test(l) && !/\((?:past|a trecut)\)$/.test(l));
+  const early = (day) => [`No answer shows this after ${day} January 2027, although it takes place later. Save the last day to register as a deadline of its own.`];
+  const LATE = ['10 December 2026 has passed, so no answer shows this. If you mean another year, write it too.'];
+  const PAST = ['That day has passed. If you mean another year, write it too, such as 12.12.2027.'];
+  for (const [text, said] of [
+    ['add atlas/trip\nwhen: 30.01\nuntil: 10.01', early(10)],
+    ['add atlas/trip\nwhen: 18.01 - 05.02\nuntil: 22.01', early(22)], // cut off in the middle
+    ['add atlas/trip\nwhen: 12.01\nwhen: 14.01\nuntil: 12.01', early(12)],
+    ['add atlas/trip\nkind: deadline\nwhen: 14.01\nuntil: 12.01', ['No answer shows this after 12 January 2027, although it is due later.']],
+    ['add atlas/trip\nwhen: every fri\nwhen: 14.01\nuntil: 12.01', early(12)],
+    ['add atlas/trip\nwhen: week 14\nuntil: 17.01', early(17)],
+    ['update #1\nuntil: 19.01', early(19)],
+    ['update #1\nwhen: 28.01\nuntil: 25.01', early(25)],
+    ['add atlas/trip\nwhen: 30.01\nuntil: 10.12', LATE],
+    ['add atlas/trip\nwhen: every fri\nuntil: 10.12', LATE],
+    ['add atlas/trip\nwhen: tbd\nuntil: 10.12', LATE],
+    ['add atlas/trip\ntext: x\nuntil: 10.12', LATE],
+    ['update #1\nuntil: 10.12', LATE],
+    ['update #3\nuntil: 10.12', LATE],
+    ['add atlas/trip\nwhen: 12.12\nuntil: 10.12', PAST], // one remark is enough
+    // The usual last day.
+    ['add atlas/trip\nwhen: every fri\nuntil: 22.01', []],
+    ['add atlas/trip\nwhen: 14.01\nuntil: 14.01', []],
+    ['add atlas/trip\nwhen: 14.01\nuntil: 15.01', []],
+    ['add atlas/trip\nkind: deadline\nwhen: 14.01\nuntil: 14.01', []],
+    ['add atlas/trip\nwhen: 18.01 - 22.01\nuntil: 22.01', []],
+    ['add atlas/trip\nwhen: tbd\nuntil: 10.01', []],
+    ['add atlas/trip\nwhen: week 14\nuntil: 22.01', []], // the Friday of that week
+    ['add atlas/trip\nwhen: week 30\nuntil: 10.01', []],
+    ['add atlas/trip\ntext: x\nuntil: 22.12', []], // today
+    ['update #1\nuntil: -', []],
+    ['update #1\nwhen: 28.01', []], // the old last day goes away
+    ['update #2\nuntil: 22.01', []],
+    ['update #4\nuntil: 10.12', []],
+  ]) assert.deepEqual(await remarks(text), said, text);
+  // It is said once, and not at every later change of the entry.
+  await save('update #1\nuntil: 19.01');
+  for (const text of ['update #1\ntext: Bring food.', 'move #1\nwhere: Room 2']) assert.deepEqual(await remarks(text), [], text);
+  await say('jarvis ajutor');
+  assert.deepEqual(await remarks('update #1\nuntil: 10.01'), ['După 10 ianuarie 2027 nu mai apare în niciun răspuns, deși are loc mai târziu. Ultima zi de înscriere se salvează separat, ca termen.']);
+  assert.deepEqual(await remarks('add atlas/trip\nkind: deadline\nwhen: 14.01\nuntil: 12.01'), ['După 12 ianuarie 2027 nu mai apare în niciun răspuns, deși termenul e mai târziu.']);
+  for (const text of ['update #1\nuntil: 10.12', 'add atlas/trip\ntext: x\nuntil: 10.12']) assert.deepEqual(await remarks(text), ['10 decembrie 2026 a trecut, așa că nu apare în niciun răspuns. Dacă te gândești la alt an, scrie-l și pe el.'], text);
+  assert.deepEqual(await remarks('update #2\nuntil: 22.01'), []);
+  // What is cancelled does not take place later, unless a new time puts it back.
+  await save('cancel #1');
+  assert.deepEqual(await remarks('update #1\nuntil: 10.01'), []);
+  assert.deepEqual(await remarks('update #1\nwhen: 28.01\nuntil: 10.01'), ['După 10 ianuarie 2027 nu mai apare în niciun răspuns, deși are loc mai târziu. Ultima zi de înscriere se salvează separat, ca termen.']);
+  await say('jarvis help');
+  assert.deepEqual((await say('jarvis save\nupdate #1\nuntil: 10.01')).split('\n\n')[0].split('\n').slice(1), ['Shown until: 10 January 2027 (was: 19 January 2027)', 'It stays marked as cancelled.']);
+  for (const [text, said] of [['update #1\nwhen: 28.01\nuntil: 10.01', early(10)], ['update #1\nuntil: 10.12', LATE]]) assert.deepEqual(await remarks(text), said, text);
+});
+
 test('save: a new note says that it takes the place of the old one', async (t) => {
-  const { say } = await saved(t, ['add atlas/meeting\nwhen: every fri 10:00\nnote: not on 8 January', 'add atlas/visit\nwhen: 14.01']);
+  const { say, save } = await saved(t, ['add atlas/meeting\nwhen: every fri 10:00\nnote: not on 8 January', 'add atlas/visit\nwhen: 14.01']);
   const last = async (text) => (await say(`jarvis save\n${text}`)).split('\n\n')[0].split('\n').at(-1);
   assert.equal(await last('update #1\nnote: not on 15 January'), 'The old note goes away. To keep it, write both in one.');
   for (const text of ['update #1\nnote: -', 'update #2\nnote: Bring a pen.', 'move #1\nwhere: Room 2']) assert.doesNotMatch(await last(text), /old note/, text);
+  // One that has the old one in it keeps it, on a line of its own or on the same one.
+  await save('update #1\nnote: Not on 8 January.');
+  for (const text of ['update #1\nnote: Not on 8 January.\n Not on 15 January.', 'update #1\nnote: not on 8 January, not on 15 January']) assert.match(await last(text), /not on 15 January\.? \(was: Not on 8 January\.\)$/i, text);
+  assert.equal(await last('update #1\nnote: not on 15 January'), 'The old note goes away. To keep it, write both in one.');
+  // The 8 January at the end of "18 January" is not the old day.
+  await save('update #1\nnote: 8 January: starts at 12:00.');
+  assert.equal(await last('update #1\nnote: 18 January: starts at 12:00.'), 'The old note goes away. To keep it, write both in one.');
   await say('jarvis ajutor');
   assert.equal(await last('update #1\nnote: nu pe 15 ianuarie'), 'Nota veche dispare. Ca să o păstrezi, scrie-le pe amândouă într-una singură.');
+});
+
+test('plain words: a second day off stands beside the first one, so no note is said to go away', async (t) => {
+  const { ask } = fakeModel(...['not on 22 January', 'nu pe 22 ianuarie'].map((note) => ({ changes: [{ ...NOTHING, verb: 'update', target: '#1', note }], questions: [] })));
+  const { say } = await saved(t, ['add atlas/meeting\nwhen: every fri 10:00\nnote: Not on 15 January.'], { ask });
+  assert.equal(await say('jarvis save The Atlas meeting is not held on 22 January either.'), `Change: Atlas: meeting (#1)\nNote: Not on 15 January.\n   not on 22 January (was: Not on 15 January.)\n\n${NOT_YET_PLAIN}`);
+  await say('jarvis no');
+  assert.match(await say('jarvis save Ședința Atlas nu se ține nici pe 22 ianuarie.'), /\nNotă: Not on 15 January\.\n {3}nu pe 22 ianuarie \(înainte: Not on 15 January\.\)\n\nÎncă nu am salvat nimic\. /);
 });
 
 test('save: cancelling and removing show what goes, and what happens to it', async (t) => {
@@ -398,7 +492,7 @@ test('save: problems name the line, and no drops the proposal', async () => {
   const { store, say } = setup();
   assert.match(await say('jarvis save\nadd atlas/invoice\nloc: x\ntext: y'), /^Nothing was saved:\n- loc: x: there is no field loc\. A place goes in where: x\.$/);
   assert.match(await say('jarvis save\nadd atlas/invoice\ntext: y\n\nBring a pen.'), /\n- Bring a pen\.: after an empty line a new change begins\. If this line belongs to the text higher up, remove the empty line\. If not, begin it with [^.]+\.$/);
-  assert.equal(await say('jarvis yes'), 'You have nothing to confirm here. A change waits for 15 minutes, only in the chat where you sent it, and only until you send another one.');
+  assert.equal(await say('jarvis yes'), 'You have nothing to confirm here. A change waits for 15 minutes, only in the chat where you sent it, and only until you send another one or I restart.');
   await say('jarvis save\nadd atlas/invoice\ntext: y');
   assert.equal(await say('jarvis no'), 'Dropped. Nothing was saved.'); // whoever typed the lines has them
   assert.match(await say('jarvis no'), /You have nothing to confirm/);
@@ -707,7 +801,8 @@ test('plain words: what Jarvis is not sure about comes first, and the last line 
   store.close();
 });
 
-test('plain words: an entry with the same name is pointed out once, by the question', async () => {
+test('plain words: an entry with the same name is pointed out once, by the question', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-22T12:00') });
   const { ask } = fakeModel({ changes: [{ ...NOTHING, verb: 'add', target: 'atlas/meeting', when: [{ type: 'at', date: '2027-01-15', date_to: null, week_from: null, week_to: null, weekday: null, start: null, end: null, groups: [] }] }], questions: [] });
   const { store, say } = setup({ ask });
   const statement = 'jarvis save\nadd atlas/meeting\nwhen: 15.01.2027';

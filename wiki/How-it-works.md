@@ -25,7 +25,7 @@ An entry is one thing to know, such as a meeting, a deadline or a link. Jarvis c
 
 The usual words of a school and an office mean the same in both languages: "ședință" finds a meeting, and "physics" finds `Fizică`. In a name or a usual word of six letters or more, one letter may be missing, typed twice or out of order, but not the first, and a missing last letter is not always noticed: "meting" is read as "meeting". A place has to be written without a mistake.
 
-A message can hold several questions, and Jarvis answers the first four. When a sentence ends in a question mark, Jarvis takes the question from there. From what is told around it, it uses only the number of a group and what the question leaves open, such as which workshop in "The Orion workshop was moved. When is it?"
+A message can hold several questions when each names what it is about, and Jarvis answers the first four. A question that names nothing, such as "what is on tomorrow?" or "what deadlines are there?", is read together with the one next to it, so send it in a message of its own. When a sentence ends in a question mark, Jarvis takes the question from there. From what is told around it, it uses only the number of a group and what the question leaves open, such as which workshop in "The Orion workshop was moved. When is it?"
 
 The answer shows the entries that fit, with their text as it was written and the day of their last change. [Using Jarvis](Using-Jarvis#read-the-answer) says how many it shows at once, when it cuts a long text, and what it shows when nothing is saved about the thing you asked about. To "what is new?" it lists the entries that were saved last and are not over, each on one line. When the last change replaced the time, the place or "not confirmed", the line also has what was there before, but not after a correction or an `undo`.
 
@@ -48,7 +48,7 @@ Each change makes a new version of an entry, and the earlier ones stay in its hi
 The data is in two files on the machine that Jarvis runs on:
 
 - The first has the information, the roles, and the WhatsApp ids and phone numbers of the people who have written to Jarvis. The [daily copies](Running-Jarvis#daily-copies) next to it have the same.
-- The second has the link to WhatsApp, with the ids and phone numbers of people in the chats and groups of the account.
+- The second has the link to WhatsApp, with the ids and phone numbers of people in the chats, groups and contacts of the account.
 
 A [backup](Running-Jarvis#backup-and-restore) has both files and the daily copies. A server makes one before each update.
 

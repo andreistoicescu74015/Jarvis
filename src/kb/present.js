@@ -2,6 +2,7 @@ import { b, bullet, code, esc, i, mono, page } from '../core/format.js';
 import { nextWeekly } from './answer.js';
 import { addDays, dayOf, weekDates, weekdayOf } from './calendar.js';
 import { kindOf } from './edit.js';
+import { fold } from './fold.js';
 import { labelFor } from './label.js';
 import { formatDate, formatSlot } from './when.js';
 import { sayIn, WORDS } from './words.js';
@@ -16,6 +17,7 @@ import { sayIn, WORDS } from './words.js';
 const EXCERPT = 300; // characters of one value in a text that has many
 const SHORT = 80; // characters of a text that only says which entry it is
 const NAMED = 5; // changes named after a save or an undo
+const LONG = 10; // changes that a preview shows in full
 
 /** Text for a monospace block, where only the backtick is markup. What else `esc` adds would end up in the copy. */
 export const copyable = (text) => esc(text).replace(/([*_~])\u200b/g, '$1');
@@ -201,7 +203,7 @@ function goingText({ verb, before }, cal) {
 }
 
 /** What a preview adds under a time that its author may not have meant so. @returns {string[]} */
-function timeRemarks({ verb, key, before, after, near, label }, cal, labelOf) {
+function timeRemarks({ verb, key, before, after, status, near, label }, cal, labelOf) {
   const say = sayIn(cal.lang);
   const out = [];
   const isSame = JSON.stringify(before?.when) === JSON.stringify(after.when);
@@ -211,6 +213,21 @@ function timeRemarks({ verb, key, before, after, near, label }, cal, labelOf) {
       `${esc(label)} is not under ${b(esc(labelOf(near)))}, which is there already. To put it there, begin with ${code(inside)}.`,
       `${esc(label)} nu e la ${b(esc(labelOf(near)))}, care există deja. Ca să fie acolo, începe cu ${code(inside)}.`,
     ));
+  }
+  const hasPassed = cal.now && after.when?.every((s) => s.type === 'at' && (s.dateTo ?? s.date) < cal.now);
+  // No answer shows an entry after the day in `until`, and some write the last day to register there.
+  if (after.until && !(isSame && before?.until === after.until)) {
+    const last = dayText(after.until, cal);
+    const lastOf = (s) => s.dateTo ?? s.date ?? weekDates(s.weekTo, cal.weeks)?.from; // "week 14, until Friday" is the whole week
+    if (after.until < cal.now) {
+      if (!hasPassed) out.push(say(`${last} has passed, so no answer shows this. If you mean another year, write it too.`, `${last} a trecut, așa că nu apare în niciun răspuns. Dacă te gândești la alt an, scrie-l și pe el.`));
+    } else if (status !== 'cancelled' && after.when?.some((s) => lastOf(s) > after.until)) {
+      if (after.kind === 'deadline') out.push(say(`No answer shows this after ${last}, although it is due later.`, `După ${last} nu mai apare în niciun răspuns, deși termenul e mai târziu.`));
+      else out.push(say(
+        `No answer shows this after ${last}, although it takes place later. Save the last day to register as a deadline of its own.`,
+        `După ${last} nu mai apare în niciun răspuns, deși are loc mai târziu. Ultima zi de înscriere se salvează separat, ca termen.`,
+      ));
+    }
   }
   if (!after.when || isSame) return out;
   const [first] = after.when;
@@ -230,7 +247,7 @@ function timeRemarks({ verb, key, before, after, near, label }, cal, labelOf) {
       `${who} ${groups.join(', ')} ${groups.length > 1 ? 'rămân' : 'rămâne'} fără oră. Ca să o păstrezi pe cea veche, scrie-o și pe ea: ${lines}.`,
     ));
   }
-  if (cal.now && after.when.every((s) => s.type === 'at' && (s.dateTo ?? s.date) < cal.now)) {
+  if (hasPassed) {
     const [year, month, day] = first.date.split('-');
     out.push(say(`That day has passed. If you mean another year, write it too, such as ${code(`${day}.${month}.${Number(year) + 1}`)}.`, `Ziua aceea a trecut. Dacă te gândești la alt an, scrie-l și pe el, de exemplu ${code(`${day}.${month}.${Number(year) + 1}`)}.`));
   }
@@ -240,7 +257,8 @@ function timeRemarks({ verb, key, before, after, near, label }, cal, labelOf) {
 }
 
 /**
- * One step, with a field on each line. For its author it is a plan, in full, because that is what is confirmed. With
+ * One step, with a field on each line. For its author it is a plan, in full, because that is what is confirmed. When the
+ * plan is long (`cal.isLong`), what it takes out of the answers has one line, so that it can be read to the end. With
  * `cal.done` it is told to somebody else afterwards: long values are cut, and what is gone is shown the way it was.
  */
 function stepText(step, cal, labelOf) {
@@ -260,6 +278,7 @@ function stepText(step, cal, labelOf) {
   const { verb, before, after, status } = step;
   const number = (before ?? after).lineage;
   const out = [`${say(...CHANGES[verb].title)}: ${b(esc(step.label ?? labelOf(step.key)))}${number ? ` (#${number})` : ''}`];
+  if (cal.isLong && verb === 'retire') return `${out[0]}: ${gistText(before, cal)}`;
   // What is new, goes or comes back is shown whole, and of any other change only what is different.
   const isWhole = ['add', 'cancel', 'retire'].includes(verb) || (verb === 'undo' && status !== before.status);
   for (const f of Object.keys(FIELD_NAMES)) {
@@ -286,7 +305,10 @@ function stepText(step, cal, labelOf) {
     const state = STATUS[`${before.status} ${status}`];
     if (state) remark(...state);
     else if (out.length === 1) remark('nothing changes', 'nu se schimbă nimic');
-    if (!cal.done && before.note && after.note && before.note !== after.note) remark('the old note goes away. To keep it, write both in one', 'nota veche dispare. Ca să o păstrezi, scrie-le pe amândouă într-una singură');
+    // A second day off comes with the first one beside it.
+    const words = (text) => ` ${fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `; // "8 January" is not in "18 January"
+    const isGone = before.note && after.note && !words(after.note).includes(words(before.note));
+    if (!cal.done && isGone) remark('the old note goes away. To keep it, write both in one', 'nota veche dispare. Ca să o păstrezi, scrie-le pe amândouă într-una singură');
   }
   if (!cal.done && ['add', 'update', 'move', 'fix'].includes(verb)) out.push(...timeRemarks(step, cal, labelOf));
   return out.join('\n');
@@ -331,7 +353,7 @@ export function waitingText({ steps, isDrafted }, { labelOf, lang }) {
 export function previewText({ steps, replaces, doubts }, cal, labelOf) {
   const say = sayIn(cal.lang);
   const [yes, no] = [say('jarvis yes', 'jarvis da'), say('jarvis no', 'jarvis nu')].map(code);
-  const texts = steps.map((s) => stepText(doubts && s.similar ? { ...s, similar: [] } : s, { ...withYears(cal), isDrafted: !!doubts }, labelOf));
+  const texts = steps.map((s) => stepText(doubts && s.similar ? { ...s, similar: [] } : s, { ...withYears(cal), isDrafted: !!doubts, isLong: steps.length > LONG }, labelOf));
   const last = doubts?.length
     ? say(
       `Nothing is saved yet. If this is right, send ${yes} within 15 minutes. If not, say what is wrong after ${no}, such as ${code('jarvis no, the workshop')}.`,

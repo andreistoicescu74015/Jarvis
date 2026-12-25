@@ -1,4 +1,5 @@
 import { b, code, esc, i, page } from '../core/format.js';
+import { addDays } from './calendar.js';
 import { fold, toKey } from './fold.js';
 import { dayText, fieldText } from './present.js';
 import { fieldIn, fieldMeant, linesOf, parseStatements, partsOf, splitStatements, VERBS } from './syntax.js';
@@ -89,6 +90,15 @@ const goneText = (lineage, say) => say(
   `#${lineage} was taken out of the answers, so it cannot be changed. ${c(`jarvis list #${lineage}`)} shows what it had. To save it again, begin with ${c('add')}.`,
   `#${lineage} a fost scos din răspunsuri, așa că nu mai poate fi schimbat. ${c(`jarvis list #${lineage}`)} arată ce avea. Ca să îl salvezi din nou, începe cu ${c('add')}.`,
 );
+
+/** Several days whose end needs its year, with that year: "5 oct - 10 jul" is longer than the time in which a day is looked for. */
+function withEndYear(value, today) {
+  const years = [0, 1, 2].map((n) => Number(today.slice(0, 4)) + n);
+  return years.flatMap((year) => [`${value} ${year}`, `${value}.${year}`]).find((text) => {
+    const { slot } = parseSlot(text, { today });
+    return slot?.dateTo && slot.date >= addDays(today, -90); // or it would be the year that has passed
+  });
+}
 
 /** Said when several days stand on one line. */
 function severalText(p, { say, today, line }) {
@@ -313,7 +323,9 @@ const PROBLEMS = {
       `după zi citesc doar orele, de exemplu ${c('14:00')} sau ${c('14:00-16:00')}, și grupele în paranteză, de exemplu ${c('(101)')}. Locul se scrie în ${c('where')}, iar restul în ${c('note')}.`,
     );
   },
-  'reversed-range': (p, { say }) => {
+  'reversed-range': (p, { say, today, line }) => {
+    const long = withEndYear(p.value, today);
+    if (long) return say(`the end has to come after the start. If it does, write its year too: ${line('when', long)}.`, `sfârșitul trebuie să fie după început. Dacă așa e, scrie și anul lui: ${line('when', long)}.`);
     const late = /\d:\d/.test(p.value) ? say(' If it ends after midnight, write only the start.', ' Dacă se termină după miezul nopții, scrie doar începutul.') : '';
     return `${say('the end has to come after the start.', 'sfârșitul trebuie să fie după început.')}${late}`;
   },
@@ -352,8 +364,8 @@ const PROBLEMS = {
   empty: (_, { say }) => say(`there is no change in that message. ${c('jarvis help save')} shows how to write one.`, `nu e nicio schimbare în mesajul acela. ${c('jarvis ajutor save')} arată cum se scrie una.`),
   expired: (_, { say }) => say('the 15 minutes have passed, so nothing was saved. Send the change again.', 'au trecut cele 15 minute, așa că nu am salvat nimic. Trimite schimbarea din nou.'),
   'nothing-pending': (_, { say }) => say(
-    'you have nothing to confirm here. A change waits for 15 minutes, only in the chat where you sent it, and only until you send another one.',
-    'nu ai nimic de confirmat aici. O schimbare așteaptă 15 minute, doar în chatul în care ai trimis-o și doar până trimiți alta.',
+    'you have nothing to confirm here. A change waits for 15 minutes, only in the chat where you sent it, and only until you send another one or I restart.',
+    'nu ai nimic de confirmat aici. O schimbare așteaptă 15 minute, doar în chatul în care ai trimis-o și doar până trimiți alta sau până repornesc.',
   ),
   'changed-meanwhile': (_, { say }) => say(
     'nothing was saved, because the same thing was changed meanwhile. Send your change again to see what it does now.',

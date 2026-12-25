@@ -1,10 +1,10 @@
-import makeWASocket, { Browsers, isJidGroup, isLidUser, jidNormalizedUser } from 'baileys';
+import makeWASocket, { Browsers, isJidGroup, isLidUser, jidNormalizedUser, normalizeMessageContent } from 'baileys';
 import qrcode from 'qrcode-terminal';
 import { nullLogger } from '../core/log.js';
 import { parse } from '../core/parse.js';
 import { masked } from '../core/people.js';
 import { socketLogger } from './socket-logger.js';
-import { toInbound } from './normalize.js';
+import { contextInfoOf, toInbound } from './normalize.js';
 import { mentionToName } from './trigger.js';
 import { toContent } from './render.js';
 import { createBudget, createRateLimiter, typingDelayMs } from './pacing.js';
@@ -13,6 +13,7 @@ import { disconnectAction, stopReason, backoffMs } from './connection.js';
 const STABLE_MS = 60_000; // a connection that lasted this long was a good one, and the next failure starts from zero
 const GROUP_TTL_MS = 10 * 60_000; // how long the member list of a group is reused
 const REPLY_WAIT_MS = 60_000; // how long a reply waits for the connection to come back
+const STOP_WAIT_MS = 8000; // how long a stop waits for the answers under way. Docker kills after 10 seconds
 const PER_SENDER = 10; // messages a minute that are answered, for one person and for one chat
 const PER_CHAT = 30;
 
@@ -84,10 +85,25 @@ export function createWhatsAppAdapter({
   /** Run the messages of one person in one chat in order, so that `yes` comes after the preview it answers. */
   function inOrder(key, job) {
     const end = (queues.get(key) ?? Promise.resolve()).then(job).catch((err) => {
-      log.error('wa: failed to handle an inbound message', { error: err?.message ?? String(err) });
+      log.error('wa: failed to handle an inbound message', { error: err?.message ?? String(err), stack: err?.stack });
     });
     queues.set(key, end);
     end.then(() => queues.get(key) === end && queues.delete(key));
+  }
+
+  /** Until every message that has arrived is answered, or nothing can be sent any more. */
+  async function answered() {
+    while (queues.size && !stopped) await Promise.all(queues.values());
+  }
+
+  /** What is kept about a message must not stand in the way of its answer: the disk may be full. */
+  function keep(write, otherwise) {
+    try {
+      return write();
+    } catch (err) {
+      log.error('wa: what is kept about a message could not be saved', { error: err?.message ?? String(err) });
+      return otherwise;
+    }
   }
 
   /** Mark a message as read shortly before the reply, as a person does. A failure does not matter. */
@@ -150,7 +166,8 @@ export function createWhatsAppAdapter({
       },
     });
     sock = s;
-    s.ev.on('creds.update', authState.saveCreds);
+    // After a logout nothing may write the session back.
+    s.ev.on('creds.update', () => { if (!stopped) authState.saveCreds(); });
     // Bound to this socket, so that a late close of one that was already replaced is ignored.
     s.ev.on('connection.update', (u) => onConnectionUpdate(u, s));
     s.ev.on('messages.upsert', onUpsert);
@@ -221,7 +238,7 @@ export function createWhatsAppAdapter({
   async function completeSender({ key }, sender) {
     if (!isLidUser(sender) || key.participantAlt || key.remoteJidAlt) return;
     const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(sender).catch(() => null);
-    if (pn) learn({ participant: sender, participantAlt: pn });
+    if (pn) keep(() => learn({ participant: sender, participantAlt: pn }));
   }
 
   function onUpsert({ type, messages } = {}) {
@@ -232,14 +249,14 @@ export function createWhatsAppAdapter({
       if (wa?.key?.fromMe || !isRecent(wa, type)) continue;
       const inbound = toInbound(wa);
       const text = inbound && mentionToName(inbound.text, selfIds);
-      if (!text || !parse(text) || !handled.first(wa.key.id)) continue;
+      if (!text || !parse(text) || !keep(() => handled.first(wa.key.id), true)) continue;
       // Too much is not answered, not even with a refusal: one person could keep the bot busy for everybody,
       // and WhatsApp bans accounts that send a lot.
       if (!senders.allow(inbound.sender) || !chats.allow(inbound.chatId)) {
         log.warn('wa: too many messages, one is not answered', { from: masked(inbound.sender) });
         continue;
       }
-      learn(wa.key);
+      keep(() => learn(wa.key));
       inOrder(`${inbound.chatId} ${inbound.sender}`, async () => {
         await completeSender(wa, inbound.sender);
         await markRead(wa.key);
@@ -254,6 +271,15 @@ export function createWhatsAppAdapter({
     return down || stopped ? undefined : sock;
   }
 
+  /** Show in a chat that the bot is typing, or no longer. A failure does not matter. */
+  async function showTyping(s, state, chatId) {
+    try {
+      await s?.sendPresenceUpdate(state, chatId);
+    } catch (err) {
+      log.debug('wa: presence update failed', { error: err?.message ?? String(err) });
+    }
+  }
+
   return {
     start(handlers) {
       onMessage = handlers?.onMessage ?? onMessage;
@@ -264,24 +290,27 @@ export function createWhatsAppAdapter({
     async send(chatId, message, { replyTo } = {}) {
       try {
         const content = toContent(message);
-        await (await openSocket())?.sendPresenceUpdate('composing', chatId);
+        await showTyping(await openSocket(), 'composing', chatId);
         // First as long as it takes to type, then the turn among all that is sent.
         await sleep(typingDelayMs((content.text ?? '').length) + Math.floor(random() * 400));
-        await sleep(rateLimiter.nextWaitMs());
-        const s = await openSocket();
-        if (!s) {
-          log.warn('wa: a reply was not sent, because there is no connection', { to: masked(chatId) });
-          return;
-        }
+        do {
+          if (!(await openSocket())) {
+            log.warn('wa: a reply was not sent, because there is no connection', { to: masked(chatId) });
+            return;
+          }
+          // Only with a connection, or all that waited for one would leave at the same moment.
+          await sleep(rateLimiter.nextWaitMs());
+        } while (down || stopped);
+        const s = sock;
         // In a group the reply quotes its question. Only text: a quote carries the whole message, and a photo
         // that can be seen once would go out again with it.
-        const question = replyTo?.message;
+        const question = normalizeMessageContent(replyTo?.message);
         const isText = question?.conversation || question?.extendedTextMessage;
         const quoted = replyTo?.key && isText && isJidGroup(chatId) ? replyTo : undefined;
         // In a chat with disappearing messages the reply disappears too.
-        const ephemeralExpiration = question?.extendedTextMessage?.contextInfo?.expiration || undefined;
+        const ephemeralExpiration = (question && contextInfoOf(question)?.expiration) || undefined;
         await s.sendMessage(chatId, content, { quoted, ephemeralExpiration });
-        await s.sendPresenceUpdate('paused', chatId);
+        await showTyping(s, 'paused', chatId);
       } catch (err) {
         log.error('wa: send failed', { to: masked(chatId), error: err?.message ?? String(err) });
       }
@@ -291,13 +320,16 @@ export function createWhatsAppAdapter({
       stopped = true;
       try {
         await sock?.logout?.(); // ask WhatsApp to unlink this device
-      } catch {
-        // the credentials are wiped either way
+      } catch (err) {
+        // The credentials here are wiped either way, but a copy of them works until the device is removed.
+        log.warn('wa: WhatsApp did not get the logout - remove the bot from Linked devices on its phone', { error: err?.message ?? String(err) });
       }
       authState.clear();
     },
 
     async stop() {
+      // WhatsApp does not send again what has arrived, and after a `yes` without an answer nobody knows what was saved.
+      if (queues.size) await Promise.race([answered(), sleep(STOP_WAIT_MS)]);
       stopped = true;
       for (const go of waiting.splice(0)) go();
       onConnectionState(false);

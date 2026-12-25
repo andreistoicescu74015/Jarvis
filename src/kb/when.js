@@ -212,7 +212,19 @@ function readTime(text, today) {
 
 // What people can get wrong in a time, with the way it is written.
 const HOUR_OF_12 = /\b(\d{1,2})(?:[:.](\d{2}))? ?([ap])\.?m\b\.?/gi; // "8am", "2:30 pm"
+/** "2-4pm", "de la 2 la 4 pm". It does not begin inside a date, and "20.01 la 2pm" and "joi 7 la 2pm" are a day with one hour. */
+const RANGE_OF_12 = /(?<![\d.:-])(?!\d{1,2}\.(?:0[1-9]|1[0-2])\b)\b(1[0-2]|0?[1-9])(?:[:.](\d{2}))?(?: ?- ?| to |(?<=\bde la \d{1,2}(?:[:.]\d{2})?) la | p[aâ]n[aă] la )(1[0-2]|0?[1-9])(?:[:.](\d{2}))? ?([ap])\.?m\b\.?/gi;
+
+/** The hours of "2-4pm". The start is in the same half of the day as the end, or in the other one when it would not come before it. */
+function hoursOf12(_, h, min = '00', endH, endMin = '00', half) {
+  const clock = (hour, minutes, isPm) => `${String((Number(hour) % 12) + (isPm ? 12 : 0)).padStart(2, '0')}:${minutes}`;
+  const isPm = half.toLowerCase() === 'p';
+  const isBefore = clock(h, min) < clock(endH, endMin);
+  return `${clock(h, min, isBefore ? isPm : !isPm)}-${clock(endH, endMin, isPm)}`;
+}
+
 const CORRECTIONS = [
+  [RANGE_OF_12, hoursOf12],
   [HOUR_OF_12, (_, h, min = '00', half) => `${(Number(h) % 12) + (half.toLowerCase() === 'p' ? 12 : 0)}:${min}`],
   [/^(lun|mar[tț]|miercur|viner)ea\b/i, (_, day) => `în fiecare ${day}i`], // "lunea" is every Monday
   [/^joia\b/i, 'în fiecare joi'],

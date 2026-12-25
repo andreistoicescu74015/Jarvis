@@ -55,7 +55,7 @@ const adapter = createWhatsAppAdapter({
   onLogout: () => quit(1),
   // Another client took the session over, or the account was refused. Starting again would fight it, so the
   // process ends with 0 and stays down.
-  onFatal: () => quit(0),
+  onFatal: () => quit(0, true),
   // Track connection liveness for the heartbeat: stamp it immediately on connect, and the interval
   // below keeps it fresh while connected (so a disconnect lets it go stale -> unhealthy).
   onConnectionState: (isConnected) => {
@@ -65,14 +65,21 @@ const adapter = createWhatsAppAdapter({
 });
 
 // What the owner can do to the bot itself. Each one runs after its reply is sent (see createApp). A process
-// supervisor is what brings Jarvis back after a non-zero exit.
+// supervisor is what brings Jarvis back after a non-zero exit. None of them returns the promise of quit(), which waits
+// until the messages under way are done: the one that asked for the stop is among them, and would wait for itself.
 const lifecycle = {
-  shutdown: () => { log.warn('the owner requested shutdown'); return quit(0); },
-  restart: () => { log.warn('the owner requested restart'); return quit(1); },
-  logout: async () => { log.warn('the owner requested logout'); await adapter.logout(); return quit(1); },
+  shutdown: () => { log.warn('the owner requested shutdown'); quit(0, true); },
+  restart: () => { log.warn('the owner requested restart'); quit(1, true); },
+  logout: async () => {
+    log.warn('the owner requested logout');
+    // On a full disk the session cannot be deleted. The device is unlinked all the same, so the process still has to end. The
+    // error is logged here, because the process ends before the adapter could log it.
+    try { await adapter.logout(); } catch (err) { log.error('the session could not be deleted', { error: err?.message ?? String(err) }); }
+    quit(1, true);
+  },
   // The session, the owner and the admins survive: without an owner, the first stranger to send
   // `admin claim` after the restart would take Jarvis over.
-  wipe: () => { log.warn('the owner requested a full data wipe'); wipeKeepingRoles(store); return quit(1); },
+  wipe: () => { log.warn('the owner requested a full data wipe'); wipeKeepingRoles(store); quit(1, true); },
 };
 
 const copilot = copilotFromEnv(process.env, log);
@@ -99,7 +106,15 @@ const heartbeat = setInterval(() => { if (connected) writeHeartbeat(); }, 20_000
 heartbeat.unref();
 
 let closing = false;
-const quit = async (code = 0) => {
+let exitCode = 0;
+/**
+ * @param {number} code
+ * @param {boolean} [isLastWord]  Whether this code takes the place of the one before it while the stop waits for the
+ *   messages under way: the owner has read the reply to the last command, and a session that somebody else took over
+ *   has to stay down. An error or a signal then changes nothing.
+ */
+const quit = async (code = 0, isLastWord = false) => {
+  if (!closing || isLastWord) exitCode = code;
   if (closing) return;
   closing = true;
   log.info('Jarvis shutting down...');
@@ -114,15 +129,15 @@ const quit = async (code = 0) => {
   } finally {
     try { store.close(); } catch (err) { log.error('store close failed', { error: err?.message ?? String(err) }); }
     try { authDb.close(); } catch (err) { log.error('auth db close failed', { error: err?.message ?? String(err) }); }
-    process.exit(code);
+    process.exit(exitCode);
   }
 };
 process.on('SIGINT', () => quit(0));
 process.on('SIGTERM', () => quit(0));
 // Never let an unexpected throw/rejection leave a half-dead process: log it and exit non-zero so the
 // supervisor restarts a clean one (better than limping on in an unknown state).
-process.on('uncaughtException', (err) => { log.error('uncaught exception', { error: err?.message ?? String(err) }); quit(1); });
-process.on('unhandledRejection', (reason) => { log.error('unhandled rejection', { error: reason?.message ?? String(reason) }); quit(1); });
+process.on('uncaughtException', (err) => { log.error('uncaught exception', { error: err?.message ?? String(err), stack: err?.stack }); quit(1); });
+process.on('unhandledRejection', (reason) => { log.error('unhandled rejection', { error: reason?.message ?? String(reason), stack: reason?.stack }); quit(1); });
 
 copies.start();
 

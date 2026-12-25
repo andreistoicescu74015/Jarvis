@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { isAbout, isIn, isKind, thingsIn } from './answer.js';
+import { isAbout, isIn, isKind, isPast, thingsIn } from './answer.js';
 import { isSlip, isTranslation, isUsual, means, readQuestion, sameWord } from './asked.js';
 import { addDays, weekDates, weekdayOf } from './calendar.js';
 import { canonicalKey } from './edit.js';
@@ -392,7 +392,7 @@ export function unclearTargets(text, source, { today, entries, names, calendar, 
   const ops = parseStatements(source, { today }).ops;
   const opOf = (e) => ops.find((op) => !['add', 'link', 'alias'].includes(op.verb) && (op.target.lineage ? op.target.lineage === e.lineage : op.target.key === e.key));
   const changed = entries.filter(opOf);
-  const isOver = (e) => !!e.when?.length && e.when.every((s) => s.type === 'at' && (s.dateTo ?? s.date) < today);
+  const isOver = (e) => isPast(e, cal);
   const called = (e) => `${labelOf(e.key)} (#${e.lineage})`;
   const { text: read, about, kinds, hint, time, others: words } = readQuestion(text, { today, names, ...thingsIn(entries) });
   const isThen = (e) => !!time && !!e.when?.some((s) => isIn(s, time, e, calendar) || (time.later && isIn(s, time.later, e, calendar)));
@@ -548,6 +548,16 @@ export function isStatement(text, kb) {
   if (!/\s/.test(target) || FIELD.test(rest) || (ANY_FIELD.test(rest) && isKeyIn(target.split(/\s+/)))) return true;
   if (!/^(?:cancel|retire)\s/i.test(first.trim())) return false;
   return /^\S+: \S+$/.test(target) || (!!kb && kb.heads({ keys: [canonicalKey(keyTarget(target)?.key ?? '', kb)] }).length > 0);
+}
+
+/**
+ * What was written after `save`, without what comes along when it is copied. A change that was shown to be corrected comes
+ * back inside its block, which starts with the command, or with the block around it. What is copied from the history has
+ * the invisible characters that `esc` put there.
+ */
+export function statementsOf(typed) {
+  const rest = typed.replaceAll('\u200b', '');
+  return (/```([\s\S]+?)```/.exec(rest)?.[1] ?? rest).replace(/^\s*jarvis\s+save\b/i, '').replace(/```\s*$/, '').trim();
 }
 
 /** A text without the names of fields at the start of its lines. They are English in every language. */
